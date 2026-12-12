@@ -34,7 +34,8 @@ N.fn = (src, v = 'x', inst) => {
 };
 // "lhs = rhs" -> lhs - rhs
 function prep(s){
-  s = String(s).replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'pi').replace(/√/g,'sqrt');
+  s = String(s).replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'pi').replace(/√/g,'sqrt')
+    .replace(/\bln\s*\(/g, 'log(').replace(/\bnCr\s*\(/g, 'combinations(').replace(/\bnPr\s*\(/g, 'permutations(');
   return s;
 }
 EC.prep = prep;

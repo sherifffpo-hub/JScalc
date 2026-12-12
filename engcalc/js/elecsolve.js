@@ -631,7 +631,7 @@ function thevenin(N, o = {}){
   let pa, pb;
   if (load){ pa = load.a; pb = load.b; }
   else if (N.term.a != null && N.term.b != null){ pa = N.term.a; pb = N.term.b; }
-  else return {html: err('Select R<sub>L</sub> or place terminals a, b')};
+  else return {html: err('Tap a resistor in the drawing to make it the load R<sub>L</sub> (or place terminals a and b)')};
   if (pa === pb) return {html: note('<b class="err">Terminals a and b are on the same node.</b>')};
   const out = [], sym = !!o.sym;
   const lab = load ? sub(load.lab) : 'a-b';
@@ -641,7 +641,16 @@ function thevenin(N, o = {}){
   out.push(note(load ? `Remove ${lab} and find the equivalent seen at its terminals: a = first terminal of ${lab}, b = the other.` : 'Equivalent between terminals a and b.'));
   // (a) open circuit
   const Ro = mna(N0, pb);
-  if (!Ro) return {html: out.join('') + note('<b class="err">The circuit without the load cannot be solved (a floating part or an open current source).</b>')};
+  if (!Ro){
+    // the load sits in a cut-set with current sources: with it removed a current source has no path
+    const full = load ? mna(N) : null;
+    if (full){
+      const iL = full.I[load.id];
+      return {html: out.join('') + note(`<b>No Thévenin equivalent here.</b> With ${lab} removed, a current source is left with no path, so the open-circuit voltage is unbounded (R<sub>t</sub> → ∞). The rest of the circuit acts on ${lab} as an <b>ideal current source</b> (Norton with R<sub>n</sub> = ∞):`) +
+        eqd(`I<sub>n</sub> = i<sub>L</sub> = <b>${unit(iL, 'A')}</b> whatever the value of ${lab}<br>v<sub>L</sub> = i<sub>L</sub>·R<sub>L</sub> = <b>${unit(iL * load.val, 'V')}</b>, P<sub>L</sub> = <b>${unit(iL * iL * load.val, 'W')}</b> (grows without limit with R<sub>L</sub>: no maximum-power point)`), Vt: NaN, Rt: Infinity, In: iL, isc: iL};
+    }
+    return {html: out.join('') + note('<b class="err">The circuit without the load cannot be solved (a floating part or an open current source).</b>')};
+  }
   const Vt = Ro.v[pa] - Ro.v[pb];
   const nd = nodal(N0, {sym, ref: pb});
   out.push(H('a — Open-circuit voltage V<sub>t</sub> = v<sub>oc</sub>', note('Solve the circuit with the terminals open (b is the reference):') + `<details><summary>Nodal steps for the open-circuit case</summary>${nd.html}</details>` + eqd(`V<sub>t</sub> = v<sub>oc</sub> = v<sub>a</sub> ${MINUS} v<sub>b</sub> = <b>${unit(Vt, 'V')}</b>`)));

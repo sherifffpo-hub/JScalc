@@ -29,7 +29,7 @@ function render(){
     hist.innerHTML = `<div class="empty">${EX.map(e => `<code data-ex="${esc(e)}">${esc(e)}</code>`).join('')}</div>`;
     return;
   }
-  hist.innerHTML = H.map((h, i) => `<div class="h ${h.err ? 'e' : ''}"><div class="q" data-q="${i}">${esc(h.q)}</div><div class="a" data-a="${i}">${h.err ? esc(h.err) : '= ' + esc(h.a)}</div>${h.x && h.x.length ? `<div class="x">${h.x.map(([k, val]) => `<span>${k ? esc(k) + ' ' : '= '}<b>${esc(val)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
+  hist.innerHTML = H.map((h, i) => `<div class="h ${h.err ? 'e' : ''}"><div class="q" data-q="${i}">${esc(h.q)}</div><div class="a" data-a="${i}">${h.err ? esc(h.err) : (/^[a-z] = |^no real/.test(h.a) ? '' : '= ') + esc(h.a)}</div>${h.x && h.x.length ? `<div class="x">${h.x.map(([k, val]) => `<span>${k ? esc(k) + ' ' : '= '}<b>${esc(val)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
   hist.scrollTop = hist.scrollHeight;
 }
 function run(){
@@ -39,7 +39,14 @@ function run(){
     const r = EC.evaluate(q);
     if (r !== undefined && typeof r !== 'function') EC.scope.set('ans', r);
     item = {q, a: fmt.any(r), x: extras(r)};
-  }catch(e){ item = {q, err: e.message.replace(/\(char \d+\)/, '')}; }
+  }catch(e){
+    item = {q, err: e.message.replace(/\(char \d+\)/, '')};
+    // an equation in one unknown typed straight in ("2x + 1 = 7"): solve it instead of failing
+    const m = /Undefined symbol ([xy])\b/.exec(e.message);
+    if (m && /[^=<>!]=[^=]/.test(q) && EC.ink){
+      try { const r = EC.ink.solveEq(EC.prep(q).replace(/\s+/g, '')); if (r.ans && r.ans.length) item = {q, a: r.ans.map(x => `${r.v} = ${EC.ink.frac(x)}`).join(',  '), x: []}; else if (r.complex) item = {q, a: `no real solution (${r.v} = ${EC.ink.fmt(r.complex[0])} ± ${EC.ink.fmt(r.complex[1])}i)`, x: []}; } catch (e2) {}
+    }
+  }
   H.push(item); if (H.length > 120) H = H.slice(-120);
   EC.store.set('hist', H); render();
   inp.value = ''; prev.textContent = '';

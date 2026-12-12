@@ -307,7 +307,10 @@ sug.addEventListener('click', e => {
     renderSug(); return;
   }
   if (a === 'sim'){ const o = b.outs[0], r = LG.sop(b.n, o.ones, o.dcs, b.names); EC.circuit.set(INK.sopCircuit(b.names, r.primes, b.onames[0])); EC.go('circuit'); return; }
-  if (a === 'write'){ const {w} = lineWork(b), r = w.res; const s = r.ans.map(x => `${r.v} = ${INK.frac(x)}`).join(',  '); const [x, y] = [b.b.x1 + 28, b.b.cy - 4]; addObj({k: 'text', sig: b.sig, x: Math.min(x, W - 160), y, s}); return; }
+  if (a === 'write'){ const {w} = lineWork(b), r = w.res; const s = r.ans.map(x => `${r.v} = ${INK.frac(x)}`).join(',  '); const tw = 14 * s.length + 10; let x = Math.min(b.b.x1 + 28, W - tw), y = b.b.cy;
+    const clash = objs().some(o => o.bb && !(x + tw < o.bb.x0 || x > o.bb.x1 || y + 16 < o.bb.y0 || y - 16 > o.bb.y1)) || page().s.some(st => { const q = INK.bbox([st]); return !b.ss.includes(st) && !(x + tw < q.x0 || x > q.x1 || y + 16 < q.y0 || y - 16 > q.y1); });
+    if (clash){ const [sx, sy] = spot(b, tw, 32); x = sx; y = sy + 16; }
+    addObj({k: 'text', sig: b.sig, x, y, s}); return; }
   if (a === 'plot'){ const {w} = lineWork(b); EC.graph.plot(w.res.expr); EC.go('graph'); return; }
 });
 sug.addEventListener('input', e => { const i = e.target.dataset.fix; if (i == null) return; const b = sugList[+i]; (page().fix || (page().fix = {}))[b.sig] = e.target.value; save(); clearTimeout(sugT); sugT = setTimeout(renderSug, 350); });
