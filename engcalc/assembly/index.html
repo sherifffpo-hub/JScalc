@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EngCalc Assembly Guide</title>
+<meta name="claude:search" content="Interactive step-by-step 3D assembly guide for the EngCalc device: every part and every wire, pin to pin, with a Next button. Covers the Raspberry Pi, screen, battery, keypad, the Arduino Mega lab board with ZIF socket, the case and the software. Interactive 3D wiring and assembly instructions, like a kit build manual.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exact kit-build manual; one thing at a time, nothing ambiguous.
+   IDEA: the instruction booklet that ships with a premium kit, printed on the same squared notebook paper as the EngCalc screen.
+   PICTURE: a live 3D workbench; the wires of the current step glow and every end is tagged with its exact pin.
+   COLOUR and TYPE: paper white or graphite, black or chalk ink, pink highlighter by day and chalk-yellow by night, blue answer ink; Plex Sans and Plex Mono.
+   LAYOUT: steps panel at the start side with a big Next button; the 3D bench fills the rest; on phones the bench sits on top and the panel scrolls under it. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#fbfbf7,#1d2024);--grid:light-dark(rgba(64,96,128,.13),rgba(255,255,255,.065));
+ --panel:light-dark(#ffffff,#23262b);--ink:light-dark(#1b1d21,#f1efe7);--mut:light-dark(#62676e,#a2a7ad);
+ --line:light-dark(#e2e0d7,#363b42);--hl:light-dark(#ffcfdc,rgba(241,220,114,.24));--ans:light-dark(#2453c4,#9cc1ff);
+ --acc:light-dark(#1b1d21,#f1dc72);--acc-ink:light-dark(#fff,#1d2024);--warn:light-dark(#fff1e0,#3a2f1c);--warnb:light-dark(#e3a04a,#b98a3e);
+ --ok:light-dark(#e6f5ec,#1d3327);--okb:light-dark(#3c9a68,#5fbf8a);
+ --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+#app{height:100dvh;display:grid;grid-template-columns:minmax(340px,440px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:18px;margin:0;font-weight:700;white-space:nowrap}
+header h1 b{font-weight:700;background:linear-gradient(transparent 45%,var(--hl) 45%,var(--hl) 92%,transparent 92%);padding:0 4px}
+.bar{flex:1;height:6px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ans);width:0;transition:width .3s}
+#cnt{font:600 13px var(--mono);color:var(--mut);white-space:nowrap}
+#panel{display:flex;flex-direction:column;min-height:0;border-inline-end:1px solid var(--line);background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px}
+#body{flex:1;overflow:auto;padding:18px 20px 24px}
+.ph{display:inline-block;font-size:13px;font-weight:600;color:var(--mut);margin-bottom:4px}
+h2{font-size:24px;line-height:1.25;margin:2px 0 12px;text-wrap:balance}
+h2 span{background:linear-gradient(transparent 50%,var(--hl) 50%,var(--hl) 94%,transparent 94%);padding:0 4px}
+#d p{margin:0 0 10px}
+#d ul,#d ol{margin:0 0 10px;padding-inline-start:20px}
+#d li{margin:3px 0}
+bdi{unicode-bidi:isolate}
+.m,pre bdi{font-family:var(--mono);font-size:.92em}
+td .t{unicode-bidi:plaintext}
+.box{border-radius:10px;padding:10px 12px;margin:12px 0;font-size:15px;border:1px solid}
+.warn{background:var(--warn);border-color:var(--warnb)}
+.chk{background:var(--ok);border-color:var(--okb)}
+.box b{display:block;margin-bottom:2px}
+table{width:100%;border-collapse:collapse;margin:10px 0 6px;font-size:14px;background:var(--panel);border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+th,td{padding:7px 8px;text-align:start;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--mut);font-weight:600}
+tr:last-child td{border-bottom:0}
+td.n{font:600 12px var(--mono);color:var(--mut);width:26px}
+.sw{display:inline-block;width:22px;height:8px;border-radius:4px;vertical-align:middle;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+tr.on{background:var(--hl)}
+pre{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;font:13px/1.5 var(--mono);direction:ltr;text-align:left;overflow-x:auto;white-space:pre}
+.cp{position:absolute;top:6px;right:6px;font:600 12px var(--mono);padding:4px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:16px}
+.btn:focus-visible,.cp:focus-visible,.li:focus-visible{outline:3px solid var(--ans);outline-offset:2px}
+.btn.pri{background:var(--acc);color:var(--acc-ink);border-color:transparent;min-width:150px;font-size:18px}
+.btn:disabled{opacity:.4;cursor:default}
+#all{min-height:44px;border:0;background:none;color:var(--ans);font-weight:600;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+#stage{position:relative;overflow:hidden;background:var(--bg)}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:2px 8px;font:600 12px/1.55 "IBM Plex Sans",sans-serif;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.16);will-change:transform}
+.lb i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px;vertical-align:0;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+#ll{position:absolute;inset:0;width:100%;height:100%;overflow:visible;color:var(--ink)}
+#ll marker path{fill:var(--ink)}
+#ll .halo{fill:none;stroke:var(--bg);stroke-width:4.5;stroke-linejoin:round;opacity:.9}
+#ll .ln{fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}
+#ll .ring{fill:none;stroke-width:2.2}
+@media (max-width:620px){.lb{font-size:10.5px;padding:1px 5px}}
+.legend{position:absolute;bottom:10px;inset-inline-start:10px;display:flex;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--mut)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.hint{position:absolute;top:10px;inset-inline-start:10px;font-size:12px;color:var(--mut);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 9px}
+#nogl{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;color:var(--mut)}
+#list{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;padding:20px}
+#list.show{display:grid;place-items:center}
+#list .in{background:var(--panel);border-radius:14px;width:min(560px,100%);max-height:86dvh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#list .hd{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:700}
+#list .sc{overflow:auto;padding:8px}
+.li{display:flex;gap:10px;width:100%;text-align:start;border:0;background:none;padding:9px 10px;border-radius:8px;min-height:44px;align-items:center}
+.li:hover{background:var(--bg)}
+.li.cur{background:var(--hl)}
+.li .k{font:600 12px var(--mono);color:var(--mut);width:28px;flex:none}
+.li .g{font-size:12px;color:var(--mut);margin-inline-start:auto;white-space:nowrap}
+.pg{font-size:12px;font-weight:700;color:var(--mut);padding:12px 10px 4px}
+@media (max-width:860px){
+ #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 44dvh minmax(0,1fr)}
+ #stage{grid-row:2;border-bottom:1px solid var(--line)}
+ #panel{grid-row:3;border-inline-end:0}
+ header{padding:8px 12px}header h1{font-size:15px}
+ h2{font-size:20px}#body{padding:14px}
+ .legend{display:none}
+ .btn.pri{min-width:120px}
+}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+ <header><h1><b>EngCalc</b> Assembly Guide</h1><div class="bar" aria-hidden="true"><i id="prog"></i></div><span id="cnt"></span></header>
+ <section id="panel" aria-live="polite">
+  <div id="body">
+   <span class="ph" id="ph"></span>
+   <h2><span id="ttl">Loading…</span></h2>
+   <div id="d"></div>
+   <div id="conn"></div>
+   <div id="extra"></div>
+  </div>
+  <nav>
+   <button class="btn" id="prev" aria-label="Previous step">← Back</button>
+   <button id="all">All steps</button>
+   <button class="btn pri" id="next">Next →</button>
+  </nav>
+ </section>
+ <div id="stage">
+  <div id="labels"></div>
+  <div class="hint">Drag to rotate · pinch or scroll to zoom</div>
+  <div class="legend"><span><i class="sw" style="background:#d63b3b"></i>5V</span><span><i class="sw" style="background:#222"></i>GND</span><span><i class="sw" style="background:#f08a24"></i>3.3V</span><span>Highlighted wire = this step</span></div>
+  <div id="nogl">This browser can't run 3D (WebGL). The steps and tables still work without the drawing.</div>
+ </div>
+</div>
+<div id="list" role="dialog" aria-modal="true" aria-label="All steps"><div class="in"><div class="hd">All steps<button class="btn" id="close" style="min-height:40px">Close</button></div><div class="sc" id="lsc"></div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js" integrity="sha384-UpJYDNQ/8wDmBlzh4lZ9VMbunag9yRAOGFiBWYVaf6/FCnrwc9qlto25EZVLhpph" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" integrity="sha384-wagZhIFgY4hD+7awjQjR4e2E294y6J2HSnd8eTNc15ZubTeQeVRZwhQJ+W6hnBsf" crossorigin="anonymous"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ================= wire colours ================= */
+const COL = {r:'#d63b3b', k:'#222222', o:'#f08a24', y:'#e9c32a', g:'#2f9e57', b:'#2f6fd6', w:'#e8e6df', p:'#8a4fd0', n:'#8a5a2b', s:'#8b9096', c:'#1fb3c4', pk:'#e0578a'};
+const CNAME = {r:'red', k:'black', o:'orange', y:'yellow', g:'green', b:'blue', w:'white', p:'purple', n:'brown', s:'grey', c:'light blue', pk:'pink'};
+const KIND = {w:'wire on the board', j:'female-female jumper', c:'cable', b:'bare wire (rail)'};
+
+/* ================= Pi header names ================= */
+const PIN = {1:'3V3',2:'5V',3:'GPIO2',4:'5V',5:'GPIO3',6:'GND',7:'GPIO4',8:'GPIO14',9:'GND',10:'GPIO15',11:'GPIO17',12:'GPIO18',13:'GPIO27',14:'GND',15:'GPIO22',16:'GPIO23',17:'3V3',18:'GPIO24',19:'GPIO10',20:'GND',21:'GPIO9',22:'GPIO25',23:'GPIO11',24:'GPIO8',25:'GND',26:'GPIO7',27:'ID_SD',28:'ID_SC',29:'GPIO5',30:'GND',31:'GPIO6',32:'GPIO12',33:'GPIO13',34:'GND',35:'GPIO19',36:'GPIO16',37:'GPIO26',38:'GPIO20',39:'GND',40:'GPIO21'};
+const KEYS = ['CALC','GRAPH','SOLVE','CIRC','TOOLS','LAB','SHIFT','SAVE','ENTER'];
+const KP = ['GND','3V3',...KEYS,'ENC_A','ENC_B','ENC_SW','LED'];               // keypad header J2, pins 1..15
+const KP2PI = [39,1,29,31,33,35,37,36,38,40,32,11,13,15,16];                  // J2 pin i+1 -> Pi physical pin
+const MEGA_LOW = ['5V','GND','D2','D8','D9','D11','D13','D20','D21','A0','A1','A2'];
+
+/* ================= point labels (work without 3D too) ================= */
+const LBL = {};
+const lab = (k, t) => { LBL[k] = t; };
+for (let i = 1; i <= 40; i++) lab('pi.' + i, `Raspberry Pi pin ${i} · ${PIN[i]}`);
+lab('pi.usbc', 'Raspberry Pi USB-C power port'); lab('pi.hdmi0', 'Raspberry Pi micro-HDMI 0 port');
+lab('pi.usbA1', 'Raspberry Pi upper black USB port'); lab('pi.usbA2', 'Raspberry Pi lower black USB port');
+lab('scr.hdmi', 'Screen: HDMI'); lab('scr.touch', 'Screen: Touch (micro-USB)');
+lab('fan.r', 'Fan: red wire'); lab('fan.k', 'Fan: black wire');
+lab('sh.out', 'Battery board: USB-A output'); lab('sw.1', 'Switch: terminal 1'); lab('sw.2', 'Switch: terminal 2');
+KP.forEach((n, i) => lab('kp.' + (i + 1), `Keypad header ${i + 1} (${n})`));
+KEYS.forEach(k => { lab(`k.${k}.a`, `${k} key: leg a`); lab(`k.${k}.b`, `${k} key: leg b`); });
+lab('enc.A', 'Encoder pin A'); lab('enc.C', 'Encoder pin C (middle)'); lab('enc.B', 'Encoder pin B'); lab('enc.S1', 'Encoder switch pin 1'); lab('enc.S2', 'Encoder switch pin 2');
+lab('led.a', 'LED: long leg +'); lab('led.k', 'LED: short leg −');
+for (let n = 1; n <= 24; n++){ lab('zif.' + n, `ZIF pin ${n}`); lab(`rz${n}.1`, `Resistor R${n}, ZIF end`); lab(`rz${n}.2`, `Resistor R${n}, Mega end`); }
+for (let n = 22; n <= 53; n++) lab('mg.D' + n, 'Mega D' + n);
+MEGA_LOW.forEach(n => lab('mg.' + n, 'Mega ' + n)); lab('mg.usb', 'Mega micro-USB port');
+['COM','V','PR','SIG'].forEach(n => { const t = n === 'PR' ? 'PROBE' : n; lab('j3.' + n, 'Input header: ' + t); });
+lab('jk.COM', 'COM jack (black)'); lab('jk.V', 'V·Ω jack (red)'); lab('jk.PR', 'PROBE jack (yellow)'); lab('jk.SIG', 'SIG jack (blue)');
+['GND','VCC','SCL','SDA'].forEach(n => lab('ol.' + n, `OLED ${n} pin`));
+const TWO = {rpa:'10k (A)', rpb:'10k (B)', rled:'220Ω (LED)', rb1:'1k (Q1)', rb2:'1k (Q2)', rb3:'1k (Q3)', rb4:'1k (Q4)', rb5:'1k (Q5)', rpd1:'10k (Q1)', rpd2:'10k (Q2)', rpd3:'10k (Q3)', rpd4:'10k (Q4)', rpd5:'10k (Q5)', r100k:'100k', r18k:'18k', rox:'10k (ohm)', rp:'10k (PROBE)', rmu:'1M (up)', rmd:'1M (down)', rsig:'220Ω (SIG)', rbz:'1k (buzzer)'};
+for (const k in TWO){ lab(k + '.1', `Resistor ${TWO[k]} end 1`); lab(k + '.2', `Resistor ${TWO[k]} end 2`); }
+lab('z1.k', 'Zener Z1: band side'); lab('z1.a', 'Zener Z1: other side'); lab('z2.k', 'Zener Z2: band side'); lab('z2.a', 'Zener Z2: other side');
+lab('d1.a', 'Diode: unbanded side'); lab('d1.k', 'Diode: silver band side');
+const QT = {1:'BC327 (Q1)', 2:'2N2222 (Q2)', 3:'2N2222 (Q3)', 4:'2N2222 (Q4)', 5:'2N2222 (Q5)', 6:'BC547 (Q6)'};
+for (const q in QT) ['E','B','C'].forEach(l => lab(`q${q}.${l}`, `${QT[q]} pin ${l}`));
+lab('bz.p', 'Buzzer: + (long leg)'); lab('bz.n', 'Buzzer: −');
+const RAIL = {'5V':'top 5V rail', GT:'top GND rail', '5B':'bottom 5V rail', GB:'bottom GND rail'};
+const lbl = k => { if (LBL[k]) return LBL[k]; const m = /^(5V|GT|5B|GB)@/.exec(k); return m ? RAIL[m[1]] : k; };
+const tag = k => `<span class="t">${esc(lbl(k))}</span>`;
+
+/* ================= the steps ================= */
+const W = (a, b, c = 'w', k = 'w') => ({a, b, c, k});
+const cyc = ['y','g','b','w','p','c','pk','n','o'];
+const zifGroup = g => { const w = []; for (let n = 4 * g + 1; n <= 4 * g + 4; n++){ w.push(W('zif.' + n, `rz${n}.1`, 'w')); w.push(W(`rz${n}.2`, 'mg.D' + (21 + n), cyc[n % 4])); } return w; };
+const Q = [null, {x:16, mega:'D46'}, {x:28, z:7, mega:'D47'}, {x:40, z:8, mega:'D48'}, {x:52, z:10, mega:'D49'}, {x:64, z:12, mega:'D50'}];
+const qWires = q => { const t = Q[q]; const w = [W(`q${q}.B`, `rb${q}.1`, 'w'), W(`rb${q}.2`, 'mg.' + t.mega, 'y'), W(`q${q}.B`, `rpd${q}.1`, 'w')];
+  if (q === 1) w.unshift(W('q1.E', '5V@18.5', 'r'), W('q1.C', 'zif.24', 'o')), w.push(W('rpd1.2', '5V@20.5', 'r'));
+  else w.unshift(W(`q${q}.E`, `GT@${t.x - 2.5}`, 'k'), W(`q${q}.C`, 'zif.' + t.z, 'o')), w.push(W(`rpd${q}.2`, `GT@${t.x + 4.5}`, 'k'));
+  return w; };
+
+const STEPS = [
+/* ---------- A ---------- */
+{ph:'A · Preparation', t:'Before you start', mode:'bench', f:['all'], d:`<p>This guide covers every part and every wire in the device, in order. In each step the new wires <b>light up</b> in the drawing, and each end is labelled with the pin it gets soldered to. The table below says the same thing in text.</p>
+<ul><li><b>Colours:</b> red = 5V, black = GND, orange = 3.3V. All other colours are signals; use whatever you have, but stay consistent.</li>
+<li><b>Part positions on the board are approximate.</b> What has to be exact is <u>what connects to what</u>.</li>
+<li>All soldering is done on the <b>underside</b> of the board. The drawing shows wires on top so they are easy to see.</li>
+<li>Phases: A Preparation → B Power → C Keypad → D Lab board → E Case → F Software.</li></ul>`,
+ warn:'Do all soldering and wiring changes with the device <u>off</u> and the battery disconnected.'},
+{ph:'A · Preparation', t:'Prepare the memory card', f:['pi'], d:`<ol><li>On your computer, download <b>Raspberry Pi Imager</b> from raspberrypi.com.</li><li>Choose: Raspberry Pi 4 → <b>Raspberry Pi OS (64-bit)</b>, the version with Desktop.</li><li>In the settings (gear icon): hostname <bdi>engcalc</bdi>, a username and password, your Wi-Fi, and enable SSH.</li><li>Write it to the 32GB card, then insert it into the slot on the <b>underside</b> of the Pi, contacts facing the board.</li></ol>`},
+{ph:'A · Preparation', t:'Fit the heatsinks', f:['pi'], d:`<p>Peel the backing off each heatsink, place it on its chip and press for 10 seconds:</p><ul><li><b>Largest:</b> on the processor (the silver metal chip in the middle of the board).</li><li><b>Second:</b> on the RAM (the black chip next to the processor).</li><li><b>Third:</b> on the USB chip next to the USB ports.</li><li><b>Smallest:</b> on the power chip next to the USB-C port.</li></ul>`},
+{ph:'A · Preparation', t:'Test the screen on its own first', f:['pi','scr'], w:[W('pi.hdmi0','scr.hdmi','k','c'), W('scr.touch','pi.usbA1','w','c')],
+ d:`<ol><li>Plug the micro-HDMI adapter into <b>HDMI 0</b>, the port <u>right next to the USB-C</u>. The screen won't work on the other port.</li><li>HDMI cable from the adapter to the screen's HDMI port.</li><li>Micro-USB cable from the screen's <b>Touch</b> port to any black USB port on the Pi. This cable powers the screen and carries touch input too.</li><li>Power the Pi with the 5V/3A charger on USB-C.</li></ol>`,
+ chk:'The desktop must appear, and touching the screen moves the pointer to your finger. If the image is upside down or the wrong size, see the "screen size" step in phase F.'},
+{ph:'A · Preparation', t:'The fan', f:['pi','fan'], w:[W('fan.r','pi.4','r','j'), W('fan.k','pi.6','k','j')],
+ d:`<p>The fan runs constantly from 5V. Mount it above the processor with the sticker side <b>facing the heatsink</b>, so it blows onto it.</p>`,
+ warn:'Count the pins correctly: pin 1 is in the corner nearest the memory card, and the even pins (2, 4, 6…) are the row along the board edge.'},
+/* ---------- B ---------- */
+{ph:'B · Power', t:'Insert the batteries', f:['sh'], d:`<p>Insert the 4 EVE cells into the battery board. The <b>positive terminal (+)</b> is the end with the small bump, and it goes toward the + mark printed on the board.</p><p>Charge fully before first use: plug the 5V/3A charger into the board\'s charging port and wait until the board\'s LEDs show full.</p>`,
+ warn:'A single reversed cell can burn the board or overheat the battery. Check every cell before charging. Never let metal touch both ends of a cell at once.'},
+{ph:'B · Power', t:'Make the power cable with the switch', f:['sh','sw','pi'], w:[W('sh.out','sw.1','r','c'), W('sw.2','pi.usbc','r','c')],
+ d:`<ol><li>Take a USB-A → USB-C <b>charging</b> cable (the thick kind, not a thin data cable). Cut it in the middle.</li><li>Strip 3 cm of the jacket on both halves. Inside you'll find <b>red</b> (5V), <b>black</b> (GND), and usually white and green for data.</li><li>Black to black: twist, solder and slide <b>heat-shrink tubing</b> over it.</li><li>The red from the USB-A side goes to switch <b>terminal 1</b>. The red from the USB-C side goes to <b>terminal 2</b>.</li><li>White and green: cut them short and insulate each one separately with tape.</li><li>The USB-A plugs into the battery board output, and the USB-C plugs into the Pi.</li></ol>`,
+ chk:'Before connecting the Pi: with the switch ON, a multimeter on DCV must read about 5V between red and black on the USB-C side. With it OFF it must read 0.'},
+{ph:'B · Power', t:'First boot on battery', f:['pi','sh','sw'], d:`<p>Unplug the charger from the Pi and turn on the switch. The Pi\'s red LED lights up and the green one blinks while it boots.</p><p>Once it has booted, open Terminal and type this command:</p>`, code:'vcgencmd get_throttled',
+ chk:'The result must be <bdi>throttled=0x0</bdi>. If you get another value or a lightning bolt icon appears in the corner of the screen, the battery isn\'t supplying enough current. Try a thicker, shorter cable.'},
+/* ---------- C ---------- */
+{ph:'C · Keypad', t:'Cut the board', f:['kp'], d:`<p>From the second perfboard (9×15), cut a <b>7×9 cm</b> piece: score along a row of holes with a utility knife several times on both sides, then snap it over the edge of a table. This piece becomes the keypad. The drawing shows it from the top, with the header on the left.</p>`},
+{ph:'C · Keypad', t:'Identify the button legs before soldering', f:['k.CALC.a','k.CALC.b'], lp:['k.CALC.a','k.CALC.b'], d:`<p>The 12×12 button has 4 legs, and each pair facing each other is permanently connected inside. We only use two legs, and they must be two that <b>connect only when pressed</b>.</p><ol><li>Set the multimeter to continuity (beep) mode.</li><li>Test the two legs on the <b>same side</b> (5 mm apart): they should not beep, and should beep when pressed. These are <b>a</b> and <b>b</b>.</li><li>If they beep without pressing, rotate the button a quarter turn.</li></ol>`},
+{ph:'C · Keypad', t:'Solder the nine buttons', f:['kp'], d:`<p>Arrange the buttons 3×3, 18 mm centre to centre:</p><table><tr><td>CALC</td><td>GRAPH</td><td>SOLVE</td></tr><tr><td>CIRC</td><td>TOOLS</td><td>LAB</td></tr><tr><td>SHIFT</td><td>SAVE</td><td>ENTER</td></tr></table><p>Solder all 4 legs of each button so it sits firmly. Leg <b>a</b> (top left) and <b>b</b> (bottom left) as in the drawing.</p>`},
+{ph:'C · Keypad', t:'Encoder, LED and header', f:['kp'], lp:['enc.A','enc.C','enc.B','led.a','kp.1','kp.15'], d:`<ul><li><b>Encoder:</b> above the buttons. The side with 3 pins (A, C, B) faces up, and the side with 2 pins (the switch) faces down. Also solder the two wide mounting tabs.</li><li><b>LED:</b> top right. The long leg is positive (+).</li><li><b>15-pin male header:</b> on the left edge, pin 1 at the top.</li><li><b>Two 10k resistors</b> next to the encoder, and the <b>220Ω</b> next to the LED.</li></ul>`},
+{ph:'C · Keypad', t:'Ground rail (GND)', f:['kp'], w:[W('kp.1','k.CALC.a','k','b'), W('k.CALC.a','k.GRAPH.a','k','b'), W('k.GRAPH.a','k.SOLVE.a','k','b'), W('k.CALC.a','k.CIRC.a','k','b'), W('k.CIRC.a','k.TOOLS.a','k','b'), W('k.TOOLS.a','k.LAB.a','k','b'), W('k.CIRC.a','k.SHIFT.a','k','b'), W('k.SHIFT.a','k.SAVE.a','k','b'), W('k.SAVE.a','k.ENTER.a','k','b'), W('kp.1','enc.C','k','b'), W('enc.C','enc.S1','k','b')],
+ d:`<p>One bare wire (or a black wire) runs along leg <b>a</b> of every button, plus the encoder\'s <b>C</b> pin and its switch pin 1, and ends at header <b>pin 1</b>. Solder every point in the table.</p>`},
+{ph:'C · Keypad', t:'Button wires', f:['kp'], w:KEYS.map((k, i) => W(`k.${k}.b`, 'kp.' + (i + 3), cyc[i])),
+ d:`<p>Each button\'s leg <b>b</b> goes to its own header pin. Header order from top to bottom: GND, 3V3, CALC, GRAPH, SOLVE, CIRC, TOOLS, LAB, SHIFT, SAVE, ENTER, ENC_A, ENC_B, ENC_SW, LED.</p>`},
+{ph:'C · Keypad', t:'Encoder wires', f:['kp'], w:[W('enc.A','kp.12','y'), W('enc.B','kp.13','g'), W('enc.S2','kp.14','b'), W('enc.A','rpa.1','y'), W('enc.B','rpb.1','g'), W('kp.2','rpa.2','o'), W('rpa.2','rpb.2','o')],
+ d:`<p>Pins A and B each have a 10k resistor to <b>3.3V</b> (header pin 2). These pull-ups stabilise the signal so rotation is read correctly.</p>`,
+ warn:'These two resistors go to <b>3.3V</b> only, not 5V. 5V burns the Pi\'s pins.'},
+{ph:'C · Keypad', t:'The LED', f:['kp'], w:[W('kp.15','rled.1','p'), W('rled.2','led.a','p'), W('led.k','k.SOLVE.a','k')],
+ d:`<p>Header pin 15 → 220Ω resistor → LED long leg. The short leg goes to the ground rail (the nearest point is the SOLVE key\'s leg a).</p>`},
+{ph:'C · Keypad', t:'Connect the keypad to the Pi', f:['kp','pi'], w:KP2PI.map((p, i) => W('kp.' + (i + 1), 'pi.' + p, i === 0 ? 'k' : i === 1 ? 'o' : cyc[i % cyc.length], 'j')),
+ d:`<p>15 female-female jumpers from the keypad header to the Pi pins. Wiring summary:</p><table><tr><th>Header</th><th>Function</th><th>Pi pin</th><th>GPIO</th></tr>${KP2PI.map((p, i) => `<tr><td class="n">${i + 1}</td><td><bdi>${KP[i]}</bdi></td><td class="n">${p}</td><td><bdi>${PIN[p]}</bdi></td></tr>`).join('')}</table>`,
+ warn:'Header pin 2 (3V3) goes to Pi <b>pin 1</b>, not pin 2. Pi pin 2 carries 5V.'},
+{ph:'C · Keypad', t:'Test the buttons', f:['kp','pi'], d:`<p>Power on the Pi and open Terminal. The first line enables the pull-up on every pin, the second reads their state:</p>`,
+ code:'for g in 5 6 13 19 26 16 20 21 12 22; do pinctrl set $g ip pu; done\nwatch -n 0.2 "pinctrl get 5,6,13,19,26,16,20,21,12,22,17,27"',
+ chk:'Every pin reads <bdi>hi</bdi>, and pressing its button changes it to <bdi>lo</bdi>. Turning the encoder flips pins 17 and 27. Exit with Ctrl+C.'},
+/* ---------- D ---------- */
+{ph:'D · Lab board', t:'Lab board plan', f:['lab'], d:`<p>A full 9×15 board. The <b>Mega</b> mounts on female headers so you can remove and replace it if it burns out:</p><ol><li>Solder <b>male</b> headers to the Mega, pins pointing down.</li><li>Solder <b>female</b> headers to the board in the same positions.</li><li>Every wire marked "to Mega Dxx" is soldered to the board pad next to that female header pin and joined to it with a solder bridge underneath.</li></ol><p>Layout: ZIF bottom left, transistors top left, Mega top right, voltage measurement and PROBE bottom right.</p>`,
+ warn:'Each pin name is printed next to it on the Mega. The pin layout in the drawing is approximate, so always follow the printed name.'},
+{ph:'D · Lab board', t:'Power rails', f:['lab'], w:[W('5V@4','5B@4','r','w'), W('GT@6','GB@6','k','w'), W('mg.5V','5B@84','r'), W('mg.GND','GB@88','k')],
+ d:`<p>4 bare wires along the board: <b>5V top</b>, <b>GND top</b>, <b>5V bottom</b>, <b>GND bottom</b>. Then:</p><ul><li>Link top 5V to bottom 5V, and GND to GND, with two wires along the left edge.</li><li>Mega 5V pin → bottom 5V rail, and GND pin → bottom GND rail.</li></ul>`,
+ chk:'With the multimeter on continuity: the 5V rail and the GND rail must <b>never</b> beep together.'},
+{ph:'D · Lab board', t:'ZIF socket', f:['zif.1','zif.12','zif.13','zif.24'], lp:['zif.1','zif.12','zif.13','zif.24'], d:`<p>Solder the ZIF at the bottom left, lever toward the left. Numbering:</p><ul><li><b>Pin 1</b>: bottom row, at the lever. Then 2, 3… up to 12 toward the right.</li><li><b>Pin 13</b>: top row, on the right, counting back to <b>24</b> at the lever.</li></ul><p>Every chip goes in with its pin 1 at the lever. That way its VCC pin always lands on socket <b>pin 24</b>, whatever its size.</p>`},
+...[0,1,2,3,4,5].map(g => ({ph:'D · Lab board', t:`ZIF resistors (${4 * g + 1}–${4 * g + 4})`, f:[], w:zifGroup(g),
+ d:`<p>Every ZIF pin has a <b>220Ω</b> resistor and then a Mega pin. The resistor protects the Mega if the chip under test is faulty. <bdi>ZIF n → Mega D(21+n)</bdi>:</p><ul>${[1,2,3,4].map(i => { const n = 4 * g + i; return `<li><bdi>ZIF ${n} → 220Ω → Mega D${21 + n}</bdi></li>`; }).join('')}</ul><p>The resistors stand upright (one leg down, the other bent over) to save space.</p>`})),
+{ph:'D · Lab board', t:'VCC switch (BC327 transistor)', f:[], w:qWires(1),
+ d:`<p>This transistor feeds 5V to ZIF pin 24, the VCC pin of the chip under test. When Mega D46 = LOW the transistor conducts; when HIGH it is off.</p><ul><li>Flat face toward you, so the pins from left to right are: <b>C B E</b>.</li><li>A <b>1k</b> resistor between B and D46.</li><li>A <b>10k</b> resistor between B and 5V, so it stays off until the Mega boots.</li></ul>`,
+ warn:'Pin order varies by manufacturer. Check the datasheet or use the multimeter in diode mode before soldering.'},
+{ph:'D · Lab board', t:'Ground switches: Q2 and Q3 (2N2222)', f:[], w:[...qWires(2), ...qWires(3)],
+ d:`<p>Different chips have their GND pin in different places (7, 8, 10, 12), so each position gets its own transistor. When the Mega pin goes HIGH, that ZIF pin is connected to GND.</p><ul><li><b>Q2</b> → ZIF 7 (14-pin chips), controlled by D47.</li><li><b>Q3</b> → ZIF 8 (16-pin chips), controlled by D48.</li><li>Flat face toward you, pins: <b>E B C</b>.</li><li>1k between B and the Mega pin, and 10k between B and GND.</li></ul>`},
+{ph:'D · Lab board', t:'Ground switches: Q4 and Q5 (2N2222)', f:[], w:[...qWires(4), ...qWires(5)],
+ d:`<ul><li><b>Q4</b> → ZIF 10 (20-pin chips), controlled by D49.</li><li><b>Q5</b> → ZIF 12 (24-pin chips), controlled by D50.</li></ul><p>Wired exactly like Q2.</p>`},
+{ph:'D · Lab board', t:'Voltmeter (V)', f:[], w:[W('j3.V','r100k.1','r'), W('r100k.2','r18k.1','w'), W('r18k.2','GB@110','k'), W('r100k.2','z1.k','w'), W('z1.a','GB@121','k'), W('r100k.2','mg.A0','y')],
+ d:`<p>A voltage divider that scales 0–30V to 0–4.6V so the Mega can read it on A0:</p><ul><li>V input → <b>100k</b> → this node (call it NV) → <b>18k</b> → GND.</li><li>Node NV → A0.</li><li>A <b>5.1V Zener</b> from NV to GND, band toward NV. It protects the Mega if someone applies a high voltage.</li></ul>`,
+ warn:'This device is for low voltage only (30V DC max). Never connect it to 220V mains.'},
+{ph:'D · Lab board', t:'Resistance and continuity (Ω)', f:[], w:[W('mg.D8','rox.1','g'), W('rox.2','d1.a','g'), W('rox.2','mg.A2','y'), W('d1.k','j3.V','r')],
+ d:`<p>In Ω mode the Mega drives 5V from D8 through 10k and a diode to the V input, and measures the voltage on both sides. From the two readings it calculates the resistance.</p><ul><li>D8 → <b>10k</b> → node NX → A2.</li><li>NX → <b>1N4007</b> → V input. The diode\'s silver band faces the V input.</li></ul><p>The diode stops any external voltage from reaching the Mega while you are in V mode.</p>`},
+{ph:'D · Lab board', t:'Logic probe (PROBE)', f:[], w:[W('j3.PR','rp.1','y'), W('rp.2','rmu.1','w'), W('rmu.2','5B@110','r'), W('rp.2','rmd.1','w'), W('rmd.2','GB@122','k'), W('rp.2','z2.k','w'), W('z2.a','GB@133','k'), W('rp.2','mg.A1','y'), W('rp.2','mg.D2','c')],
+ d:`<ul><li>PROBE input → <b>10k</b> → node NP.</li><li>NP → <b>1M</b> → 5V, and NP → <b>1M</b> → GND. So when the probe is left floating the reading is exactly 2.5V and the device shows <b>FLOAT</b>.</li><li>NP → <b>5.1V Zener</b> → GND, band toward NP.</li><li>NP → A1 (to read the voltage), and NP → D2 (to count pulses).</li></ul>`},
+{ph:'D · Lab board', t:'Signal output (SIG) and COM', f:[], w:[W('mg.D11','rsig.1','b'), W('rsig.2','j3.SIG','b'), W('j3.COM','GB@130','k')],
+ d:`<ul><li>D11 → <b>220Ω</b> → SIG jack. D11 outputs a clock from Timer1, a 5V square wave.</li><li>COM jack → directly to the GND rail.</li></ul>`},
+{ph:'D · Lab board', t:'The buzzer', f:[], w:[W('mg.D9','rbz.1','p'), W('rbz.2','q6.B','p'), W('q6.E','GB@109','k'), W('q6.C','bz.n','k'), W('bz.p','5B@117','r')],
+ d:`<p>The buzzer draws more current than a Mega pin can supply, so it is driven through a BC547 transistor:</p><ul><li>D9 → <b>1k</b> → B. E → GND.</li><li>C → buzzer negative, and buzzer positive (long leg) → 5V.</li><li>BC547 with the flat face toward you: <b>C B E</b>.</li></ul>`},
+{ph:'D · Lab board', t:'The small OLED display', f:['lab','ol'], w:[W('5B@140','ol.VCC','r','j'), W('GB@142','ol.GND','k','j'), W('mg.D20','ol.SDA','b','j'), W('mg.D21','ol.SCL','y','j')],
+ d:`<p>4 wires. Cut a female-female jumper in half: the female end plugs onto the OLED pins and the cut end is soldered to the board.</p><ul><li>VCC → 5V, and GND → GND.</li><li>SDA → D20, and SCL → D21.</li></ul>`,
+ warn:'OLED pin order varies between models. Read the labels on its board: GND VCC SCL SDA, or VCC GND…, etc.'},
+{ph:'D · Lab board', t:'Banana jacks', f:['lab','jk'], w:[W('j3.COM','jk.COM','k','j'), W('j3.V','jk.V','r','j'), W('j3.PR','jk.PR','y','j'), W('j3.SIG','jk.SIG','b','j')],
+ d:`<p>The jacks will be mounted in the case lid later, so make each wire <b>15 cm</b> long to reach. Solder each wire to the metal tab behind its jack:</p><ul><li>Black → COM, red → V·Ω, yellow → PROBE, blue → SIG.</li></ul>`},
+{ph:'D · Lab board', t:'Check before powering up', f:['lab'], d:`<p>Remove the Mega from its headers and check with the multimeter:</p><ol><li><b>5V to GND:</b> no beep. Resistance reads above 1kΩ.</li><li><b>Each ZIF pin to its Mega pin pad:</b> about 220Ω. Check all 24.</li><li><b>COM to GND:</b> beep (0Ω).</li><li><b>ZIF pin 24 to 5V:</b> no connection, because the transistor is off.</li></ol><p>Then put the Mega back.</p>`,
+ chk:'If any reading is wrong, look for a solder blob bridging to the next pad. That is the most common mistake.'},
+{ph:'D · Lab board', t:'Connect the Mega to the Pi', f:['lab','pi'], w:[W('mg.usb','pi.usbA2','s','c')],
+ d:`<p>Micro-USB cable from the Mega to the second (lower) black USB port on the Pi. This cable powers the Mega and carries data too. It also makes their GND common.</p>`,
+ chk:'Type in Terminal: <bdi>ls /dev/ttyUSB*</bdi>. It must show <bdi>/dev/ttyUSB0</bdi>.'},
+/* ---------- E: case ---------- */
+{ph:'E · Case', t:'Print the case', mode:'case', c:['shell'], d:`<p>The case is 4 printed parts. Approximate size for the first version: <b>28 × 20 × 4 cm</b>, thicker than the concept render so the Pi and batteries fit comfortably.</p><ul><li><b>Base:</b> standoffs for the Pi, battery board and lab board, a charging opening at the back, a switch cut-out on the side and vents.</li><li><b>Lid:</b> screen opening, 9 button holes, the knob hole, the ZIF opening, 4 × 8 mm holes for the jacks, and the OLED window.</li><li><b>Key caps:</b> 9 pieces.</li><li><b>Knob:</b> one piece.</li></ul><p><b>Print settings (PETG):</b> 0.2 mm layers, 4 walls, 20% infill, supports for openings only.</p>`,
+ warn:'The print files (STL) with the real dimensions of these parts come in the next step. Print once you have them.'},
+{ph:'E · Case', t:'Pi and battery in the base', mode:'case', c:['pi','shield','rocker'], d:`<ul><li>The Pi sits on 4 × 12 mm nylon standoffs with M2.5 screws.</li><li>The battery board goes next to it, with its charging port facing the charging opening at the back of the case.</li><li>The switch snaps into its cut-out on the left side.</li></ul>`},
+{ph:'E · Case', t:'The lab board', mode:'case', c:['lab','zif'], d:`<p>The lab board goes at the front on <b>12 mm</b> standoffs, so the ZIF pokes through its opening in the lid and the lever moves freely. Fix it with M3 screws.</p>`},
+{ph:'E · Case', t:'Screen in the lid', mode:'case', c:['screen'], d:`<p>The screen fits into its opening from inside the lid, display facing up. Fix it with the screws it came with or 4 dots of hot glue in the corners. Connect the HDMI and Touch cables before closing.</p>`},
+{ph:'E · Case', t:'Keypad and knob', mode:'case', c:['keypad','caps','knob'], d:`<ul><li>The keypad sits under the right column of the lid, on standoffs. Correct height: the button tops sit 1 mm below the lid.</li><li>The printed key caps drop in from above.</li><li>The knob presses onto the encoder shaft. The shaft is D-shaped, so align the knob with the flat side.</li></ul>`},
+{ph:'E · Case', t:'Jacks and OLED', mode:'case', c:['jacks','oled'], d:`<ul><li>Each banana jack goes into its hole from above and is tightened with its nut underneath. Order from left to right: COM, V·Ω, PROBE, SIG.</li><li>The OLED goes behind its window from the inside; fix it with two dots of hot glue.</li></ul>`},
+{ph:'E · Case', t:'Close the device', mode:'case', c:['lid'], d:`<ol><li>Tidy the cables, and make sure no wire is pinched between the lid and the base.</li><li>Check that the fan is clear of wires and the vents are open.</li><li>Close the lid with 6 M3 screws.</li></ol>`},
+/* ---------- F: software ---------- */
+{ph:'F · Software', t:'Install EngCalc on the device', mode:'case', c:[], d:`<ol><li>Copy the <bdi>engcalc</bdi> folder to a USB stick, plug it into the device and copy it to <bdi>/home/USER/engcalc</bdi>.</li><li>Open Terminal and run:</li></ol>`,
+ code:'cd ~/engcalc\nbash pi/setup.sh', chk:'The script installs Chromium and the fonts, and makes EngCalc open full-screen automatically at boot.'},
+{ph:'F · Software', t:'Enable the keys, knob and LED', mode:'case', c:[], d:`<p>This file makes the system see the buttons as a keyboard and the knob as a mouse wheel. Open the file:</p><pre>sudo nano /boot/firmware/config.txt</pre><p>Paste this at the end, then save with Ctrl+O, Enter and Ctrl+X:</p>`,
+ code:`# EngCalc buttons, knob and LED
+dtoverlay=gpio-key,gpio=5,keycode=183,label=CALC
+dtoverlay=gpio-key,gpio=6,keycode=184,label=GRAPH
+dtoverlay=gpio-key,gpio=13,keycode=185,label=SOLVE
+dtoverlay=gpio-key,gpio=19,keycode=186,label=CIRC
+dtoverlay=gpio-key,gpio=26,keycode=187,label=TOOLS
+dtoverlay=gpio-key,gpio=16,keycode=188,label=LAB
+dtoverlay=gpio-key,gpio=20,keycode=42,label=SHIFT
+dtoverlay=gpio-key,gpio=21,keycode=189,label=SAVE
+dtoverlay=gpio-key,gpio=12,keycode=28,label=ENTER
+dtoverlay=gpio-key,gpio=22,keycode=190,label=KNOB
+dtoverlay=rotary-encoder,pin_a=17,pin_b=27,relative_axis=1,linux_axis=8,steps-per-period=4
+dtoverlay=gpio-led,gpio=23,label=status,trigger=heartbeat`,
+ chk:'Restart with <bdi>sudo reboot</bdi>. The LED will blink like a heartbeat, the CALC, GRAPH, SOLVE, CIRC and TOOLS keys open their apps directly, and the knob zooms in and out of graphs. LAB and SAVE have no apps yet; they come in the next step.'},
+{ph:'F · Software', t:'If the screen size is wrong', mode:'case', c:[], d:`<p>Most screens configure themselves. If the image doesn\'t fill the screen, open the file:</p><pre>sudo nano /boot/firmware/cmdline.txt</pre><p>At the end of <b>the same line</b> (without adding a new line), add a space followed by:</p>`, code:'video=HDMI-A-1:1024x600@60'},
+{ph:'F · Software', t:'Done! Final test', mode:'case', c:[], d:`<ul><li>The device boots on battery, and the switch turns it off.</li><li>Screen and touch work, and EngCalc opens by itself.</li><li>The five keys open their apps, and the knob zooms graphs.</li><li>The LED blinks.</li><li>The Mega shows up as <bdi>/dev/ttyUSB0</bdi>.</li><li><b>vcgencmd get_throttled</b> returns <bdi>0x0</bdi>.</li></ul><p><b>Next:</b> the Arduino lab firmware (IC tester, voltmeter, PROBE, SIG), the LAB screen in the app, and the STL print files.</p>`},
+];
+
+/* ================= 3D ================= */
+let ok3d = !!window.THREE;
+let R, S, cam, ctl, bench, caseG, wires = [], tw = null, tableMat;
+const PT = {}, parts = {}, cparts = {}, REG = {};
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const UP = () => V(0, 1, 0);
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const cssc = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+const narrow = () => ($('#stage').clientWidth || 999) < 620;
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function setup(){
+  const st = $('#stage');
+  try { R = new THREE.WebGLRenderer({antialias: true}); } catch (e){ ok3d = false; $('#nogl').style.display = 'grid'; return; }
+  R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.outputEncoding = THREE.sRGBEncoding;
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .95;
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  st.prepend(R.domElement);
+  S = new THREE.Scene();
+  if (THREE.RoomEnvironment){ const pm = new THREE.PMREMGenerator(R); S.environment = pm.fromScene(new THREE.RoomEnvironment(), .04).texture; pm.dispose(); }
+  cam = new THREE.PerspectiveCamera(36, 1, 2, 5000); cam.position.set(30, 380, 420);
+  ctl = new THREE.OrbitControls(cam, R.domElement); ctl.enableDamping = true; ctl.target.set(20, 0, 10); ctl.maxPolarAngle = Math.PI * .49; ctl.minDistance = 25; ctl.maxDistance = 1400;
+  ctl.addEventListener('start', () => { tw = null; });
+  S.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, .3));
+  const key = new THREE.DirectionalLight(0xfff4e6, 1.5); key.position.set(-170, 420, 190); key.castShadow = true;
+  Object.assign(key.shadow.camera, {left: -300, right: 300, top: 300, bottom: -300, near: 50, far: 1300});
+  key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; if ('normalBias' in key.shadow) key.shadow.normalBias = .25;
+  S.add(key, key.target);
+  const fill = new THREE.DirectionalLight(0xdde6ff, .35); fill.position.set(260, 220, -160); S.add(fill);
+  bench = new THREE.Group(); caseG = new THREE.Group(); S.add(bench, caseG);
+  buildTable(); buildBench(); buildCase();
+  [bench, caseG].forEach(G => G.traverse(o => { if (o.isMesh && !o.userData.flat){ o.castShadow = true; o.receiveShadow = true; } }));
+  S.updateMatrixWorld(true);
+  for (const k in REG) PT[k] = REG[k].g.localToWorld(REG[k].v.clone());
+  buildWires();
+  new ResizeObserver(() => { resize(); if (STEPS[cur]) show3d(STEPS[cur]); }).observe(st); resize();
+  theme(); new MutationObserver(theme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+  R.setAnimationLoop(loop);
+}
+function resize(){ const st = $('#stage'), w = st.clientWidth, h = st.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+function theme(){ if (!R) return; R.setClearColor(new THREE.Color(cssc('--bg'))); if (tableMat){ tableMat.map = paperTex(); tableMat.needsUpdate = true; } }
+
+/* ---------- materials ---------- */
+const std = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({color: c, roughness: .55, metalness: 0}, o));
+const mat = std;
+const MT = {
+  gold: std(0xe0b65a, {metalness: 1, roughness: .28}), tin: std(0xd2d6db, {metalness: 1, roughness: .26}),
+  steel: std(0x9aa0a8, {metalness: 1, roughness: .32, envMapIntensity: .8}), alu: std(0xb4b8bd, {metalness: .9, roughness: .42, envMapIntensity: .85}),
+  blk: std(0x0e0e10, {roughness: .5, envMapIntensity: .45}), blkm: std(0x141416, {roughness: .8, envMapIntensity: .45}), chip: std(0x141416, {roughness: .62, envMapIntensity: .5}),
+  hole: std(0x050506, {roughness: 1}), white: std(0xf1efe8, {roughness: .5}), plug: std(0x141416, {roughness: .7, envMapIntensity: .5}),
+  dupont: std(0x0e0e10, {roughness: .55, envMapIntensity: .5}), usb3: std(0x1f63d6, {roughness: .45}), cap: std(0x9a8a6b, {roughness: .5}),
+  r0402: std(0x101012, {roughness: .5}), subst: std(0x1d4d2c, {roughness: .5}), glass: std(0x050607, {roughness: .06, metalness: .3}),
+  pcb: std(0x1f6b3a), dblue: std(0x173a6b), blue: std(0x1f4fa8), screen: std(0x0d0f12, {roughness: .2}),
+  zif: std(0x2557b0, {roughness: .4}), pet: std(0x2b2e33, {roughness: .6}), res: std(0xd8bf8a, {roughness: .5})
+};
+
+/* ---------- geometry helpers ---------- */
+function rrect(w, d, r, x = -w / 2, y = -d / 2){ r = Math.max(.01, Math.min(r, w / 2, d / 2)); const s = new THREE.Shape();
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+const RBC = {};
+function rboxGeo(w, h, d, r){ const k = [w, h, d, r].join(); if (RBC[k]) return RBC[k]; const bv = Math.min(.35, h / 4, w / 4, d / 4);
+  const g = new THREE.ExtrudeGeometry(rrect(w - 2 * bv, d - 2 * bv, Math.max(r - bv, .01)), {depth: Math.max(h - 2 * bv, .01), bevelEnabled: true, bevelThickness: bv, bevelSize: bv, bevelSegments: 2, curveSegments: 6});
+  g.rotateX(-Math.PI / 2); g.translate(0, -(h - 2 * bv) / 2, 0); return RBC[k] = g; }
+function box(g, w, h, d, m, x, y, z){ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; }
+function rbox(g, w, h, d, r, m, x, y, z){ const o = new THREE.Mesh(rboxGeo(w, h, d, r), m); o.position.set(x, y, z); g.add(o); return o; }
+function cyl(g, r, h, m, x, y, z, ax, seg = 24){ const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m); o.position.set(x, y, z); if (ax === 'x') o.rotation.z = Math.PI / 2; if (ax === 'z') o.rotation.x = Math.PI / 2; g.add(o); return o; }
+function cylBetween(g, a, b, r, m, seg = 10){ const d = b.clone().sub(a), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), m); o.position.copy(a).add(b).multiplyScalar(.5); o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); g.add(o); return o; }
+function sph(g, r, m, x, y, z, sy = 1){ const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 10), m); o.position.set(x, y, z); o.scale.y = sy; g.add(o); return o; }
+function plate(g, t, w, d, x, y, z, rotX = -Math.PI / 2){ const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({map: t, transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2})); o.rotation.x = rotX; o.position.set(x, y, z); o.userData.flat = true; g.add(o); return o; }
+function part(id, x, z, parent = bench){ const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); parts[id] = g; return g; }
+const reg = (g, k, x, y, z) => { REG[k] = {g, v: V(x, y, z)}; };
+
+/* ---------- textures ---------- */
+function cv(w, h, f){ const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); f(g, w, h); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; }
+function boardTex(w, d, ppm, f){ const t = cv(Math.round(w * ppm), Math.round(d * ppm), g => { g.scale(ppm, ppm); f(g, w, d); }); t.repeat.set(1 / w, 1 / d); t.offset.set(0, 1); return t; }
+function txt(g, s, x, z, size, wt = '600', align = 'center', fam = '"IBM Plex Sans",Arial,sans-serif'){ g.font = `${wt} ${size}px ${fam}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, z); }
+function circ(g, x, z, r){ g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); }
+function paperTex(){ const bg = cssc('--bg'), gr = cssc('--grid'); const t = cv(256, 256, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = gr; g.lineWidth = 2; for (let i = 0; i <= 256; i += 32){ g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); return t; }
+function labelTex(s, w = 512, h = 96, fg = '#f2f2ec', size = 56, bg = null){ return cv(w, h, (g) => { if (bg){ g.fillStyle = bg; g.fillRect(0, 0, w, h); } g.fillStyle = fg; txt(g, s, w / 2, h / 2 + 2, size, '700'); }); }
+function chipTex(lines, fg = 'rgba(225,225,225,.72)'){ return cv(256, 128, (g) => { g.fillStyle = fg; lines.forEach((l, i) => txt(g, l, 128, 64 + (i - (lines.length - 1) / 2) * 34, i ? 24 : 30, i ? '500' : '700')); }); }
+function perfTex(w, d, annot){ return boardTex(w, d, 10, (g) => {
+  g.fillStyle = '#1d6a42'; g.fillRect(0, 0, w, d);
+  for (let i = 0; i < 900; i++){ g.fillStyle = `rgba(${rnd() < .5 ? '255,255,255' : '0,0,0'},.025)`; circ(g, rnd() * w, rnd() * d, .3 + rnd() * 1.4); }
+  for (let x = 1.46; x < w - .8; x += 2.54) for (let z = 1.46; z < d - .8; z += 2.54){
+    const gr = g.createRadialGradient(x - .25, z - .25, .1, x, z, 1); gr.addColorStop(0, '#f4f6f8'); gr.addColorStop(1, '#a9afb6'); g.fillStyle = gr; circ(g, x, z, .92);
+    g.fillStyle = '#0b1b12'; circ(g, x, z, .42); }
+  if (annot) annot(g, w, d); }); }
+
+/* ---------- board (rounded, with real holes, printed top) ---------- */
+function board(g, w, d, t, top, {r = 1, holes = [], side = 0x103b25, y = 0} = {}){
+  const s = rrect(w, d, r, 0, -d); holes.forEach(([x, z, rr]) => { const p = new THREE.Path(); p.absarc(x, -z, rr, 0, Math.PI * 2, true); s.holes.push(p); });
+  const geo = new THREE.ExtrudeGeometry(s, {depth: t, bevelEnabled: false, curveSegments: 14}); geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, [std(0xffffff, {map: top, roughness: .5}), std(side, {roughness: .7})]); m.position.y = y; g.add(m); return m; }
+
+/* ---------- through-hole parts ---------- */
+const BAND = ['#111111', '#6b3a1e', '#c62828', '#ef6c00', '#f2cf1d', '#2e7d32', '#1e5bc6', '#7b3fb5', '#8a8a8a', '#f2f2f2'];
+const RV = {'220': [2, 2, 1], '10k': [1, 0, 3], '1k': [1, 0, 2], '100k': [1, 0, 4], '18k': [1, 8, 3], '1M': [1, 0, 5]};
+const rval = k => /^(rz\d|rled|rsig)/.test(k) ? '220' : /^(rb\d|rbz)/.test(k) ? '1k' : k === 'r100k' ? '100k' : k === 'r18k' ? '18k' : /^rm/.test(k) ? '1M' : '10k';
+const BANDM = {}; const bandM = c => BANDM[c] || (BANDM[c] = std(c, {roughness: .45}));
+function bodyAlong(g, type, key, L){ // body built along local +x, centred at 0
+  if (type === 'r'){ cyl(g, 1.05, L * .72, MT.res, 0, 0, 0, 'x', 16); [-1, 1].forEach(s => { const e = sph(g, 1.25, MT.res, s * L * .36, 0, 0); e.scale.set(.75, 1, 1); });
+    const b = RV[rval(key)]; [-.38, -.24, -.1].forEach((p, i) => cyl(g, 1.12, .5, bandM(BAND[b[i]]), p * L, 0, 0, 'x', 16)); [-.38].forEach(() => {});
+    const gb = cyl(g, 1.3, .5, std(0xc9a43a, {metalness: .8, roughness: .35}), .38 * L, 0, 0, 'x', 16); gb.scale.set(1, 1, 1); return; }
+  if (type === 'd'){ cyl(g, 1.3, L * .8, MT.blk, 0, 0, 0, 'x', 16); cyl(g, 1.33, L * .14, std(0xd8d8d8), L * .26, 0, 0, 'x', 16); return; }
+  const glass = std(0xe46a2a, {roughness: .1, transparent: true, opacity: .8}); cyl(g, .95, L * .75, glass, 0, 0, 0, 'x', 14); cyl(g, .98, L * .1, MT.blk, L * .25, 0, 0, 'x', 14); }
+function two(g, k, x1, z1, x2, z2, type = 'r'){ // lying part, leads bent into the two holes
+  const a = V(x1, 1.6, z1), b = V(x2, 1.6, z2), dist = a.distanceTo(b), y = 2.9, L = Math.min(6.4, dist - 1.8);
+  const q = new THREE.Group(); q.position.set((x1 + x2) / 2, y, (z1 + z2) / 2); q.rotation.y = -Math.atan2(z2 - z1, x2 - x1); g.add(q); bodyAlong(q, type, k, L);
+  [a, b].forEach(p => cylBetween(g, V(p.x, .6, p.z), V(p.x, y, p.z), .26, MT.tin, 6)); cylBetween(g, V(x1, y, z1), V(x2, y, z2), .26, MT.tin, 6);
+  if (type === 'z'){ reg(g, k + '.a', x1, 1.7, z1); reg(g, k + '.k', x2, 1.7, z2); } else if (type === 'd'){ reg(g, k + '.a', x1, 1.7, z1); reg(g, k + '.k', x2, 1.7, z2); } else { reg(g, k + '.1', x1, 1.7, z1); reg(g, k + '.2', x2, 1.7, z2); } }
+function stand(g, k, x, z1, z2){ // standing resistor: body over hole 1, lead looped over into hole 2
+  const q = new THREE.Group(); q.position.set(x, 5.4, z1); q.rotation.z = Math.PI / 2; g.add(q); bodyAlong(q, 'r', k, 6.2);
+  const top = 9.4; cylBetween(g, V(x, .6, z1), V(x, top, z1), .26, MT.tin, 6); cylBetween(g, V(x, top, z1), V(x, top, z2), .26, MT.tin, 6); cylBetween(g, V(x, top, z2), V(x, .6, z2), .26, MT.tin, 6);
+  sph(g, .26, MT.tin, x, top, z1); sph(g, .26, MT.tin, x, top, z2);
+  reg(g, k + '.1', x, 1.7, z1); reg(g, k + '.2', x, 1.7, z2); }
+function to92(g, q, cx, z, order, name){
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 4.6, 24, 1, false, Math.PI / 2, Math.PI), MT.blk); body.position.set(cx, 6.3, z - .2); g.add(body);
+  box(g, 4.8, 4.6, .12, MT.blk, cx, 6.3, z - .2); plate(g, chipTex([name], 'rgba(230,230,230,.85)'), 4.6, 2.3, cx, 6.6, z - .1, 0);
+  order.forEach((l, i) => { const x = cx + (i - 1) * 2.54; cylBetween(g, V(cx + (i - 1) * 1.27, 4, z - .2), V(x, 2.4, z), .22, MT.tin, 6); cylBetween(g, V(x, 2.4, z), V(x, .6, z), .22, MT.tin, 6); reg(g, `q${q}.${l}`, x, 1.7, z); }); }
+function maleHeader(g, x, z0, n, dz, keys, h = 6){ // vertical strip of n pins along z
+  box(g, 2.5, 2.5, n * dz, MT.blk, x, 1.6 + 1.25, z0 + (n - 1) * dz / 2);
+  for (let i = 0; i < n; i++){ const z = z0 + i * dz; box(g, .64, h + 2.5, .64, MT.gold, x, 1.6 + (h + 2.5) / 2, z); if (keys && keys[i]) reg(g, keys[i], x, 1.6 + 2.5 + h, z); } }
+
+/* ---------- the bench ---------- */
+function buildTable(){
+  tableMat = new THREE.MeshBasicMaterial({map: paperTex(), toneMapped: false}); const t = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), tableMat); t.rotation.x = -Math.PI / 2; t.position.y = -.05; t.userData.flat = true; S.add(t);
+  const sp = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.ShadowMaterial({opacity: .2})); sp.rotation.x = -Math.PI / 2; sp.position.y = .02; sp.receiveShadow = true; sp.userData.flat = true; S.add(sp); }
+
+function buildPi(){
+  const g = part('pi', 0, 0), B = 1.4;
+  board(g, 85, 56, B, boardTex(85, 56, 12, (c, w, d) => {
+    c.fillStyle = '#17653a'; c.fillRect(0, 0, w, d); c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 0; i < 190; i++){ let x = rnd() * w, z = rnd() * d; c.strokeStyle = rnd() < .55 ? 'rgba(48,150,86,.5)' : 'rgba(8,60,30,.55)'; c.lineWidth = .12 + rnd() * .3; c.beginPath(); c.moveTo(x, z);
+      for (let s = 0; s < 3; s++){ const L = 2 + rnd() * 11, a = Math.floor(rnd() * 8) * Math.PI / 4; x += Math.cos(a) * L; z += Math.sin(a) * L; c.lineTo(x, z); } c.stroke(); }
+    c.fillStyle = '#c9a85a'; for (let i = 0; i < 160; i++) circ(c, rnd() * w, rnd() * d, .22);
+    [[3.5, 3.5], [61.5, 3.5], [3.5, 52.5], [61.5, 52.5]].forEach(([x, z]) => { c.fillStyle = '#d6b363'; circ(c, x, z, 3); });
+    c.fillStyle = '#f3f2ec'; c.strokeStyle = '#f3f2ec'; c.lineWidth = .16;
+    txt(c, 'Raspberry Pi 4 Model B', 30, 45, 2.5, '700'); txt(c, '© Raspberry Pi 2018', 30, 48.3, 1.45);
+    c.strokeRect(20, 23, 18, 18); c.strokeRect(41.8, 22.4, 11.4, 15.2); c.strokeRect(6.8, 0.6, 51.4, 5.2);
+    txt(c, '1', 6.2, 6.8, 1.8, '700'); txt(c, '40', 59.8, 1.9, 1.6, '700'); txt(c, 'J8', 60.5, 5, 1.5);
+    txt(c, 'POWER', 11.2, 50.4, 1.5, '700'); txt(c, 'HDMI0', 26, 50.4, 1.5, '700'); txt(c, 'HDMI1', 39.5, 50.4, 1.5, '700'); txt(c, 'AUDIO', 54, 43.8, 1.4, '700');
+    c.save(); c.translate(8.2, 27); c.rotate(-Math.PI / 2); txt(c, 'DISPLAY', 0, 0, 1.4, '700'); c.restore(); c.save(); c.translate(49.4, 46.5); c.rotate(-Math.PI / 2); txt(c, 'CAMERA', 0, 0, 1.4, '700'); c.restore();
+  }), {r: 3, holes: [[3.5, 3.5, 1.4], [61.5, 3.5, 1.4], [3.5, 52.5, 1.4], [61.5, 52.5, 1.4]], side: 0x0d4626});
+  // GPIO header
+  box(g, 50.8, 2.5, 5.08, MT.blk, 8.4 + 9.5 * 2.54, B + 1.25, 3.15);
+  for (let k = 1; k <= 40; k++){ const c = (k - 1) >> 1, x = 8.4 + c * 2.54, z = k % 2 ? 4.4 : 1.9; box(g, .64, 8.5, .64, MT.gold, x, B + 4.25, z); reg(g, 'pi.' + k, x, B + 8.5, z); }
+  // SoC, RAM, USB controller, PMIC, wireless can
+  rbox(g, 17, .8, 17, .6, MT.subst, 29, B + .4, 32); rbox(g, 15, 1.1, 15, .9, MT.alu, 29, B + 1.35, 32); plate(g, chipTex(['BROADCOM', 'BCM2711ZPKFSB06B0T'], 'rgba(60,60,64,.75)'), 12, 6, 29, B + 1.92, 32);
+  rbox(g, 10, 1, 14, .3, MT.chip, 47.5, B + .5, 30); plate(g, chipTex(['SAMSUNG', 'K4F8E3S4HD'], 'rgba(210,210,210,.6)'), 9, 4.5, 47.5, B + 1.02, 30, -Math.PI / 2).rotation.z = Math.PI / 2;
+  rbox(g, 7, .9, 7, .2, MT.chip, 64, B + .45, 33); plate(g, chipTex(['VL805'], 'rgba(210,210,210,.6)'), 6, 3, 64, B + .92, 33);
+  rbox(g, 5, .8, 5, .2, MT.chip, 9.5, B + .4, 44); rbox(g, 10, 1.4, 12, .4, MT.steel, 14, B + .7, 15);
+  // display / camera FPC connectors
+  box(g, 3.2, 4.6, 22, MT.white, 5.6, B + 2.3, 27); box(g, 3.3, .9, 22, MT.blk, 5.6, B + 4.9, 27);
+  box(g, 3.2, 4.6, 16, MT.white, 46.6, B + 2.3, 46.5); box(g, 3.3, .9, 16, MT.blk, 46.6, B + 4.9, 46.5);
+  // ports on the bottom edge
+  rbox(g, 9, 3.2, 7.6, 1.4, MT.steel, 11.2, B + 1.6, 54.6); box(g, 6.6, 1.3, .3, MT.hole, 11.2, B + 1.6, 58.4); reg(g, 'pi.usbc', 11.2, B + 1.6, 58.5);
+  [26, 39.5].forEach(x => { rbox(g, 7.2, 3, 7.6, .6, MT.steel, x, B + 1.5, 53.6); box(g, 5.6, 1.4, .3, MT.hole, x, B + 1.5, 57.5); });
+  reg(g, 'pi.hdmi0', 26, B + 1.5, 57.6);
+  box(g, 6, 5.6, 11, MT.blk, 54, B + 2.8, 50.6); cyl(g, 3, 3, MT.blk, 54, B + 3, 57.2, 'z'); cyl(g, 1.8, 3.1, MT.hole, 54, B + 3, 57.4, 'z');
+  // right edge: Ethernet (by the GPIO end), USB 3.0 (blue), USB 2.0 (black)
+  rbox(g, 21, 13.5, 16, .5, MT.steel, 77.2, B + 6.75, 10.25); box(g, .3, 7.8, 11.5, MT.hole, 87.75, B + 6.2, 10.25);
+  box(g, .35, 1.6, 2.6, std(0x33cc55, {emissive: 0x115522}), 87.8, B + 11.6, 4.8); box(g, .35, 1.6, 2.6, std(0xffb020, {emissive: 0x553300}), 87.8, B + 11.6, 15.7);
+  [[29, MT.usb3], [47, MT.blk]].forEach(([z, tongue]) => { rbox(g, 17.5, 16, 13.5, .5, MT.steel, 78.4, B + 8, z);
+    [B + 4.4, B + 12].forEach(y => { box(g, .3, 5.4, 12.2, MT.hole, 87.2, y, z); box(g, .4, 1.9, 11, tongue, 87.3, y + .9, z); }); });
+  reg(g, 'pi.usbA1', 87.6, B + 12, 47); reg(g, 'pi.usbA2', 87.6, B + 4.4, 47);
+  // LEDs, SD card, PoE pins
+  box(g, 1.6, .7, .9, std(0xff3030, {emissive: 0x991010}), 2.6, B + .35, 31); box(g, 1.6, .7, .9, std(0x40ff60, {emissive: 0x108820}), 2.6, B + .35, 34);
+  box(g, 15, 1, 11, std(0x23252a), 4.5, -.55, 28);
+  [[63.5, 13.8], [66, 13.8], [63.5, 16.3], [66, 16.3]].forEach(([x, z]) => box(g, .64, 6, .64, MT.gold, x, B + 3, z));
+  // SMD parts scattered in the free areas
+  const busy = [[19, 22, 39, 42], [41, 22, 53, 38], [59, 28, 69, 38], [7, 8, 20, 22], [2, 14, 8, 39], [43, 37, 50, 56], [62, 0, 88, 56], [4, 48, 60, 56], [5, 0, 60, 7], [5, 40, 13, 48], [0, 22, 11, 35]];
+  for (let i = 0; i < 140; i++){ const x = 2 + rnd() * 80, z = 7 + rnd() * 46; if (busy.some(b => x > b[0] - .8 && x < b[2] + .8 && z > b[1] - .8 && z < b[3] + .8)) continue;
+    const big = rnd() < .3, o = box(g, big ? 1.6 : 1, .5, big ? .8 : .5, rnd() < .55 ? MT.cap : MT.r0402, x, B + .25, z); if (rnd() < .5) o.rotation.y = Math.PI / 2; }
+}
+
+function buildScreen(){
+  const g = part('scr', -40, -165);
+  rbox(g, 165, 5.4, 100, 2.5, MT.blkm, 82.5, 2.7, 50); rbox(g, 164, .9, 99, 2.4, MT.glass, 82.5, 5.85, 50);
+  const sm = new THREE.MeshBasicMaterial({color: 0xe8e8e8, toneMapped: false}); const scr = new THREE.Mesh(new THREE.PlaneGeometry(154.2, 86.4), sm); scr.rotation.x = -Math.PI / 2; scr.position.set(82.5, 6.33, 49); scr.userData.flat = true; g.add(scr);
+  new THREE.TextureLoader().load('screen.jpg', t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; sm.map = t; sm.needsUpdate = true; }, undefined, () => { sm.map = labelTex('EngCalc', 1024, 600, '#f1dc72', 140, '#1d2024'); sm.needsUpdate = true; });
+  plate(g, labelTex('7inch HDMI LCD (C)', 512, 64, 'rgba(160,160,160,.8)', 30), 30, 3.8, 82.5, 6.32, 96.5);
+  rbox(g, 11, 6, 15.5, .6, MT.steel, 163.3, 3, 30); box(g, .3, 3.6, 12.4, MT.hole, 168.85, 3, 30); reg(g, 'scr.hdmi', 168.9, 3, 30);
+  [62, 76].forEach(z => { rbox(g, 6, 2.8, 8, .5, MT.steel, 165.5, 2.6, z); box(g, .3, 1.4, 6.2, MT.hole, 168.55, 2.6, z); });
+  reg(g, 'scr.touch', 168.6, 2.6, 62);
+  plate(g, labelTex('HDMI · TOUCH · PWR', 512, 64, 'rgba(160,160,160,.8)', 30), 26, 3.2, 150, 6.32, 4);
+}
+
+function buildFan(){
+  const g = part('fan', 20, -45);
+  const s = rrect(30, 30, 2.5, 0, -30); const ho = new THREE.Path(); ho.absarc(15, -15, 14, 0, Math.PI * 2, true); s.holes.push(ho);
+  [[2.6, 2.6], [27.4, 2.6], [2.6, 27.4], [27.4, 27.4]].forEach(([x, z]) => { const p = new THREE.Path(); p.absarc(x, -z, 1.5, 0, Math.PI * 2, true); s.holes.push(p); });
+  const geo = new THREE.ExtrudeGeometry(s, {depth: 10, bevelEnabled: false, curveSegments: 24}); geo.rotateX(-Math.PI / 2); g.add(new THREE.Mesh(geo, MT.blkm));
+  for (let i = 0; i < 4; i++){ const a = i * Math.PI / 2 + Math.PI / 4; const st = box(g, 12, 1.2, 1.4, MT.blkm, 15 + Math.cos(a) * 9, .6, 15 + Math.sin(a) * 9); st.rotation.y = -a; }
+  cyl(g, 6.2, 8.6, MT.blk, 15, 5, 15, null, 32);
+  for (let i = 0; i < 7; i++){ const p = new THREE.Group(); p.position.set(15, 5.2, 15); p.rotation.y = i * Math.PI * 2 / 7; g.add(p); const b = box(p, 7.8, .7, 5.6, MT.blk, 9.8, 0, 0); b.rotation.x = .5; b.rotation.y = .12; }
+  plate(g, cv(256, 256, (c) => { c.fillStyle = '#f2f0ea'; circ(c, 128, 128, 120); c.fillStyle = '#222'; txt(c, 'DC 5V', 128, 105, 44, '700'); txt(c, '0.20A', 128, 158, 36, '600'); }), 11, 11, 15, 9.35, 15);
+  box(g, 3.2, 2.2, 2.4, MT.blk, 5.25, 5, 30.6);
+  reg(g, 'fan.r', 4, 5, 31.6); reg(g, 'fan.k', 6.5, 5, 31.6);
+}
+
+function buildShield(){
+  const g = part('sh', -160, -8);
+  board(g, 100, 76, 1.6, boardTex(100, 76, 8, (c, w, d) => {
+    c.fillStyle = '#131518'; c.fillRect(0, 0, w, d); c.strokeStyle = 'rgba(255,255,255,.05)'; c.lineWidth = .5; for (let i = 0; i < 40; i++){ c.beginPath(); c.moveTo(rnd() * w, rnd() * d); c.lineTo(rnd() * w, rnd() * d); c.stroke(); }
+    c.fillStyle = '#eeeeea'; [9.5, 28.5, 47.5, 66.5].forEach(z => { txt(c, '−', 4.5, z, 4, '700'); txt(c, '+', 82.5, z, 3.6, '700'); });
+    txt(c, '18650 SHIELD V3', 92, 40, 1.7, '700'); txt(c, '5V 3A', 92, 3.5, 1.7, '700'); txt(c, 'USB OUT', 92, 20, 1.5, '600'); txt(c, 'IN', 6, 48.5, 1.5, '700'); txt(c, 'ON/OFF', 92, 25.5, 1.3);
+  }), {r: 2, holes: [[3, 3, 1.5], [97, 3, 1.5], [3, 73, 1.5], [97, 73, 1.5]], side: 0x0c0c0e});
+  const wrap = std(0xffffff, {roughness: .35, map: cv(512, 128, (c) => { c.fillStyle = '#2b4fa8'; c.fillRect(0, 0, 512, 128); c.fillStyle = '#e9edf6'; for (let k = 0; k < 2; k++){ txt(c, 'EVE  INR18650-26V', 128 + k * 256, 56, 26, '700'); txt(c, '3.6V  2550mAh', 128 + k * 256, 88, 18); } })});
+  [9.5, 28.5, 47.5, 66.5].forEach(z => {
+    box(g, 74, 1.4, 19, MT.blkm, 43.5, 2.3, z); box(g, 2.6, 13, 19, MT.blkm, 5.4, 7.6, z); box(g, 2.6, 13, 19, MT.blkm, 81.6, 7.6, z); box(g, 74, 4.5, 1, MT.blkm, 43.5, 4.2, z - 9);
+    const cell = cyl(g, 9.1, 64.5, wrap, 43.3, 12.3, z, 'x', 40); cell.rotation.y = 0;
+    cyl(g, 8.6, .5, MT.steel, 75.9, 12.3, z, 'x', 32); cyl(g, 3.4, 1.4, MT.steel, 76.6, 12.3, z, 'x', 24); cyl(g, 8.7, .3, MT.white, 75.7, 12.3, z, 'x', 32);
+    cyl(g, 8.6, .4, MT.steel, 10.8, 12.3, z, 'x', 32); cyl(g, 3, 4, MT.steel, 8.6, 12.3, z, 'x', 10); });
+  rbox(g, 14, 7, 13.2, .5, MT.steel, 96, 1.6 + 3.5, 12); box(g, .3, 2.8, 12, MT.hole, 103.05, 5.4, 12); box(g, .4, 1.5, 10.6, MT.blk, 103.1, 4.4, 12); reg(g, 'sh.out', 103.2, 5.1, 12);
+  rbox(g, 9, 3.2, 7.6, 1.4, MT.steel, 2.2, 1.6 + 1.6, 52); box(g, .3, 1.3, 6.6, MT.hole, -2.35, 3.2, 52);
+  box(g, 8, 3.4, 4, MT.steel, 95, 3.3, 30); box(g, 2.6, 2.4, 2.2, MT.blk, 94, 5.6, 30);
+  [50, 54, 58, 62].forEach((z, i) => box(g, 1.6, .7, .9, std(0x4aa3ff, {emissive: i < 3 ? 0x1a5fd6 : 0x000000}), 95, 1.95, z));
+  rbox(g, 7, 3, 7, .6, MT.chip, 93, 3.1, 70); rbox(g, 5, .9, 4, .2, MT.chip, 87, 2.05, 44);
+}
+
+function buildRocker(){
+  const g = part('sw', -42, 32);
+  rbox(g, 13, 9, 19, .8, MT.blkm, 0, 4.5, 0); rbox(g, 15.5, 1.6, 21.5, 1.4, MT.blk, 0, 9.8, 0);
+  const rk = rbox(g, 11, 2.6, 17, 1.2, std(0xc62a2a, {roughness: .35}), 0, 11.6, 0); rk.rotation.x = .12;
+  plate(g, labelTex('I', 128, 128, '#fff', 90), 3, 3, 0, 12.9, -4.6); plate(g, labelTex('O', 128, 128, '#fff', 80), 3, 3, 0, 12.4, 4.6);
+  [-4, 4].forEach(x => { box(g, 2.8, .5, 5, MT.tin, x, 4, 11.8); }); reg(g, 'sw.1', -4, 4.3, 13.4); reg(g, 'sw.2', 4, 4.3, 13.4);
+}
+
+function buildKeypad(){
+  const g = part('kp', 118, -52);
+  board(g, 70, 90, 1.6, perfTex(70, 90, (c) => { c.fillStyle = '#f5f5f0';
+    KEYS.forEach((k, i) => txt(c, k, 22 + (i % 3) * 18, 47.4 + ((i / 3) | 0) * 18, 2.1, '700'));
+    txt(c, 'J2', 4, 8.4, 2.2, '700'); txt(c, '1', 7.6, 12, 1.9, '700'); txt(c, '15', 8, 12 + 14 * 2.54, 1.9, '700');
+    txt(c, 'A  C  B', 40, 6.3, 1.7, '700'); txt(c, '+', 61.2, 25.8, 2.2, '700'); }), {r: .8});
+  maleHeader(g, 4, 12, 15, 2.54, KP.map((n, i) => 'kp.' + (i + 1)));
+  KEYS.forEach((k, i) => { const cx = 22 + (i % 3) * 18, cz = 40 + ((i / 3) | 0) * 18;
+    rbox(g, 12, 3.5, 12, .5, MT.blkm, cx, 1.6 + 1.75, cz); box(g, 12, .3, 12, MT.steel, cx, 5.25, cz);
+    [[-4.4, -4.4], [4.4, -4.4], [-4.4, 4.4], [4.4, 4.4]].forEach(([dx, dz]) => cyl(g, .9, .5, MT.blkm, cx + dx, 5.5, cz + dz));
+    cyl(g, 3.5, 3.3, MT.blk, cx, 7, cz, null, 32);
+    [[-6.25, -2.5], [6.25, -2.5], [-6.25, 2.5], [6.25, 2.5]].forEach(([dx, dz]) => { box(g, .7, 2.4, 1.1, MT.tin, cx + dx * 1.02, 1.6 + .9, cz + dz); });
+    reg(g, `k.${k}.a`, cx - 6.25, 1.7, cz - 2.5); reg(g, `k.${k}.b`, cx - 6.25, 1.7, cz + 2.5); });
+  // EC11 encoder
+  rbox(g, 12.4, 2.6, 13.2, .4, MT.blkm, 40, 2.9, 16.5); rbox(g, 12, 4.4, 12, .3, MT.steel, 40, 6.4, 16.5);
+  cyl(g, 3.5, 6, MT.steel, 40, 11.6, 16.5, null, 28); for (let i = 0; i < 6; i++) cyl(g, 3.62, .35, MT.steel, 40, 9.2 + i * .9, 16.5, null, 28);
+  const sg = new THREE.CylinderGeometry(3, 3, 11, 48, 1); const pos = sg.attributes.position; for (let i = 0; i < pos.count; i++){ const x = pos.getX(i), z = pos.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z); if (r > 2.9 && Math.round(a / (Math.PI * 2) * 48) % 2) { pos.setX(i, x * .93); pos.setZ(i, z * .93); } }
+  sg.computeVertexNormals(); const sh = new THREE.Mesh(sg, std(0xd0d3d8, {metalness: 1, roughness: .3})); sh.position.set(40, 20, 16.5); g.add(sh);
+  [36.5, 43.5].forEach(x => box(g, .6, 3, 2, MT.tin, x < 40 ? 33.8 : 46.2, 3.2, 16.5));
+  [['enc.A', 37.5, 9.5], ['enc.C', 40, 9.5], ['enc.B', 42.5, 9.5], ['enc.S1', 37.5, 23.5], ['enc.S2', 42.5, 23.5]].forEach(([k, x, z]) => { box(g, .6, 1.8, .9, MT.tin, x, 2.4, z); reg(g, k, x, 1.7, z); });
+  two(g, 'rpa', 52, 8, 60, 8); two(g, 'rpb', 52, 13, 60, 13); two(g, 'rled', 50, 22, 58, 22);
+  const lm = std(0xff3b3b, {emissive: 0x7a0f0f, roughness: .15, transparent: true, opacity: .88});
+  cyl(g, 1.75, .8, lm, 63.5, 4.3, 24); cyl(g, 1.5, 3, lm, 63.5, 6.2, 24); sph(g, 1.5, lm, 63.5, 7.7, 24);
+  [62.2, 64.8].forEach(x => cylBetween(g, V(x, .6, 24), V(x, 4, 24), .22, MT.tin, 6));
+  reg(g, 'led.a', 62.2, 1.7, 24); reg(g, 'led.k', 64.8, 1.7, 24);
+}
+
+function buildLab(){
+  const g = part('lab', -78, 92);
+  board(g, 150, 90, 1.6, perfTex(150, 90, (c) => {
+    [[3, '#d63b3b'], [7, '#202020'], [83.5, '#d63b3b'], [87, '#202020']].forEach(([z, col]) => { c.strokeStyle = col; c.globalAlpha = .55; c.lineWidth = .9; c.beginPath(); c.moveTo(2, z + 1.2); c.lineTo(148, z + 1.2); c.stroke(); c.globalAlpha = 1; });
+    c.fillStyle = '#f5f5f0'; txt(c, '+5V', 140, 4.9, 1.6, '700'); txt(c, 'GND', 140, 8.9, 1.6, '700'); txt(c, '+5V', 140, 81.6, 1.6, '700'); txt(c, 'GND', 140, 89.3, 1.6, '700');
+    [1, 2, 3, 4, 5].forEach(q => txt(c, 'Q' + q, Q[q].x - 4.4, 22, 1.7, '700')); txt(c, 'Q6', 106, 77.8, 1.7, '700'); txt(c, 'BZ', 120, 82, 1.6, '700');
+    txt(c, '1', 10.3, 75.8, 2, '700'); txt(c, '24', 10.3, 52.6, 1.8, '700');
+    ['COM', 'V', 'PR', 'SIG'].forEach((n, i) => txt(c, n, 130 + i * 3, 77, 1.05, '700'));
+  }), {r: .8, holes: [[3, 3, 1.6], [147, 3, 1.6], [3, 87, 1.6], [147, 87, 1.6]]});
+  [3, 7, 83.5, 87].forEach(z => cyl(g, .38, 143, MT.tin, 75, 1.95, z, 'x', 8));
+  // ZIF-24 socket
+  rbox(g, 38, 9, 19, 1.2, MT.zif, 28, 6.7, 64); rbox(g, 5, 9.6, 19, 1, MT.zif, 7.8, 7, 64);
+  for (let n = 1; n <= 24; n++){ const lo = n <= 12, x = lo ? 14 + (n - 1) * 2.54 : 14 + (24 - n) * 2.54, z = lo ? 71.6 : 56.4;
+    box(g, 1.3, .25, 1.7, MT.hole, x, 11.21, z); box(g, .5, 1.2, .3, MT.tin, x, 1.9, z + (lo ? 1.6 : -1.6)); reg(g, 'zif.' + n, x, 1.7, z);
+    if (lo) stand(g, `rz${n}`, x, 75.5, 80.5); else stand(g, `rz${n}`, x, 51.5, 46.5); }
+  plate(g, labelTex('ZIF 24 · TEXTOOL', 512, 64, 'rgba(235,240,255,.85)', 34), 20, 2.5, 28, 11.25, 64);
+  cyl(g, .9, 36, MT.steel, 25, 8.2, 53.4, 'x', 12); cyl(g, .9, 6, MT.steel, 7, 8.2, 50.4, 'z', 12); cyl(g, 1.9, 7, std(0x111111, {roughness: .4}), 45.5, 8.2, 53.4, 'x', 18);
+  // female headers carrying the Mega 2560 Pro
+  [14, 17.5].forEach(z => box(g, 48.4, 8.5, 2.5, MT.blk, 106.5, 1.6 + 4.25, z)); box(g, 43.8, 8.5, 2.5, MT.blk, 103.8, 1.6 + 4.25, 47.5);
+  const mg = new THREE.Group(); mg.position.set(80, 12, 12); g.add(mg);
+  board(mg, 55, 38, 1.6, boardTex(55, 38, 14, (c, w, d) => {
+    c.fillStyle = '#10306e'; c.fillRect(0, 0, w, d); c.strokeStyle = 'rgba(80,130,220,.35)'; c.lineWidth = .15; for (let i = 0; i < 120; i++){ let x = rnd() * w, z = rnd() * d; c.beginPath(); c.moveTo(x, z); for (let s = 0; s < 3; s++){ const L = 1 + rnd() * 7, a = Math.floor(rnd() * 8) * Math.PI / 4; x += Math.cos(a) * L; z += Math.sin(a) * L; c.lineTo(x, z); } c.stroke(); }
+    c.fillStyle = '#f2f2ee';
+    for (let j = 0; j < 16; j++){ txt(c, String(22 + 2 * j), 4 + j * 3, .95, .95, '700'); txt(c, String(23 + 2 * j), 4 + j * 3, 7.2, .95, '700'); }
+    MEGA_LOW.forEach((n, i) => txt(c, n, 4 + i * 3.6, 33.3, 1, '700'));
+    txt(c, 'MEGA 2560 PRO', 27.5, 29.6, 2.3, '800'); txt(c, 'CH340G', 44, 22.6, 1.2, '700'); txt(c, 'RST', 9.5, 24, 1.1, '700');
+  }), {r: 1, holes: [[1.8, 1.8, 1.1], [53.2, 1.8, 1.1], [1.8, 36.2, 1.1], [53.2, 36.2, 1.1]], side: 0x0a1f4a});
+  const T = 1.6;
+  rbox(mg, 17, .15, 17, .2, MT.tin, 27.5, T + .08, 18.5); rbox(mg, 14, 1.2, 14, .2, MT.chip, 27.5, T + .6, 18.5); plate(mg, chipTex(['ATMEGA2560', '16AU 2241'], 'rgba(220,220,220,.7)'), 11, 5.5, 27.5, T + 1.22, 18.5); sph(mg, .6, MT.hole, 22, T + 1.21, 13, .1);
+  rbox(mg, 10, 1.5, 4, .2, MT.chip, 44, T + .75, 26); for (let i = 0; i < 8; i++) [24, 28].forEach(z => box(mg, .4, .3, 1.2, MT.tin, 40.5 + i, T + .15, z));
+  rbox(mg, 10.5, 3.4, 4.4, 2, MT.steel, 44, T + 1.7, 12.5); box(mg, 4, 1.5, 6, MT.steel, 9.5, T + .75, 19); cyl(mg, 1.2, .8, MT.blk, 9.5, T + 1.8, 19);
+  [[50, 9], [50, 12]].forEach(([x, z], i) => box(mg, 1.6, .6, .9, std(i ? 0x40ff60 : 0xff3030, {emissive: i ? 0x108820 : 0x991010}), x, T + .3, z));
+  rbox(mg, 6, 2.8, 8, .5, MT.steel, 55.5, T + 1.4, 19); box(mg, .3, 1.3, 6, MT.hole, 58.55, T + 1.4, 19);
+  for (let j = 0; j < 16; j++){ const x = 84 + j * 3; [[22 + 2 * j, 14], [23 + 2 * j, 17.5]].forEach(([p, z]) => { sph(mg, .75, MT.tin, x - 80, T + .05, z - 12, .5); box(mg, .64, 1, .64, MT.gold, x - 80, T + .6, z - 12); reg(g, 'mg.D' + p, x, 12 + T + .9, z); }); }
+  MEGA_LOW.forEach((p, i) => { const x = 84 + i * 3.6; sph(mg, .75, MT.tin, x - 80, T + .05, 35.5, .5); box(mg, .64, 1, .64, MT.gold, x - 80, T + .6, 35.5); reg(g, 'mg.' + p, x, 12 + T + .9, 47.5); });
+  reg(g, 'mg.usb', 138.7, 12 + T + 1.4, 31);
+  // transistors with base and bias resistors
+  to92(g, 1, 16, 22, ['C', 'B', 'E'], 'BC327'); [2, 3, 4, 5].forEach(q => to92(g, q, Q[q].x, 22, ['E', 'B', 'C'], '2N2222'));
+  [1, 2, 3, 4, 5].forEach(q => { const x = Q[q].x; two(g, `rb${q}`, x, 27, x, 35); two(g, `rpd${q}`, x + 4.5, 17, x + 4.5, 10); });
+  // analog front end
+  two(g, 'r100k', 90, 58, 98, 58); two(g, 'r18k', 102, 58, 110, 58); two(g, 'z1', 114, 58, 121, 58, 'z'); two(g, 'rox', 125, 58, 133, 58); two(g, 'd1', 137, 58, 144, 58, 'd');
+  two(g, 'rp', 90, 66, 98, 66); two(g, 'rmu', 102, 66, 110, 66); two(g, 'rmd', 114, 66, 122, 66); two(g, 'z2', 126, 66, 133, 66, 'z'); two(g, 'rsig', 137, 66, 145, 66);
+  two(g, 'rbz', 90, 74, 98, 74); to92(g, 6, 106, 74, ['C', 'B', 'E'], 'BC547');
+  cyl(g, 6, 8.5, MT.blk, 120, 1.6 + 4.25, 75, null, 36); cyl(g, 1.3, 8.6, MT.hole, 120, 1.6 + 4.3, 75, null, 18); plate(g, labelTex('+', 64, 64, '#ddd', 52), 2.4, 2.4, 116.2, 10.2, 72.6);
+  [117.5, 122.5].forEach(x => cylBetween(g, V(x, .6, 75), V(x, 1.7, 75), .25, MT.tin, 6)); reg(g, 'bz.p', 117.5, 1.7, 75); reg(g, 'bz.n', 122.5, 1.7, 75);
+  box(g, 12, 2.5, 2.5, MT.blk, 134.5, 1.6 + 1.25, 79.5);
+  [['j3.COM', 130], ['j3.V', 133], ['j3.PR', 136], ['j3.SIG', 139]].forEach(([k, x]) => { box(g, .64, 8.5, .64, MT.gold, x, 1.6 + 4.25, 79.5); reg(g, k, x, 1.6 + 8.5, 79.5); });
+}
+
+function buildJacks(){
+  const g = part('jk', 96, 108);
+  rbox(g, 62, 3, 26, 2.5, MT.pet, 31, 10, 13);
+  [['jk.COM', 8, 0x1b1b1b, 'COM'], ['jk.V', 23, 0xb3261e, 'V·Ω'], ['jk.PR', 38, 0xd8a21c, 'PROBE'], ['jk.SIG', 53, 0x1f4fa8, 'SIG']].forEach(([k, x, c, t]) => {
+    const m = std(c, {roughness: .3}); cyl(g, 5.2, 2.6, m, x, 12.8, 10, null, 6); cyl(g, 4.2, 7, m, x, 17.4, 10, null, 32);
+    for (let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2; box(g, .6, 6.6, .6, m, x + Math.cos(a) * 4.25, 17.4, 10 + Math.sin(a) * 4.25); }
+    cyl(g, 2.2, .4, MT.steel, x, 21, 10); cyl(g, 1.2, .5, MT.hole, x, 21.1, 10);
+    cyl(g, 2, 7, MT.steel, x, 5, 10); cyl(g, 3.6, 2, MT.steel, x, 7.6, 10, null, 6); box(g, 3, .5, 18, MT.tin, x, 3.2, 19); sph(g, .9, MT.tin, x, 3.5, 27.4, .6);
+    plate(g, labelTex(t, 256, 64, '#e9e6dc', 40), 11, 2.8, x, 11.55, 22.2); reg(g, k, x, 3.5, 27.6); });
+}
+
+function buildOled(){
+  const g = part('ol', 100, 150);
+  board(g, 27, 27, 1.2, boardTex(27, 27, 16, (c, w, d) => { c.fillStyle = '#1452b8'; c.fillRect(0, 0, w, d); c.fillStyle = '#f4f4f0'; ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => txt(c, n, 9.69 + i * 2.54, 4.6, .95, '700')); [[2, 2], [25, 2], [2, 25], [25, 25]].forEach(([x, z]) => { c.fillStyle = '#d6dadf'; circ(c, x, z, 1.6); }); }), {r: .6, holes: [[2, 2, 1], [25, 2, 1], [2, 25, 1], [25, 25, 1]], side: 0x0c3a86});
+  rbox(g, 26, 1.4, 19, .3, MT.glass, 13.5, 1.9, 16);
+  plate(g, cv(512, 256, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 512, 256); c.fillStyle = '#ffd24a'; c.fillRect(0, 0, 512, 64); c.fillStyle = '#000'; txt(c, 'VOLTMETER', 256, 33, 36, '800'); c.fillStyle = '#5fd0ff'; txt(c, '4.987 V', 256, 160, 96, '700'); }), 21.5, 10.75, 13.5, 2.62, 16.5);
+  box(g, 10.2, 2.5, 2.5, MT.blk, 13.5, 1.2 + 1.25, 2.2);
+  ['GND', 'VCC', 'SCL', 'SDA'].forEach((n, i) => { const x = 9.69 + i * 2.54; box(g, .64, 8.5, .64, MT.gold, x, 1.2 + 4.25, 2.2); reg(g, 'ol.' + n, x, 1.2 + 8.5, 2.2); });
+}
+
+function buildBench(){ buildPi(); buildScreen(); buildFan(); buildShield(); buildRocker(); buildKeypad(); buildLab(); buildJacks(); buildOled(); }
+
+/* rails and lab taps resolve lazily */
+function pt(k){
+  if (PT[k]) return PT[k];
+  const m = /^(5V|GT|5B|GB)@([\d.]+)$/.exec(k);
+  if (m && parts.lab){ const z = {'5V': 3, GT: 7, '5B': 83.5, GB: 87}[m[1]]; return (PT[k] = parts.lab.localToWorld(V(+m[2], 2.3, z))); }
+  console.warn('missing point', k); return V(0, 0, 0);
+}
+
+/* ---------- wires, jumpers and cables ---------- */
+const HOUSING = /^(pi\.\d+|kp\.\d+|j3\.|ol\.)/;
+const NORM = {'fan.r': [0, 0, 1], 'fan.k': [0, 0, 1], 'sw.1': [0, 0, 1], 'sw.2': [0, 0, 1], 'jk.COM': [0, 0, 1], 'jk.V': [0, 0, 1], 'jk.PR': [0, 0, 1], 'jk.SIG': [0, 0, 1]};
+const PLUG = {'pi.usbc': ['usbc', [0, 0, 1]], 'pi.hdmi0': ['mhdmi', [0, 0, 1]], 'pi.usbA1': ['usba', [1, 0, 0]], 'pi.usbA2': ['usba', [1, 0, 0]], 'scr.hdmi': ['hdmi', [1, 0, 0]], 'scr.touch': ['musb', [1, 0, 0]], 'sh.out': ['usba', [1, 0, 0]], 'mg.usb': ['musb', [1, 0, 0]]};
+const PDIM = {usbc: [6.5, 2.4, 8.2, 18, 6, 11], mhdmi: [6, 2.8, 6.4, 18, 7, 10.5], usba: [12, 4.5, 12, 24, 7.5, 15.5], hdmi: [9, 4.5, 14, 26, 10, 20], musb: [5.5, 1.8, 6.8, 16, 6, 10]};
+function endFor(key, kind, P, g, M){
+  if (kind === 'c' && PLUG[key]){ const [type, nn] = PLUG[key], n = V(...nn), [tl, th, tw_, ml, mh, mw] = PDIM[type];
+    const q = new THREE.Group(); q.position.copy(P); q.quaternion.setFromUnitVectors(V(1, 0, 0), n); g.add(q);
+    box(q, tl, th, tw_, M.steel, -tl * .35, 0, 0); rbox(q, ml, mh, mw, Math.min(mh, mw) * .3, M.plug, tl * .15 + ml / 2, 0, 0); cyl(q, mh * .3, 7, M.plug, tl * .15 + ml + 3.5, 0, 0, 'x');
+    return {s: P.clone().add(n.clone().multiplyScalar(tl * .15 + ml + 6)), d: n}; }
+  if (NORM[key]){ const n = V(...NORM[key]);
+    if (!key.startsWith('fan')){ cylBetween(g, P, P.clone().add(n.clone().multiplyScalar(2.2)), kind === 'c' ? .5 : .35, M.tin); sph(g, kind === 'c' ? 1.3 : 1, M.tin, P.x, P.y, P.z, .7); }
+    if (kind === 'c'){ cylBetween(g, P.clone().add(n.clone().multiplyScalar(2)), P.clone().add(n.clone().multiplyScalar(9)), 2.7, M.plug, 16); return {s: P.clone().add(n.clone().multiplyScalar(9)), d: n}; }
+    return {s: P.clone().add(n.clone().multiplyScalar(key.startsWith('fan') ? 0 : 2)), d: n}; }
+  if (kind === 'j' && HOUSING.test(key)){ box(g, 2.5, 14, 2.5, M.dupont, P.x, P.y + 1, P.z); box(g, 1.2, .4, 1.2, M.tin, P.x, P.y + 8.1, P.z); return {s: P.clone().add(V(0, 8, 0)), d: UP()}; }
+  cylBetween(g, P.clone().add(V(0, -.8, 0)), P.clone().add(V(0, 2, 0)), kind === 'j' ? .42 : .32, M.tin, 8);
+  return {s: P.clone().add(V(0, 2, 0)), d: UP()};
+}
+function buildWires(){
+  STEPS.forEach((s, si) => (s.w || []).forEach(w => {
+    const g = new THREE.Group(); bench.add(g);
+    const col = new THREE.Color(w.k === 'b' && w.c !== 'k' && w.c !== 'r' ? '#c8ccd2' : COL[w.c]);
+    const ins = std(col, {roughness: w.k === 'b' ? .3 : .42, metalness: w.k === 'b' && w.c !== 'k' && w.c !== 'r' ? .9 : 0, emissive: col.clone(), emissiveIntensity: 0});
+    const M = {tin: MT.tin.clone(), steel: MT.steel.clone(), plug: (w.c === 'w' ? std(0xe9e7e0, {roughness: .7}) : MT.plug.clone()), dupont: MT.dupont.clone()};
+    const A = pt(w.a), B = pt(w.b); let curve, r;
+    if (w.k === 'b'){ const a2 = A.clone().add(V(0, 1.1, 0)), b2 = B.clone().add(V(0, 1.1, 0));
+      curve = new THREE.CurvePath(); [[A, a2], [a2, b2], [b2, B]].forEach(([p, q]) => curve.add(new THREE.LineCurve3(p, q))); r = w.c === 'k' || w.c === 'r' ? .5 : .36; }
+    else { const e1 = endFor(w.a, w.k, A, g, M), e2 = endFor(w.b, w.k, B, g, M), d = e1.s.distanceTo(e2.s);
+      const L = w.k === 'c' ? 16 : w.k === 'j' ? 5 + d * .05 : 1.6, h = w.k === 'c' ? 12 + d * .1 : w.k === 'j' ? 6 + d * .15 : 2.4 + d * .07;
+      const p1 = e1.s.clone().add(e1.d.clone().multiplyScalar(L)), p2 = e2.s.clone().add(e2.d.clone().multiplyScalar(L)), mid = p1.clone().lerp(p2, .5); mid.y = Math.max(p1.y, p2.y) + h * .6;
+      curve = new THREE.CatmullRomCurve3([e1.s, p1, mid, p2, e2.s], false, 'centripetal'); r = w.k === 'c' ? 2.3 : w.k === 'j' ? (w.a.startsWith('fan') ? .45 : .62) : .5; }
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, w.k === 'b' ? 24 : 64, r, 10, false), ins); g.add(tube);
+    g.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+    g.visible = false; wires.push({g, ins, mats: [ins, M.tin, M.steel, M.plug, M.dupont], step: si, w, past: null});
+  }));
+}
+
+/* ---------- case view ---------- */
+function buildCase(){
+  const shellM = std(0x2b2e33, {transparent: true, opacity: .3, depthWrite: false}), topM = std(0x2b2e33, {transparent: true, opacity: .5});
+  const sh = new THREE.Group(); caseG.add(sh); cparts.shell = sh;
+  rbox(sh, 280, 3, 200, 10, MT.pet, 0, 1.5, 0);
+  [[280, 40, 3, 0, 20, -98.5], [280, 40, 3, 0, 20, 98.5], [3, 40, 200, -138.5, 20, 0], [3, 40, 200, 138.5, 20, 0]].forEach(a => box(sh, ...a.slice(0, 3), shellM, ...a.slice(3)));
+  const add = (id, w, h, d, m, x, y, z, t) => { const g = new THREE.Group(); caseG.add(g); cparts[id] = g; rbox(g, w, h, d, 1.5, m, x, y + h / 2, z); if (t) plate(g, labelTex(t, 512, 96, '#fff', 50), Math.min(w * .8, 60), 11, x, y + h + .2, z); return g; };
+  add('pi', 85, 18, 56, MT.pcb, 15, 3, -62, 'Raspberry Pi'); add('shield', 100, 22, 76, MT.dblue, -78, 3, -52, 'Battery');
+  add('rocker', 4, 14, 20, std(0xb03030), -139, 12, -60); add('lab', 150, 14, 90, std(0x1d6a42), -60, 3, 50, 'Lab board'); add('zif', 36, 10, 14, MT.zif, -107, 30, 70);
+  add('screen', 165, 6, 100, MT.screen, -45, 32, -42, 'Screen'); add('keypad', 70, 10, 90, std(0x1d6a42), 98, 26, -38, 'Keys');
+  const caps = new THREE.Group(); caseG.add(caps); cparts.caps = caps; for (let i = 0; i < 9; i++) rbox(caps, 15, 6, 11, 2, std(0x141518, {roughness: .4}), 80 + (i % 3) * 18, 43, -40 + ((i / 3) | 0) * 16);
+  const kn = new THREE.Group(); caseG.add(kn); cparts.knob = kn; cyl(kn, 13, 10, std(0xc9a66b, {metalness: .8, roughness: .3}), 98, 46, -72, null, 48);
+  const jk = new THREE.Group(); caseG.add(jk); cparts.jacks = jk; [[0x1b1b1b, -45], [0xb3261e, -28], [0xd8a21c, -11], [0x1f4fa8, 6]].forEach(([c, x]) => cyl(jk, 5, 5, std(c, {roughness: .3}), x, 43, 80));
+  add('oled', 27, 3, 27, MT.blue, 50, 38, 80);
+  const lid = new THREE.Group(); caseG.add(lid); cparts.lid = lid; rbox(lid, 280, 3, 200, 10, topM, 0, 41.5, 0);
+  caseG.visible = false;
+}
+
+/* ---------- step logic ---------- */
+let cur = 0;
+try { cur = Math.min(STEPS.length - 1, Math.max(0, +localStorage.getItem('ecg.step') || 0)); } catch (e){}
+const caseOrder = (() => { const o = {}; STEPS.forEach((s, i) => (s.c || []).forEach(id => { if (!(id in o)) o[id] = i; })); return o; })();
+
+function go(i){
+  cur = Math.max(0, Math.min(STEPS.length - 1, i));
+  try { localStorage.setItem('ecg.step', cur); } catch (e){}
+  const s = STEPS[cur];
+  $('#ph').textContent = s.ph; $('#ttl').textContent = s.t; $('#d').innerHTML = s.d;
+  $('#cnt').textContent = `${cur + 1} / ${STEPS.length}`; $('#prog').style.width = ((cur + 1) / STEPS.length * 100) + '%';
+  $('#conn').innerHTML = s.w && s.w.length ? `<table><tr><th>#</th><th>From</th><th>To</th><th>Wire</th></tr>${s.w.map((w, j) => `<tr><td class="n">${j + 1}</td><td>${tag(w.a)}</td><td>${tag(w.b)}</td><td><span class="sw" style="background:${COL[w.c]}" title="${CNAME[w.c]}"></span> <small>${KIND[w.k]}</small></td></tr>`).join('')}</table>` : '';
+  $('#extra').innerHTML = (s.warn ? `<div class="box warn"><b>Caution</b>${s.warn}</div>` : '') + (s.code ? `<pre><button class="cp">Copy</button><code>${esc(s.code)}</code></pre>` : '') + (s.chk ? `<div class="box chk"><b>Check</b>${s.chk}</div>` : '');
+  $('#prev').disabled = cur === 0;
+  $('#next').textContent = cur === STEPS.length - 1 ? 'Finish ✓' : 'Next →';
+  $('#body').scrollTop = 0;
+  if (ok3d && R) show3d(s);
+}
+function show3d(s){
+  const isCase = s.mode === 'case';
+  bench.visible = !isCase; caseG.visible = isCase;
+  wires.forEach(o => { const past = o.step < cur; o.g.visible = o.step <= cur; o.ins.emissiveIntensity = 0;
+    if (o.past !== past){ o.past = past; o.mats.forEach(m => { m.transparent = past; m.opacity = past ? (o.w.k === 'c' ? .16 : .3) : 1; m.depthWrite = !past; m.needsUpdate = true; }); o.g.traverse(m => { if (m.isMesh){ m.renderOrder = past ? 1 : 2; m.castShadow = !past; } }); } });
+  if (isCase){
+    for (const id in cparts){ const at = caseOrder[id], on = at !== undefined && at <= cur; cparts[id].visible = id === 'shell' || on; cparts[id].traverse(o => { if (o.material && o.material.emissive) o.material.emissive.setHex(at === cur ? 0x6b5320 : 0x000000); }); }
+    setLabels([]); focusBox(new THREE.Box3().setFromObject(caseG), .9); return;
+  }
+  const bx = new THREE.Box3(); let has = false; const lp = new Set(s.lp || []);
+  (s.w || []).forEach(w => { bx.expandByPoint(pt(w.a)); bx.expandByPoint(pt(w.b)); has = true; lp.add(w.a); lp.add(w.b); });
+  (s.f || []).forEach(f => { if (f === 'all'){ bx.setFromObject(bench); has = true; } else if (parts[f]){ bx.union(new THREE.Box3().setFromObject(parts[f])); has = true; } else if (LBL[f] || PT[f]){ bx.expandByPoint(pt(f)); has = true; } });
+  if (!has) bx.setFromObject(bench);
+  setLabels([...lp]);
+  focusBox(bx, 1);
+}
+function focusBox(bx, k){
+  const c = bx.getCenter(V()), sz = bx.getSize(V()), r = Math.max(sz.x, sz.z, 26) * .5 + 10;
+  const W = R.domElement.clientWidth || 800, colW = LB.length ? Math.max(...LB.map(L => L.w)) + 34 : 0;
+  const f = Math.max(narrow() ? .62 : .46, Math.min(1, (W - 2 * colW) / W));
+  const t = Math.tan(cam.fov * Math.PI / 360), dist = Math.max(r / t, r / (t * cam.aspect * f)) * 1.06 * k;
+  const dir = V(.12, 1, .78).normalize();
+  tw = {t: 0, p0: cam.position.clone(), t0: ctl.target.clone(), p1: c.clone().add(dir.multiplyScalar(dist)), t1: c};
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) tw.t = 1;
+}
+
+/* ---------- callouts: labels in side columns, long arrows to the exact point ---------- */
+let LB = [];
+function sl(k){ let m;
+  if ((m = /^pi\.(\d+)$/.exec(k))) return `Pi ${m[1]} · ${PIN[m[1]]}`;
+  if ((m = /^kp\.(\d+)$/.exec(k))) return `J2-${m[1]} ${KP[m[1] - 1]}`;
+  if ((m = /^k\.(\w+)\.(a|b)$/.exec(k))) return `${m[1]} ${m[2]}`;
+  if ((m = /^enc\.(\w+)$/.exec(k))) return `ENC ${m[1]}`;
+  if ((m = /^zif\.(\d+)$/.exec(k))) return `ZIF ${m[1]}`;
+  if ((m = /^rz(\d+)\.(\d)$/.exec(k))) return `R${m[1]}·${m[2]}`;
+  if ((m = /^mg\.(.+)$/.exec(k))) return m[1] === 'usb' ? 'Mega USB' : 'Mega ' + m[1];
+  if ((m = /^(5V|GT|5B|GB)@/.exec(k))) return m[1][0] === '5' ? '+5V' : 'GND';
+  if ((m = /^q(\d)\.(\w)$/.exec(k))) return `Q${m[1]} ${m[2]}`;
+  if ((m = /^(z\d|d1)\.(a|k)$/.exec(k))) return `${m[1].toUpperCase()} ${m[2]}`;
+  if ((m = /^(\w+)\.([12])$/.exec(k)) && TWO[m[1]]) return `${TWO[m[1]].split(' ')[0]} ${TWO[m[1]].split(' ')[1] || ''}·${m[2]}`;
+  if ((m = /^(ol|jk|j3)\.(\w+)$/.exec(k))) return `${m[1] === 'ol' ? 'OLED' : m[1] === 'jk' ? 'Jack' : 'J3'} ${m[2]}`;
+  return null; }
+function setLabels(keys){
+  const host = $('#labels'); host.innerHTML = '<svg id="ll" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10L3,5z"/></marker></defs></svg>';
+  const svg = host.firstChild, s = STEPS[cur], nar = narrow();
+  const colOf = k => { const w = (s.w || []).find(w => w.a === k || w.b === k); return w ? COL[w.c] : '#888'; };
+  LB = keys.slice(0, 34).map(k => { const el = document.createElement('div'); el.className = 'lb'; const short = nar && sl(k);
+    if (short){ el.dir = 'ltr'; el.textContent = short; } else el.textContent = lbl(k);
+    const dot = document.createElement('i'); dot.style.background = colOf(k); el.prepend(dot); host.appendChild(el);
+    const mk = (cls) => { const p = document.createElementNS('http://www.w3.org/2000/svg', cls === 'ring' ? 'circle' : 'path'); p.setAttribute('class', cls); svg.appendChild(p); return p; };
+    const halo = mk('halo'), line = mk('ln'), ring = mk('ring'); ring.setAttribute('r', nar ? 3.5 : 4.5); ring.style.stroke = colOf(k); line.setAttribute('marker-end', 'url(#ah)');
+    return {k, el, p: pt(k), halo, line, ring, w: el.offsetWidth, h: el.offsetHeight}; });
+}
+function layoutLabels(){
+  if (!LB.length) return;
+  const W = R.domElement.clientWidth, H = R.domElement.clientHeight, nar = narrow(), pad = nar ? 6 : 12, top = nar ? 40 : 52, bot = H - (nar ? 8 : 54);
+  const vis = [];
+  LB.forEach(L => { const v = L.p.clone().project(cam); const show = v.z < 1 && v.z > -1; L.el.style.display = L.halo.style.display = L.line.style.display = L.ring.style.display = show ? '' : 'none'; if (show){ L.sx = (v.x + 1) / 2 * W; L.sy = (1 - v.y) / 2 * H; vis.push(L); } });
+  vis.sort((a, b) => a.sx - b.sx);
+  const half = Math.ceil(vis.length / 2), cols = [vis.slice(0, half), vis.slice(half)];
+  cols.forEach((col, side) => {
+    if (!col.length) return;
+    col.sort((a, b) => a.sy - b.sy);
+    const h = Math.max(...col.map(L => L.h)), gap = Math.min(h + 5, (bot - top) / col.length), cw = Math.max(...col.map(L => L.w));
+    const ys = col.map(L => L.sy - h / 2);
+    for (let i = 0; i < ys.length; i++) ys[i] = Math.max(i ? ys[i - 1] + gap : top, ys[i], top);
+    if (ys[ys.length - 1] > bot - h){ ys[ys.length - 1] = bot - h; for (let i = ys.length - 2; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - gap); }
+    for (let i = 0; i < ys.length; i++) ys[i] = Math.max(ys[i], top - 4);
+    col.forEach((L, i) => {
+      const y = ys[i], left = side === 0, x = left ? pad + cw - L.w : W - pad - cw;
+      L.el.style.transform = `translate(${x}px, ${y}px)`;
+      const ax = left ? pad + cw + 2 : W - pad - cw - 2, ay = y + L.h / 2, ex = ax + (left ? 10 : -10);
+      const dx = L.sx - ex, dy = L.sy - ay, len = Math.hypot(dx, dy) || 1, sx = L.sx - dx / len * 6, sy = L.sy - dy / len * 6;
+      const d = `M${ax},${ay}L${ex},${ay}L${sx.toFixed(1)},${sy.toFixed(1)}`;
+      L.halo.setAttribute('d', d); L.line.setAttribute('d', d); L.ring.setAttribute('cx', L.sx.toFixed(1)); L.ring.setAttribute('cy', L.sy.toFixed(1));
+    });
+  });
+}
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (tw){ tw.t = Math.min(1, tw.t + dt / .7); const e = 1 - Math.pow(1 - tw.t, 3); cam.position.lerpVectors(tw.p0, tw.p1, e); ctl.target.lerpVectors(tw.t0, tw.t1, e); if (tw.t >= 1) tw = null; }
+  ctl.update();
+  const pulse = .3 + .3 * Math.sin(now / 260);
+  wires.forEach(o => { if (o.step === cur && o.g.visible) o.ins.emissiveIntensity = pulse; });
+  R.render(S, cam);
+  layoutLabels();
+}
+
+/* ---------- list + controls ---------- */
+function list(){
+  let ph = '', h = '';
+  STEPS.forEach((s, i) => { if (s.ph !== ph){ ph = s.ph; h += `<div class="pg">${esc(ph)}</div>`; } h += `<button class="li ${i === cur ? 'cur' : ''}" data-i="${i}"><span class="k">${i + 1}</span><span>${esc(s.t)}</span>${s.w ? `<span class="g">${s.w.length} wires</span>` : ''}</button>`; });
+  $('#lsc').innerHTML = h; $('#list').classList.add('show'); const c = $('#lsc .cur'); if (c) c.scrollIntoView({block: 'center'}); $('#close').focus();
+}
+$('#next').addEventListener('click', () => go(cur + 1));
+$('#prev').addEventListener('click', () => go(cur - 1));
+$('#all').addEventListener('click', list);
+$('#close').addEventListener('click', () => $('#list').classList.remove('show'));
+$('#list').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b){ go(+b.dataset.i); $('#list').classList.remove('show'); } else if (e.target.id === 'list') $('#list').classList.remove('show'); });
+$('#extra').addEventListener('click', e => { const b = e.target.closest('.cp'); if (!b) return; const t = b.nextElementSibling.textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1400); }, () => { b.textContent = 'Copy manually'; }); });
+document.addEventListener('keydown', e => { if ($('#list').classList.contains('show')){ if (e.key === 'Escape') $('#list').classList.remove('show'); return; } if (e.target.closest('input,textarea')) return; if (e.key === 'ArrowLeft') go(cur + 1); else if (e.key === 'ArrowRight') go(cur - 1); });
+
+go(cur);
+const start3d = () => { if (!ok3d){ $('#nogl').style.display = 'grid'; return; } try { setup(); if (R) show3d(STEPS[cur]); } catch (e){ console.error(e); ok3d = false; $('#nogl').style.display = 'grid'; } };
+Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise(r => setTimeout(r, 1500))]).then(start3d);
+window.__guide = {STEPS, PT, pt, go};
+}
+</script>
+</body>
+</html>

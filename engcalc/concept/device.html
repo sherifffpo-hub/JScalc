@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden}body{background:var(--bgc)}canvas{display:block}</style>
+<script src="three/build/three.min.js"></script>
+<script src="three/examples/js/geometries/RoundedBoxGeometry.js"></script>
+<script src="three/examples/js/environments/RoomEnvironment.js"></script>
+</head><body>
+<script>
+const Q = new URLSearchParams(location.search);
+const FIN = Q.get('finish') || 'graphite', UI = Q.get('ui') || 'dark', VIEW = Q.get('view') || 'hero', APP = Q.get('app') || 'graph';
+const BG = {graphite: 'radial-gradient(120% 90% at 50% 35%, #3a3d42 0%, #17181b 60%, #0b0b0d 100%)',
+            pearl: 'radial-gradient(120% 90% at 50% 35%, #f6f3ec 0%, #dcd6ca 60%, #bdb5a6 100%)'}[FIN];
+document.body.style.background = BG;
+
+(async () => {
+await document.fonts.load('italic 600 80px "Cormorant Garamond"'); await document.fonts.load('600 40px Inter'); await document.fonts.ready;
+const W = innerWidth, H = innerHeight;
+const R = new THREE.WebGLRenderer({antialias: true, alpha: true, preserveDrawingBuffer: true});
+R.setPixelRatio(devicePixelRatio); R.setSize(W, H);
+R.outputEncoding = THREE.sRGBEncoding; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = FIN === 'pearl' ? 0.95 : 1.05;
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+R.physicallyCorrectLights = true;
+document.body.appendChild(R.domElement);
+const S = new THREE.Scene();
+const pm = new THREE.PMREMGenerator(R);
+S.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.03).texture;
+
+// ---------- palette ----------
+const P = FIN === 'pearl'
+  ? {body: 0xe9e5dc, bodyR: .42, bodyM: .15, edge: 0xf4f1ea, trim: 0xc8a46a, key: 0xf3f0e8, keyInk: '#9a7a45', engrave: '#a8875a', plate: 0xdedad1}
+  : {body: 0x1b1c1f, bodyR: 1.0, bodyM: .45, edge: 0xa7aab0, trim: 0xc9a66b, key: 0x0e0f11, keyInk: '#d6b880', engrave: '#c9a66b', plate: 0x232528};
+
+// ---------- helpers ----------
+function canvasTex(w, h, draw, opts = {}){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); draw(g, w, h);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = R.capabilities.getMaxAnisotropy(); if (opts.srgb !== false) t.encoding = THREE.sRGBEncoding; return t;
+}
+function rrShape(w, d, r){
+  const s = new THREE.Shape(), x = -w / 2, y = -d / 2;
+  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
+  s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
+}
+function slab(w, d, r, depth, bevel, mats, y0){
+  const g = new THREE.ExtrudeGeometry(rrShape(w, d, r), {depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 24});
+  g.rotateX(-Math.PI / 2); g.computeBoundingBox(); g.translate(0, y0 - g.boundingBox.min.y, 0);
+  const m = new THREE.Mesh(g, mats); m.castShadow = true; m.receiveShadow = true; return m;
+}
+// fine brushed-metal roughness map
+const brushed = canvasTex(1024, 1024, (g, w, h) => { g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++){ const y = Math.random() * h, v = 110 + Math.random() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v},.35)`; g.fillRect(0, y, w, Math.random() * 1.4 + .3); } }, {srgb: false});
+brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
+
+const M = {
+  body: new THREE.MeshPhysicalMaterial({color: P.body, metalness: P.bodyM, roughness: P.bodyR, roughnessMap: brushed, clearcoat: FIN === 'pearl' ? .6 : 0, clearcoatRoughness: .25, envMapIntensity: FIN === 'pearl' ? .9 : .3}),
+  edge: FIN === 'pearl' ? new THREE.MeshPhysicalMaterial({color: 0xefebe3, metalness: .15, roughness: .22, clearcoat: 1}) : new THREE.MeshPhysicalMaterial({color: P.edge, metalness: 1, roughness: .14}),
+  trim: new THREE.MeshPhysicalMaterial({color: P.trim, metalness: 1, roughness: .22}),
+  trimPol: new THREE.MeshPhysicalMaterial({color: P.trim, metalness: 1, roughness: .1}),
+  plate: new THREE.MeshPhysicalMaterial({color: P.plate, metalness: P.bodyM, roughness: .5, roughnessMap: brushed, envMapIntensity: .5}),
+  black: new THREE.MeshPhysicalMaterial({color: 0x0b0b0c, metalness: .1, roughness: .55}),
+  hole: new THREE.MeshBasicMaterial({color: 0x020202}),
+};
+
+// ---------- body ----------
+const BW = 26, BD = 16.5, dev = new THREE.Group(); S.add(dev);
+dev.add(slab(BW, BD, 1.5, 1.55, .2, [M.body, M.edge], 0));                 // lower shell, diamond-cut edge
+const band = slab(BW - .1, BD - .1, 1.45, .1, 0, [M.trim, M.trim], 1.95);   // champagne trim line
+dev.add(band);
+const top = slab(BW - .02, BD - .02, 1.49, .22, .13, [M.body, M.edge], 2.05); dev.add(top);
+const TOP = 2.05 + .22 + .26;  // top surface y
+
+// ---------- screen ----------
+const SX = -3.55, SZ = -1.55, GW = 17.3, GD = 10.4;
+const glassBase = new THREE.Mesh(new THREE.RoundedBoxGeometry(GW, .12, GD, 4, .05), new THREE.MeshPhysicalMaterial({color: 0x050506, roughness: .08, metalness: 0, clearcoat: 1}));
+glassBase.position.set(SX, TOP - .02, SZ); glassBase.receiveShadow = true; dev.add(glassBase);
+const scrTex = new THREE.TextureLoader().load(`scr_${APP}_${UI}.png`); scrTex.encoding = THREE.sRGBEncoding; scrTex.anisotropy = 16;
+const AW = 15.6, AD = AW * 9 / 16;
+const scr = new THREE.Mesh(new THREE.PlaneGeometry(AW, AD), new THREE.MeshBasicMaterial({map: scrTex, toneMapped: false}));
+scr.rotation.x = -Math.PI / 2; scr.position.set(SX, TOP + .045, SZ); dev.add(scr);
+// cover glass: reflections only
+const cover = new THREE.Mesh(new THREE.PlaneGeometry(GW - .1, GD - .1), new THREE.MeshPhysicalMaterial({color: 0xffffff, metalness: 0, roughness: .03, transparent: true, opacity: UI === 'dark' ? .06 : .035, clearcoat: 1}));
+cover.rotation.x = -Math.PI / 2; cover.position.set(SX, TOP + .05, SZ); dev.add(cover);
+// thin champagne frame around the glass
+const fr = slab(GW + .26, GD + .26, .3, .05, .03, [M.trimPol, M.trimPol], TOP - .1);
+fr.position.set(SX, 0, SZ); fr.scale.set(1, 1, 1); dev.add(fr);
+glassBase.position.y = TOP - .0; scr.position.y = TOP + .065; cover.position.y = TOP + .07;
+
+// ---------- right control column ----------
+const KX = 9.25;
+// knurled rotary knob
+const knurl = canvasTex(1024, 64, (g, w, h) => { for (let i = 0; i < 360; i++){ g.fillStyle = i % 2 ? '#fff' : '#777'; g.fillRect(i * w / 360, 0, w / 360, h); } }, {srgb: false});
+const spun = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#777'; g.fillRect(0, 0, w, h); for (let r = 2; r < 256; r += 1.3){ const v = 150 + Math.random() * 60 | 0; g.strokeStyle = `rgba(${v},${v},${v},.5)`; g.beginPath(); g.arc(256, 256, r, 0, 7); g.stroke(); } }, {srgb: false});
+const kSide = new THREE.MeshPhysicalMaterial({color: 0xd9bf8c, metalness: 1, roughness: .32, bumpMap: knurl, bumpScale: .012});
+const kTop = new THREE.MeshPhysicalMaterial({color: 0xd9bf8c, metalness: 1, roughness: .55, roughnessMap: spun});
+const knob = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.34, .95, 128, 1), [kSide, kTop, kTop]);
+knob.position.set(KX, TOP + .48, -5.0); knob.castShadow = true; dev.add(knob);
+const kRing = new THREE.Mesh(new THREE.TorusGeometry(1.48, .05, 16, 96), M.black); kRing.rotation.x = Math.PI / 2; kRing.position.set(KX, TOP + .01, -5.0); dev.add(kRing);
+const dot = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, .02, 24), new THREE.MeshBasicMaterial({color: 0x111111})); dot.position.set(KX + .85, TOP + .96, -5.0 - .5); dev.add(dot);
+// status LED
+const led = new THREE.Mesh(new THREE.SphereGeometry(.09, 16, 16), new THREE.MeshBasicMaterial({color: 0xffd98a, toneMapped: false})); led.position.set(KX + 2.1, TOP + .02, -6.85); dev.add(led);
+
+// ceramic keys with etched legends
+function legendTex(txt, sub){
+  return canvasTex(512, 340, (g, w, h) => {
+    g.clearRect(0, 0, w, h); g.fillStyle = P.keyInk; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `600 ${txt.length > 3 ? 104 : 150}px Inter`; g.fillText(txt, w / 2, h / 2 + (sub ? -22 : 0));
+    if (sub){ g.font = '500 60px Inter'; g.globalAlpha = .7; g.fillText(sub, w / 2, h / 2 + 78); }
+  });
+}
+const keyMat = new THREE.MeshPhysicalMaterial({color: P.key, metalness: 0, roughness: FIN === 'pearl' ? .35 : .55, clearcoat: FIN === 'pearl' ? .8 : 0, clearcoatRoughness: .2, envMapIntensity: FIN === 'pearl' ? 1 : .25});
+const KEYS = [['CALC'], ['GRAPH'], ['SOLVE'], ['CIRC'], ['TOOLS'], ['LAB'], ['⇧', 'shift'], ['SAVE'], ['↵', 'enter']];
+const kw = 1.62, kd = 1.18, gx = .32, gz = .34;
+KEYS.forEach(([t, s], i) => {
+  const c = i % 3, r = i / 3 | 0, x = KX + (c - 1) * (kw + gx), z = -2.45 + r * (kd + gz);
+  const well = new THREE.Mesh(new THREE.RoundedBoxGeometry(kw + .16, .06, kd + .16, 3, .03), M.black); well.position.set(x, TOP - .01, z); dev.add(well);
+  const k = new THREE.Mesh(new THREE.RoundedBoxGeometry(kw, .4, kd, 6, .14), keyMat); k.position.set(x, TOP + .18, z); k.castShadow = true; k.receiveShadow = true; dev.add(k);
+  const l = new THREE.Mesh(new THREE.PlaneGeometry(kw * .9, kd * .9), new THREE.MeshBasicMaterial({map: legendTex(t, s), transparent: true, toneMapped: false}));
+  l.rotation.x = -Math.PI / 2; l.position.set(x, TOP + .385, z); dev.add(l);
+});
+
+// ---------- engraving ----------
+function engrave(w, h, draw, pw, pd, x, z){
+  const t = canvasTex(w, h, (g) => { g.clearRect(0, 0, w, h); g.fillStyle = P.engrave; g.strokeStyle = P.engrave; draw(g); });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), new THREE.MeshBasicMaterial({map: t, transparent: true, toneMapped: false, opacity: .92}));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, TOP + .003, z); dev.add(m); return m;
+}
+engrave(1024, 256, g => { g.font = 'italic 600 190px "Cormorant Garamond"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EngCalc', 512, 120); }, 5.2, 1.3, KX, 6.15);
+engrave(1024, 96, g => { g.font = '600 46px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '12px'; g.fillText('ENGINEERING  INSTRUMENT', 512, 48); }, 5.2, .49, KX, 7.0);
+
+// ---------- front lab strip ----------
+const LZ = 5.85;
+engrave(2048, 64, g => { g.fillRect(0, 30, 2048, 3); }, 17.3, .54, SX, 4.35);   // fine engraved divider
+// ZIF socket (28-pin)
+const zif = new THREE.Group(); zif.position.set(-8.6, TOP, LZ); dev.add(zif);
+const holes = canvasTex(1024, 300, (g, w, h) => { g.fillStyle = '#121214'; g.fillRect(0, 0, w, h); g.fillStyle = '#000';
+  for (let i = 0; i < 14; i++) for (const yy of [70, 230]){ g.beginPath(); g.arc(70 + i * 63, yy, 15, 0, 7); g.fill(); } });
+const zb = new THREE.Mesh(new THREE.RoundedBoxGeometry(5.0, .55, 1.6, 3, .06), [M.black, M.black, new THREE.MeshPhysicalMaterial({map: holes, roughness: .5}), M.black, M.black, M.black]);
+zb.position.y = .27; zb.castShadow = true; zif.add(zb);
+const zt = new THREE.Mesh(new THREE.PlaneGeometry(4.75, 1.4), new THREE.MeshPhysicalMaterial({map: holes, roughness: .55})); zt.rotation.x = -Math.PI / 2; zt.position.y = .555; zif.add(zt);
+const lever = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 4.6, 16), M.trimPol); lever.rotation.z = Math.PI / 2; lever.position.set(-.1, .2, .9); zif.add(lever);
+const handle = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, .9, 16), M.black); handle.position.set(2.45, .62, .9); zif.add(handle);
+engrave(512, 64, g => { g.font = '600 34px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('IC TEST', 256, 32); }, 2.6, .33, -8.6, LZ + 1.25);
+// banana jacks
+const jackCols = [[0x1a1a1a, 'COM'], [0xb3261e, 'V·Ω'], [0xd8a21c, 'PROBE'], [0x1f4fa8, 'SIG']];
+jackCols.forEach(([c, lab], i) => {
+  const x = -3.7 + i * 1.85;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(.58, .62, .32, 48), new THREE.MeshPhysicalMaterial({color: c, roughness: .25, clearcoat: 1, clearcoatRoughness: .1}));
+  ring.position.set(x, TOP + .16, LZ); ring.castShadow = true; dev.add(ring);
+  const gold = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .02, 32), M.trimPol); gold.position.set(x, TOP + .325, LZ); dev.add(gold);
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .03, 32), M.hole); h.position.set(x, TOP + .33, LZ); dev.add(h);
+  engrave(256, 64, g => { g.font = '600 34px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(lab, 128, 32); }, 1.4, .35, x, LZ + 1.1);
+});
+// small OLED readout for the meter
+const oled = canvasTex(512, 160, (g, w, h) => { g.fillStyle = '#050505'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffcf6a'; g.font = '600 92px "JetBrains Mono", monospace'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText('4.987', 400, 84); g.font = '600 52px Inter'; g.fillText('V', 470, 96); });
+const ol = new THREE.Mesh(new THREE.PlaneGeometry(2.6, .82), new THREE.MeshBasicMaterial({map: oled, toneMapped: false}));
+ol.rotation.x = -Math.PI / 2; ol.position.set(4.75, TOP + .035, LZ); dev.add(ol);
+const olf = new THREE.Mesh(new THREE.RoundedBoxGeometry(2.8, .06, 1.0, 3, .02), M.black); olf.position.set(4.75, TOP - .005, LZ); dev.add(olf);
+
+// ---------- stylus in a groove along the back ----------
+const groove = new THREE.Mesh(new THREE.PlaneGeometry(15.2, .72), new THREE.MeshPhysicalMaterial({color: 0x050505, roughness: .6})); groove.rotation.x = -Math.PI / 2; groove.position.set(-3.6, TOP + .002, -7.45); dev.add(groove);
+const pen = new THREE.Group(); pen.position.set(-3.6, TOP + .28, -7.45); dev.add(pen);
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, 12.6, 48), new THREE.MeshPhysicalMaterial({color: FIN === 'pearl' ? 0xf1ede5 : 0x1b1c1f, metalness: FIN === 'pearl' ? .1 : .9, roughness: .3, clearcoat: 1}));
+barrel.rotation.z = Math.PI / 2; barrel.castShadow = true; pen.add(barrel);
+const cap = new THREE.Mesh(new THREE.CylinderGeometry(.275, .275, 1.6, 48), M.trimPol); cap.rotation.z = Math.PI / 2; cap.position.x = 5.6; pen.add(cap);
+const tipC = new THREE.Mesh(new THREE.ConeGeometry(.27, 1.2, 48), M.trimPol); tipC.rotation.z = Math.PI / 2; tipC.position.x = -6.9; pen.add(tipC);
+const nib = new THREE.Mesh(new THREE.SphereGeometry(.09, 16, 16), M.black); nib.position.x = -7.5; pen.add(nib);
+
+// ---------- floor + lights ----------
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({opacity: FIN === 'pearl' ? .22 : .55}));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
+const key = new THREE.DirectionalLight(0xfff4e6, FIN === 'pearl' ? 1.1 : .55); key.position.set(-18, 34, 16); key.castShadow = true;
+key.shadow.mapSize.set(4096, 4096); Object.assign(key.shadow.camera, {left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 100}); key.shadow.radius = 6; key.shadow.bias = -.0004; S.add(key);
+const rim = new THREE.DirectionalLight(0xdfe8ff, FIN === 'pearl' ? .6 : .7); rim.position.set(20, 12, -24); S.add(rim);
+S.add(new THREE.HemisphereLight(0xffffff, 0x222222, .35));
+
+// ---------- camera ----------
+const VIEWS = {
+  hero:  {pos: [-17.5, 22.5, 28.5], look: [0.4, 0.4, 0.6], fov: 31},
+  top:   {pos: [0.01, 46, 0.6], look: [0, 0, 0.3], fov: 26},
+  side:  {pos: [24, 9, 15], look: [4, 1.5, 0], fov: 28},
+  lab:   {pos: [-4, 10.5, 19], look: [-2.5, 2, 4.2], fov: 32},
+  controls: {pos: [17, 12, 9], look: [8.6, 2.4, -1.6], fov: 26},
+};
+const v = VIEWS[VIEW];
+const cam = new THREE.PerspectiveCamera(v.fov, W / H, .5, 400); cam.position.set(...v.pos); cam.lookAt(...v.look);
+if (Q.get('rot')) dev.rotation.y = +Q.get('rot');
+
+if (FIN === 'graphite'){ const seen = new Set(); S.traverse(o => { if (!o.material) return; [].concat(o.material).forEach(m => { if (seen.has(m) || m.envMapIntensity === undefined) return; seen.add(m);
+  m.envMapIntensity = (m === M.trim || m === M.trimPol || m === kSide || m === kTop) ? .9 : (m === M.edge ? .9 : .5); }); }); }
+if (Q.get('ki')) key.intensity = +Q.get('ki'); if (Q.get('ns')) key.castShadow = false; if (Q.get('nohemi')) S.children.filter(o => o.isHemisphereLight).forEach(o => o.visible = false);
+if (Q.get('noenv')) S.environment = null; if (Q.get('nolight')) { key.visible = false; rim.visible = false; }
+await new Promise(r => { if (scrTex.image) r(); else scrTex.onUpdate = r; const iv = setInterval(() => { if (scrTex.image && scrTex.image.complete){ clearInterval(iv); r(); } }, 50); });
+scrTex.needsUpdate = true;
+R.render(S, cam); R.render(S, cam);
+window.DONE = true;
+})().catch(e => { window.ERR = String(e.stack || e); });
+</script>
+</body></html>
