@@ -1,4 +1,4 @@
-# EngCalc MVP: bill of materials and cost (Egypt, December 2026)
+# JScalc MVP: bill of materials and cost (Egypt, December 2026)
 
 Prices were taken from the shops' own websites on 10 December 2026, in Egyptian pounds (EGP).
 - Shipping is not included.

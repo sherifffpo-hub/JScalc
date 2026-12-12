@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EngCalc kiosk setup for Raspberry Pi OS (Bookworm or newer, desktop image).
+# JScalc kiosk setup for Raspberry Pi OS (Bookworm or newer, desktop image).
 # Run once from inside the engcalc folder:  bash pi/setup.sh
 set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"

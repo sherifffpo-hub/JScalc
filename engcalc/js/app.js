@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const {$, $$} = EC;
-const TITLES = {calc: 'Calculator', graph: 'Function Graphs', solve: 'Equation Solver', circuit: 'Logic Circuit Simulator', elec: 'Electric Circuit Solver', notes: 'Notes', tools: 'Engineering Tools'};
+const TITLES = {calc: 'Calculator', graph: 'Function Graphs', solve: 'Equation Solver', circuit: 'Logic Circuit Simulator', elec: 'Electric Circuit Solver', notes: 'Notes', mech: 'Machine Design', tools: 'Engineering Tools'};
 EC.go = app => {
   if (!TITLES[app]) app = 'calc';
   $$('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.app === app ? 'page' : 'false'));

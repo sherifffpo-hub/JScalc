@@ -1,4 +1,4 @@
-/* EngCalc core: helpers, math engine (rad/deg), numeric methods, formatting. */
+/* JScalc core: helpers, math engine (rad/deg), numeric methods, formatting. */
 (function(){
 'use strict';
 const EC = window.EC = {};

@@ -1,4 +1,4 @@
-# EngCalc
+# JScalc
 
 A touch-screen engineering calculator for students: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion and resistor color codes.
 

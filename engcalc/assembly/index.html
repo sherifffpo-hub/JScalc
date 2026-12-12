@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EngCalc Assembly Guide</title>
-<meta name="claude:search" content="Interactive step-by-step 3D assembly guide for the EngCalc device: every part and every wire, pin to pin, with a Next button. Covers the Raspberry Pi, screen, battery, keypad, the Arduino Mega lab board with ZIF socket, the case and the software. Interactive 3D wiring and assembly instructions, like a kit build manual.">
+<title>JScalc Assembly Guide</title>
+<meta name="claude:search" content="Interactive step-by-step 3D assembly guide for the JScalc device: every part and every wire, pin to pin, with a Next button. Covers the Raspberry Pi, screen, battery, keypad, the Arduino Mega lab board with ZIF socket, the case and the software. Interactive 3D wiring and assembly instructions, like a kit build manual.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a calm, exact kit-build manual; one thing at a time, nothing ambiguous.
-   IDEA: the instruction booklet that ships with a premium kit, printed on the same squared notebook paper as the EngCalc screen.
+   IDEA: the instruction booklet that ships with a premium kit, printed on the same squared notebook paper as the JScalc screen.
    PICTURE: a live 3D workbench; the wires of the current step glow and every end is tagged with its exact pin.
    COLOUR and TYPE: paper white or graphite, black or chalk ink, pink highlighter by day and chalk-yellow by night, blue answer ink; Plex Sans and Plex Mono.
    LAYOUT: steps panel at the start side with a big Next button; the 3D bench fills the rest; on phones the bench sits on top and the panel scrolls under it. */
@@ -102,7 +102,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </head>
 <body>
 <div id="app">
- <header><h1><b>EngCalc</b> Assembly Guide</h1><div class="bar" aria-hidden="true"><i id="prog"></i></div><span id="cnt"></span></header>
+ <header><h1><b>JScalc</b> Assembly Guide</h1><div class="bar" aria-hidden="true"><i id="prog"></i></div><span id="cnt"></span></header>
  <section id="panel" aria-live="polite">
   <div id="body">
    <span class="ph" id="ph"></span>
@@ -277,10 +277,10 @@ const STEPS = [
 {ph:'E · Case', t:'Jacks and OLED', mode:'case', c:['jacks','oled'], d:`<ul><li>Each banana jack goes into its hole from above and is tightened with its nut underneath. Order from left to right: COM, V·Ω, PROBE, SIG.</li><li>The OLED goes behind its window from the inside; fix it with two dots of hot glue.</li></ul>`},
 {ph:'E · Case', t:'Close the device', mode:'case', c:['lid'], d:`<ol><li>Tidy the cables, and make sure no wire is pinched between the lid and the base.</li><li>Check that the fan is clear of wires and the vents are open.</li><li>Close the lid with 6 M3 screws.</li></ol>`},
 /* ---------- F: software ---------- */
-{ph:'F · Software', t:'Install EngCalc on the device', mode:'case', c:[], d:`<ol><li>Copy the <bdi>engcalc</bdi> folder to a USB stick, plug it into the device and copy it to <bdi>/home/USER/engcalc</bdi>.</li><li>Open Terminal and run:</li></ol>`,
- code:'cd ~/engcalc\nbash pi/setup.sh', chk:'The script installs Chromium and the fonts, and makes EngCalc open full-screen automatically at boot.'},
+{ph:'F · Software', t:'Install JScalc on the device', mode:'case', c:[], d:`<ol><li>Copy the <bdi>engcalc</bdi> folder to a USB stick, plug it into the device and copy it to <bdi>/home/USER/engcalc</bdi>.</li><li>Open Terminal and run:</li></ol>`,
+ code:'cd ~/engcalc\nbash pi/setup.sh', chk:'The script installs Chromium and the fonts, and makes JScalc open full-screen automatically at boot.'},
 {ph:'F · Software', t:'Enable the keys, knob and LED', mode:'case', c:[], d:`<p>This file makes the system see the buttons as a keyboard and the knob as a mouse wheel. Open the file:</p><pre>sudo nano /boot/firmware/config.txt</pre><p>Paste this at the end, then save with Ctrl+O, Enter and Ctrl+X:</p>`,
- code:`# EngCalc buttons, knob and LED
+ code:`# JScalc buttons, knob and LED
 dtoverlay=gpio-key,gpio=5,keycode=183,label=CALC
 dtoverlay=gpio-key,gpio=6,keycode=184,label=GRAPH
 dtoverlay=gpio-key,gpio=13,keycode=185,label=SOLVE
@@ -295,7 +295,7 @@ dtoverlay=rotary-encoder,pin_a=17,pin_b=27,relative_axis=1,linux_axis=8,steps-pe
 dtoverlay=gpio-led,gpio=23,label=status,trigger=heartbeat`,
  chk:'Restart with <bdi>sudo reboot</bdi>. The LED will blink like a heartbeat, the CALC, GRAPH, SOLVE, CIRC and TOOLS keys open their apps directly, and the knob zooms in and out of graphs. LAB and SAVE have no apps yet; they come in the next step.'},
 {ph:'F · Software', t:'If the screen size is wrong', mode:'case', c:[], d:`<p>Most screens configure themselves. If the image doesn\'t fill the screen, open the file:</p><pre>sudo nano /boot/firmware/cmdline.txt</pre><p>At the end of <b>the same line</b> (without adding a new line), add a space followed by:</p>`, code:'video=HDMI-A-1:1024x600@60'},
-{ph:'F · Software', t:'Done! Final test', mode:'case', c:[], d:`<ul><li>The device boots on battery, and the switch turns it off.</li><li>Screen and touch work, and EngCalc opens by itself.</li><li>The five keys open their apps, and the knob zooms graphs.</li><li>The LED blinks.</li><li>The Mega shows up as <bdi>/dev/ttyUSB0</bdi>.</li><li><b>vcgencmd get_throttled</b> returns <bdi>0x0</bdi>.</li></ul><p><b>Next:</b> the Arduino lab firmware (IC tester, voltmeter, PROBE, SIG), the LAB screen in the app, and the STL print files.</p>`},
+{ph:'F · Software', t:'Done! Final test', mode:'case', c:[], d:`<ul><li>The device boots on battery, and the switch turns it off.</li><li>Screen and touch work, and JScalc opens by itself.</li><li>The five keys open their apps, and the knob zooms graphs.</li><li>The LED blinks.</li><li>The Mega shows up as <bdi>/dev/ttyUSB0</bdi>.</li><li><b>vcgencmd get_throttled</b> returns <bdi>0x0</bdi>.</li></ul><p><b>Next:</b> the Arduino lab firmware (IC tester, voltmeter, PROBE, SIG), the LAB screen in the app, and the STL print files.</p>`},
 ];
 
 /* ================= 3D ================= */
@@ -479,7 +479,7 @@ function buildScreen(){
   const g = part('scr', -40, -165);
   rbox(g, 165, 5.4, 100, 2.5, MT.blkm, 82.5, 2.7, 50); rbox(g, 164, .9, 99, 2.4, MT.glass, 82.5, 5.85, 50);
   const sm = new THREE.MeshBasicMaterial({color: 0xe8e8e8, toneMapped: false}); const scr = new THREE.Mesh(new THREE.PlaneGeometry(154.2, 86.4), sm); scr.rotation.x = -Math.PI / 2; scr.position.set(82.5, 6.33, 49); scr.userData.flat = true; g.add(scr);
-  new THREE.TextureLoader().load('screen.jpg', t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; sm.map = t; sm.needsUpdate = true; }, undefined, () => { sm.map = labelTex('EngCalc', 1024, 600, '#f1dc72', 140, '#1d2024'); sm.needsUpdate = true; });
+  new THREE.TextureLoader().load('screen.jpg', t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; sm.map = t; sm.needsUpdate = true; }, undefined, () => { sm.map = labelTex('JScalc', 1024, 600, '#f1dc72', 140, '#1d2024'); sm.needsUpdate = true; });
   plate(g, labelTex('7inch HDMI LCD (C)', 512, 64, 'rgba(160,160,160,.8)', 30), 30, 3.8, 82.5, 6.32, 96.5);
   rbox(g, 11, 6, 15.5, .6, MT.steel, 163.3, 3, 30); box(g, .3, 3.6, 12.4, MT.hole, 168.85, 3, 30); reg(g, 'scr.hdmi', 168.9, 3, 30);
   [62, 76].forEach(z => { rbox(g, 6, 2.8, 8, .5, MT.steel, 165.5, 2.6, z); box(g, .3, 1.4, 6.2, MT.hole, 168.55, 2.6, z); });

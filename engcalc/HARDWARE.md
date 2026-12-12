@@ -1,6 +1,6 @@
-# EngCalc: the device
+# JScalc: the device
 
-The device is a **Raspberry Pi**, a 7-inch touch screen and a battery in one case. On power-up it runs EngCalc full screen, with no desktop or browser chrome visible.
+The device is a **Raspberry Pi**, a 7-inch touch screen and a battery in one case. On power-up it runs JScalc full screen, with no desktop or browser chrome visible.
 
 ## Why a Raspberry Pi and not an Arduino or ESP32?
 
@@ -51,7 +51,7 @@ The Pi 5 draws more, so battery life will be somewhat shorter.
    sudo reboot
    ```
 
-5. After the reboot, EngCalc opens full screen by itself.
+5. After the reboot, JScalc opens full screen by itself.
 
 The app **does not need the internet**. The math library ships inside the folder as `vendor/math.js`.
 

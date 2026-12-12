@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>EngCalc</title>
+<title>JScalc</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -153,7 +153,7 @@ svg .plab{font-size:11px;fill:var(--mut)}
 .ewrap{flex:1;display:grid;grid-template-columns:minmax(0,1fr) min(440px,44vw);min-height:0}
 .ecv{position:relative;min-height:0}
 #esvg{touch-action:none;background:var(--bg);direction:ltr;width:100%;height:100%;position:absolute;inset:0}
-.ehint{position:absolute;bottom:10px;inset-inline-start:10px;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 10px;border-radius:8px;pointer-events:none;max-width:80%}
+.ehint{position:absolute;bottom:10px;inset-inline-start:10px;background:color-mix(in srgb,var(--ink) 88%,transparent);color:var(--bg);font-size:13px;line-height:1.4;padding:6px 10px;border-radius:8px;pointer-events:none;max-width:calc(100% - 20px)}
 .ehint[hidden]{display:none}
 .esd{border-inline-start:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
 .eprop{padding:8px 12px;border-bottom:1px solid var(--line);min-height:52px}
@@ -194,6 +194,18 @@ svg.eqv .o{fill:var(--panel)}
 #esvg .epart.sel .eb{stroke:var(--sel)}
 #esvg .epart.load .eb{stroke:var(--g2)}
 #esvg .epin{fill:var(--bg);stroke:var(--ink);stroke-width:1.4}
+#esvg .epin.open{fill:color-mix(in srgb,#e5322d 22%,var(--bg));stroke:#e5322d;stroke-width:2}
+.efab{position:absolute;z-index:3;gap:4px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:12px;padding:3px;box-shadow:0 6px 18px -8px #0006}
+.efab[hidden]{display:none}
+.efab .btn{min-width:40px;font-size:16px}
+.ctool .pal.lock{outline:2px solid var(--sel);outline-offset:1px}
+.eprop:empty{display:none}
+.esd .tabs{flex-wrap:wrap}
+.eans{border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:0 0 12px;background:var(--panel2)}
+.eans h4{background:none!important;padding:0!important;margin:0 0 4px!important;font-size:13px!important}
+.eans .ch{display:flex;flex-wrap:wrap;gap:4px 12px;font:13px var(--mono);direction:ltr}
+.eans .ch b{color:var(--ans);font-weight:600}
+.eans .ch span.on{background:var(--hl);border-radius:4px;padding:0 3px}
 #esvg .ejn{fill:var(--ink)}
 #esvg .elab{font:600 13px var(--mono);fill:var(--ink)}
 #esvg .eval{font:500 12.5px var(--mono);fill:var(--mut)}
@@ -207,6 +219,29 @@ svg.eqv .o{fill:var(--panel)}
 #esvg .enode text{font:700 13px var(--mono);fill:var(--ans);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
 #esvg .hit{fill:transparent;stroke:none}
 
+
+/* ----- machine design ----- */
+.mwrap{flex:1;display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);min-height:0}
+.mside{border-inline-end:1px solid var(--line);background:var(--panel);min-height:0;padding:10px 12px 30px}
+.mitems{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.mitems .btn{text-align:start}
+.mform{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;align-items:end}
+.mform .wide{grid-column:1/-1}
+.mform .field{font-size:12.5px;line-height:1.3}
+.mform .inp{min-height:38px;padding:6px 9px;font-size:15px}
+.mform .u{font-family:var(--mono);font-size:11.5px}
+.mform textarea.inp{resize:vertical;min-height:52px;font-size:14px}
+.mchk{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center}
+.mout{min-height:0;padding:12px 16px 40px}
+.msum .ans{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-bottom:10px}
+.msum .ans>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;direction:ltr}
+.msum .ans span{display:block;font-size:12px;color:var(--mut)}
+.msum .ans b{font:600 17px var(--mono);color:var(--ans)}
+.msum .ans i{font-style:normal;font-size:12px;color:var(--mut)}
+.mfig{width:100%;max-width:420px;display:block;margin:0 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.mfig text{font:12px var(--mono);fill:var(--ink)}
+.mout .eout{padding:0}
+.mout .eout .eq{white-space:normal;line-height:1.7;padding:5px 10px;margin:3px 0 5px}
 .paper,#hist,#cprev,#sbody,#tbody{background-attachment:local;background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px;background-position:-1px -1px}
 h3{display:inline-block;padding:0 6px;margin-inline-start:-6px;background:linear-gradient(transparent 40%,var(--hl) 40%,var(--hl) 92%,transparent 92%);border-radius:3px}
 .card{box-shadow:0 1px 0 var(--line),0 10px 30px -18px rgba(0,0,0,.35)}
@@ -246,19 +281,35 @@ h3{display:inline-block;padding:0 6px;margin-inline-start:-6px;background:linear
 .npg #npno{min-width:52px;text-align:center;font-size:13px;color:var(--mut)}
 .npad{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--bg)}
 .npad canvas{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+.nsug{position:absolute;top:10px;inset-inline-end:10px;width:min(330px,44%);max-height:calc(100% - 20px);overflow:auto;display:flex;flex-direction:column;gap:8px;z-index:4;font-size:13.5px}
+.nsug[hidden]{display:none}
+.nsug .nsg{display:flex;align-items:center;justify-content:space-between;background:var(--ink);color:var(--bg);border-radius:10px;padding:2px 4px 2px 10px}
+.nsug .nsg .nb{color:var(--bg);height:28px}
+.nsug .nsc{padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+.nsug .nsh{flex-wrap:nowrap;gap:6px}
+.nsug .nsh>span{flex:none;color:var(--mut)}
+.nsug .nsh .inp{min-height:34px;padding:3px 8px;font-size:15px}
+.nsug .nx{width:28px;height:28px;flex:none;color:var(--mut)}
+.nsug .nsr{direction:ltr;font-size:14px;line-height:1.5}
+.nsug .nsr b{color:var(--ans)}
+.nsug ol{margin:4px 0 0;padding-inline-start:20px;direction:ltr;font-size:13px;line-height:1.5}
+.nsug ol b{color:var(--ans)}
+.nsug details summary{cursor:pointer;color:var(--mut)}
+.nsug .hint{margin:0}
 .npad[data-tool=er] canvas{cursor:cell}
 </style>
 </head>
 <body>
 <div id="app">
  <nav id="dock" aria-label="Apps">
-  <div class="brand">EngCalc</div>
+  <div class="brand">JS<b>calc</b></div>
   <button data-app="calc" aria-current="page"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg>Calc</button>
   <button data-app="graph"><svg viewBox="0 0 24 24"><path d="M3 20h18M4 21V3"/><path d="M5 17c3-9 6-11 8-6s4 3 7-6"/></svg>Graph</button>
   <button data-app="solve"><svg viewBox="0 0 24 24"><path d="M4 8h6M7 5v6M14 8h6M4 17l4-4M8 17l-4-4M14 15h6M14 19h6"/></svg>Solve</button>
   <button data-app="circuit"><svg viewBox="0 0 24 24"><path d="M3 8h5M3 16h5M8 5v14c5 0 8-3 8-7s-3-7-8-7zM16 12h5"/></svg>Logic</button>
   <button data-app="elec"><svg viewBox="0 0 24 24"><path d="M2 12h4l1.6-4 3 8 3-8 3 8 1.4-4h4"/></svg>Circuits</button>
   <button data-app="notes"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4M13 20h7"/></svg>Notes</button>
+  <button data-app="mech"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Mech</button>
   <button data-app="tools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.8-.7-.7-2.8z"/></svg>Tools</button>
  </nav>
  <main>
@@ -269,6 +320,7 @@ h3{display:inline-block;padding:0 6px;margin-inline-start:-6px;background:linear
   <section class="view" id="v-circuit"></section>
   <section class="view" id="v-elec"></section>
   <section class="view" id="v-notes"></section>
+  <section class="view" id="v-mech"></section>
   <section class="view" id="v-tools"></section>
   <div id="kbsheet" class="kb" aria-hidden="true"></div>
  </main>
@@ -284,7 +336,11 @@ h3{display:inline-block;padding:0 6px;margin-inline-start:-6px;background:linear
 <script src="js/circuit.js"></script>
 <script src="js/elecsolve.js"></script>
 <script src="js/elec.js"></script>
+<script src="js/hwnet.js"></script>
+<script src="js/ink.js"></script>
 <script src="js/notes.js"></script>
+<script src="js/mechcalc.js"></script>
+<script src="js/mech.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/app.js"></script>
 </body>

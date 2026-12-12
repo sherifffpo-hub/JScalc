@@ -248,6 +248,7 @@ function preset(k){
   W.forEach((x, i) => x.id = 1000 + i);
   return {parts: P, wires: W};
 }
-EC.circuit = {show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } render(); }, sim: simulate, get: () => C, load: k => { C = preset(k); render(); fit(); }};
+EC.circuit = {show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } render(); }, sim: simulate, get: () => C, load: k => { C = preset(k); render(); fit(); },
+  set: c => { C = c; nid = 1; C.parts.forEach(p => nid = Math.max(nid, p.id + 1)); C.wires.forEach(w => nid = Math.max(nid, w.id + 1)); sel = null; save(); render(); requestAnimationFrame(fit); }};
 render();
 })();
