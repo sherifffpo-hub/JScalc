@@ -21,6 +21,12 @@ const ang = $('#angle');
 const setAng = () => { ang.textContent = EC.angle.toUpperCase(); ang.classList.toggle('on', EC.angle === 'deg'); };
 ang.addEventListener('click', () => { EC.angle = EC.angle === 'rad' ? 'deg' : 'rad'; EC.store.set('angle', EC.angle); setAng(); EC.graph.refresh(); });
 setAng();
+// day / night: the choice is remembered; night (deep space) is the default
+const root = document.documentElement;
+EC.theme = () => root.dataset.theme === 'light' ? 'light' : 'dark';
+const applyTheme = t => { root.dataset.theme = t; $('#theme').setAttribute('aria-pressed', String(t === 'light')); EC.fx.theme && EC.fx.theme(t); document.dispatchEvent(new CustomEvent('ec-theme', {detail: t})); EC.graph && EC.graph.refresh(); };
+applyTheme(EC.store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
+$('#theme').addEventListener('click', () => { const t = EC.theme() === 'light' ? 'dark' : 'light'; EC.store.set('theme', t); applyTheme(t); });
 const snd = $('#sndb');
 const setSnd = () => snd.setAttribute('aria-pressed', String(!EC.fx.muted));
 snd.addEventListener('click', () => { EC.fx.muted = !EC.fx.muted; setSnd(); if (!EC.fx.muted) EC.fx.chime(); });

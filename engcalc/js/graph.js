@@ -40,27 +40,31 @@ function step(){ const raw = 90 / view.s, m = Math.pow(10, Math.floor(Math.log10
 function lab(v){ const s = Math.abs(v) < 1e-12 ? '0' : fmt.num(+v.toPrecision(10)); return s; }
 // star sprites: a bright core fading into the curve's colour, cached per colour
 const sprites = new Map();
-function sprite(c){
-  if (sprites.has(c)) return sprites.get(c);
+const day = () => document.documentElement.dataset.theme === 'light';
+function sprite(c, forceNight){
+  const d = !forceNight && day(), key = c + (d ? '/d' : '');
+  if (sprites.has(key)) return sprites.get(key);
   const k = document.createElement('canvas'); k.width = k.height = 32; const x = k.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
-  gr.addColorStop(0, '#fff'); gr.addColorStop(.16, '#fff'); gr.addColorStop(.32, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, 32, 32); sprites.set(c, k); return k;
+  if (d){ gr.addColorStop(0, c); gr.addColorStop(.3, c); gr.addColorStop(.55, c.replace(/rgb\(([^)]+)\)/, 'rgba($1,.35)')); gr.addColorStop(1, c.replace(/rgb\(([^)]+)\)/, 'rgba($1,0)')); } // day: ink specks
+  else { gr.addColorStop(0, '#fff'); gr.addColorStop(.16, '#fff'); gr.addColorStop(.32, c); gr.addColorStop(1, 'rgba(0,0,0,0)'); } // night: a white-hot core
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32); sprites.set(key, k); return k;
 }
 let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.15;
 function draw(){
   if (!W) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh); ctx.direction = 'ltr';
-  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, Hh); // a darker window onto the starfield
+  const D = day(), INK = D ? '10,14,20' : '255,255,255';
+  ctx.fillStyle = D ? 'rgba(246,245,240,.55)' : 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, Hh); // a calmer window onto the starfield
   const st = step(), x0 = iX(0), x1 = iX(W), y0 = iY(Hh), y1 = iY(0);
   const mut = css('--mut');
   // lattice: a faint star at every grid crossing, brighter on the major grid
   for (const [s, a, r] of [[st / 5, .16, .7], [st, .42, 1.1]]){
-    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.fillStyle = `rgba(${INK},${a})`;
     for (let x = Math.ceil(x0 / s) * s; x <= x1; x += s) for (let y = Math.ceil(y0 / s) * s; y <= y1; y += s){ ctx.fillRect(X(x) - r / 2, Y(y) - r / 2, r, r); }
   }
   // axes: hairlines with ticks, like an instrument scale
-  ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 1; ctx.beginPath();
+  ctx.strokeStyle = `rgba(${INK},.42)`; ctx.lineWidth = 1; ctx.beginPath();
   const ox = Math.round(X(0)) + .5, oy = Math.round(Y(0)) + .5;
   if (x0 < 0 && x1 > 0){ ctx.moveTo(ox, 0); ctx.lineTo(ox, Hh); for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st){ const p = Math.round(Y(y)) + .5; ctx.moveTo(ox - 4, p); ctx.lineTo(ox + 4, p); } }
   if (y0 < 0 && y1 > 0){ ctx.moveTo(0, oy); ctx.lineTo(W, oy); for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st){ const p = Math.round(X(x)) + .5; ctx.moveTo(p, oy - 4); ctx.lineTo(p, oy + 4); } }
@@ -73,21 +77,22 @@ function draw(){
   ctx.textAlign = 'left';
   for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st) if (Math.abs(y) > st / 2) ctx.fillText(lab(y), ax, Y(y) + 4);
   // curves, drawn as streams of stars
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = D ? 'source-over' : 'lighter';
   F.forEach((f, i) => {
     const g = fns[i]; if (!f.on || !g || g === 'err') return;
     plot(g, col(i), 1, null);
     if (deriv) plot(N.dfn(g), col(i), .55, 9);
   });
   // marks: glowing signal dots
+  if (D) ctx.globalCompositeOperation = 'source-over';
   for (const m of marks){
     const r = 13; ctx.drawImage(sprite(css('--acc')), X(m.x) - r, Y(m.y) - r, 2 * r, 2 * r);
   }
   ctx.globalCompositeOperation = 'source-over';
-  for (const m of marks){ ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(m.x), Y(m.y), 8, 0, 7); ctx.stroke(); }
+  for (const m of marks){ ctx.strokeStyle = `rgba(${INK},.55)`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(m.x), Y(m.y), 8, 0, 7); ctx.stroke(); }
   if (trace){
-    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([2, 5]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(trace.x), 0); ctx.lineTo(X(trace.x), Hh); ctx.stroke(); ctx.setLineDash([]);
-    ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sprite(trace.c), X(trace.x) - 14, Y(trace.y) - 14, 28, 28); ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = `rgba(${INK},.5)`; ctx.setLineDash([2, 5]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(trace.x), 0); ctx.lineTo(X(trace.x), Hh); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalCompositeOperation = D ? 'source-over' : 'lighter'; ctx.drawImage(sprite(trace.c), X(trace.x) - 14, Y(trace.y) - 14, 28, 28); ctx.globalCompositeOperation = 'source-over';
   }
 }
 // sample the curve by arc length and scatter stars along it: a dense bright core, a soft halo of dust
@@ -198,7 +203,7 @@ function init3(){
   let R; try{ R = new T.WebGLRenderer({canvas: c3, antialias: true, alpha: true}); }catch(e){ return null; }
   R.setClearColor(0x000000, 0);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, .01, 100), grp = new T.Group(); scene.add(grp);
-  const tex = new T.CanvasTexture(sprite('#ffffff'));
+  const tex = new T.CanvasTexture(sprite('#ffffff', true));
   return {T, R, scene, cam, grp, tex};
 }
 function size3(){ if (!T3) return; T3.R.setPixelRatio(dpr); T3.R.setSize(W, Hh, false); T3.cam.aspect = W / Math.max(Hh, 1); T3.cam.updateProjectionMatrix(); }
@@ -228,22 +233,22 @@ function build3(){
   const S = 1 / Rg; // fit the domain into a unit box
   info.innerHTML = `${sets.length ? '' : 'Add a function, e.g. <b>sin(x)*cos(y)</b> or <b>x^2 - y^2</b>. '}x, y ∈ [${fmt.num(+(cx - Rg).toPrecision(3))}, ${fmt.num(+(cx + Rg).toPrecision(3))}] · z ${kz === 1 ? 'true scale' : '× ' + fmt.num(+kz.toPrecision(2))} · drag to orbit, wheel to zoom`;
   for (const s of sets){
-    const n = s.pts.length, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3), white = new T.Color(1, 1, 1);
+    const D = day(), n = s.pts.length, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3), white = D ? new T.Color(0, 0, 0) : new T.Color(1, 1, 1);
     s.pts.forEach(([x, y, z, b], k) => {
       const zz = Math.max(Math.min(z * kz, Rg * 1.6), -Rg * 1.6);
       pos[k * 3] = (x - cx) * S; pos[k * 3 + 1] = zz * S; pos[k * 3 + 2] = -(y - cy) * S;
-      const h = Math.min(Math.max((z - lo) / (hi - lo || 1), 0), 1), c = s.c.clone().lerp(white, s.two ? .2 + h * .6 : .15);
-      cl[k * 3] = c.r * b; cl[k * 3 + 1] = c.g * b; cl[k * 3 + 2] = c.b * b;
+      const h = Math.min(Math.max((z - lo) / (hi - lo || 1), 0), 1), c = s.c.clone().lerp(white, D ? (s.two ? .1 + h * .45 : .05) : (s.two ? .2 + h * .6 : .15));
+      const bb = D ? 1 : b; cl[k * 3] = c.r * bb; cl[k * 3 + 1] = c.g * bb; cl[k * 3 + 2] = c.b * bb;
     });
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(cl, 3));
-    grp.add(new T.Points(geo, new T.PointsMaterial({size: s.two ? .022 : .03, map: tex, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending})));
+    grp.add(new T.Points(geo, new T.PointsMaterial({size: s.two ? .022 : .03, map: tex, vertexColors: true, transparent: true, opacity: D ? .55 : 1, depthWrite: false, blending: D ? T.NormalBlending : T.AdditiveBlending})));
   }
   // axes and a floor of faint stars
   const ax = new T.BufferGeometry(); ax.setAttribute('position', new T.Float32BufferAttribute([-1.15, 0, 0, 1.15, 0, 0, 0, -1, 0, 0, 1.1, 0, 0, 0, 1.15, 0, 0, -1.15], 3));
-  grp.add(new T.LineSegments(ax, new T.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: .35})));
+  grp.add(new T.LineSegments(ax, new T.LineBasicMaterial({color: day() ? 0x0d1117 : 0xffffff, transparent: true, opacity: .35})));
   const fl = []; for (let a = -10; a <= 10; a++) for (let b = -10; b <= 10; b++) fl.push(a / 10, -1, b / 10);
   const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fl, 3));
-  grp.add(new T.Points(fg, new T.PointsMaterial({size: .012, map: tex, color: 0x8b94a5, transparent: true, depthWrite: false, blending: T.AdditiveBlending})));
+  grp.add(new T.Points(fg, new T.PointsMaterial({size: .012, map: tex, color: day() ? 0x5d6573 : 0x8b94a5, transparent: true, depthWrite: false, blending: day() ? T.NormalBlending : T.AdditiveBlending})));
   render3();
 }
 function render3(){

@@ -11,6 +11,16 @@ A touch-screen engineering calculator for students: scientific calculator, funct
 
 The whole app floats in deep space: a live 3D starfield (three.js, `js/space.js`) drifts behind glass panels with hairline edges, spaced mono capitals, white starlight ink and one red-orange signal colour. Graphs are drawn as streams of stars, and the **3D** button turns `z = f(x, y)` into a rotatable cloud of stars. Anything you place in space (a resistor, a gate, a K-map on the notes page) **ignites**: a quick flash of light and a soft chime, then it settles. Selecting it again flashes it silently. The speaker button in the header turns the chime off.
 
+**Day and night.** The sun/moon button in the header switches between a night look (black space, starlight ink) and a day look (warm paper, dark ink, the same red-orange signal colour). Night is the default; your choice is remembered.
+
+## Matrices ("Solve → Matrices")
+
+Add up to eight named matrices (A–H) with **+ Add matrix**, type each one as `[1,2;3,4]` and see a live preview; ✕ removes it. Then pick **which** matrix each operation works on:
+
+- One matrix: determinant, inverse, transpose, eigenvalues, rank, trace, RREF, power `Xⁿ`.
+- Two matrices (choose X and Y): `X·Y`, `X+Y`, `X−Y`, solve `X·v = Y`.
+- Any expression over the named matrices, such as `det(A*C) + trace(B)`.
+
 ## Screenshots
 
 | | |

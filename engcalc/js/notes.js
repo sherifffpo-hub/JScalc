@@ -84,7 +84,7 @@ function drawStroke(c, s){
 function paper(c, w, h, bg){
   if (bg){ c.fillStyle = css('--bg') || '#fbfbf7'; c.fillRect(0, 0, w, h); }
   const k = D.paper, st = 28; if (k === 'plain') return;
-  c.save(); c.strokeStyle = css('--grid') || 'rgba(255,255,255,.05)'; c.fillStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1;
+  c.save(); c.strokeStyle = css('--grid') || 'rgba(255,255,255,.05)'; c.fillStyle = css('--dot') || 'rgba(255,255,255,.22)'; c.lineWidth = 1;
   if (k === 'dots'){ for (let y = st; y < h; y += st) for (let x = st; x < w; x += st) c.fillRect(x - .8, y - .8, 1.6, 1.6); }
   else {
     c.beginPath();

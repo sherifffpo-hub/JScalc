@@ -133,6 +133,15 @@ function stars(){
   addEventListener('resize', size); size();
   addEventListener('pointermove', e => { tx = (e.clientX / W - .5); ty = (e.clientY / H - .5); }, {passive: true});
   EC.fx.pulse = () => { flash = 1; };
+  // day: a pale sky with ink-speck stars (normal blending, darkened); night: glowing stars on black
+  const mats = [far, near, dust, band].map(p => ({m: p.material, op: p.material.opacity}));
+  EC.fx.theme = t => {
+    const day = t === 'light';
+    R.setClearColor(day ? 0xf3f2ed : 0x000000, 1);
+    mats.forEach(({m, op}) => { m.blending = day ? T.NormalBlending : T.AdditiveBlending; m.color.set(day ? 0x2b3140 : 0xffffff); m.opacity = day ? op * .55 : op; m.needsUpdate = true; });
+    if (reduce) R.render(scene, cam);
+  };
+  EC.fx.theme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   function frame(t){
     if (!document.hidden && t - last > 32){ // ~30 fps is plenty for a backdrop
       const dt = Math.min(t - last, 100) / 1000; last = t;

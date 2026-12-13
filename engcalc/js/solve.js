@@ -87,31 +87,84 @@ calc(){
   go();
 },
 mat(){
+  // any number of named matrices (A, B, C, …); every operation says which one(s) it uses
+  if (!Array.isArray(S.mats) || !S.mats.length) S.mats = [{n: 'A', v: S.A || '[4, -2; 1, 1]'}, {n: 'B', v: S.B || '[2; 3]'}];
+  const NAMES = 'ABCDEFGH', ONE = [['det', 'det'], ['inv', 'inverse'], ['T', 'transpose ᵀ'], ['eig', 'eigen'], ['rank', 'rank'], ['trace', 'trace'], ['rref', 'RREF'], ['pow', 'power ⁿ']], TWO = [['mul', 'X · Y'], ['add', 'X + Y'], ['sub', 'X − Y'], ['solve', 'X · v = Y']];
+  S.mu = S.mats.some(m => m.n === S.mu) ? S.mu : S.mats[0].n; S.mx = S.mats.some(m => m.n === S.mx) ? S.mx : S.mats[0].n; S.my = S.mats.some(m => m.n === S.my) ? S.my : (S.mats[1] || S.mats[0]).n;
+  const opts = sel => S.mats.map(m => `<option value="${m.n}" ${m.n === sel ? 'selected' : ''}>${m.n}</option>`).join('');
+  const parse = m => R.matrix(EC.evaluate(m.v));
+  const size = m => { try{ const z = parse(m).size(); return z.length === 1 ? `${z[0]}×1` : `${z[0]}×${z[1]}`; }catch(e){ return '<span class="err">?</span>'; } };
+  const prev = m => { try{ return mtx(parse(m)); }catch(e){ return `<span class="err">${esc(e.message)}</span>`; } };
   body.innerHTML = `<div class="sgrid"><div class="card"><h3>Matrices</h3>
-  <label class="field">A ${inp('sA', S.A, '[1, 2; 3, 4]')}</label>
-  <label class="field" style="margin-top:8px">B ${inp('sB', S.B, '[5; 6]')}</label>
-  <div class="row" style="margin-top:10px">${['det(A)','inv(A)','Aᵀ','eig(A)','rank(A)','A·B','A+B','A x = B'].map(k => `<button class="btn sm" data-op="${k}">${k}</button>`).join('')}</div></div>
+  <div id="mlist">${S.mats.map((m, i) => `<div class="mrow"><b class="mn">${m.n}</b><input class="inp" data-m="${i}" data-mk value="${esc(m.v)}" placeholder="[1, 2; 3, 4]" autocomplete="off" spellcheck="false"><span class="msz" id="msz${i}">${size(m)}</span>${S.mats.length > 1 ? `<button class="nb nx" data-del="${i}" title="Remove ${m.n}">✕</button>` : ''}<div class="mprev" id="mpv${i}">${prev(m)}</div></div>`).join('')}</div>
+  ${S.mats.length < NAMES.length ? `<button class="btn sm" id="madd" style="margin-top:8px">+ Add matrix ${[...NAMES].find(c => !S.mats.some(m => m.n === c))}</button>` : ''}
+  <p class="hint">Rows separated by <b>;</b>, entries by <b>,</b> — e.g. <span class="mono">[1, 2; 3, 4]</span>. A column vector: <span class="mono">[5; 6]</span>.</p></div>
+  <div class="card"><h3>Operation</h3>
+  <div class="mop"><span class="mut">One matrix</span><select class="inp msel" id="mu">${opts(S.mu)}</select><label class="mut" id="mpw" ${S.mop === 'pow' ? '' : 'hidden'}>n <input class="inp msel" id="mn" value="${esc(S.mn || '2')}" style="width:60px"></label></div>
+  <div class="row">${ONE.map(([k, l]) => `<button class="btn sm" data-op1="${k}">${l}</button>`).join('')}</div>
+  <div class="mop" style="margin-top:12px"><span class="mut">Two matrices</span> X <select class="inp msel" id="mx">${opts(S.mx)}</select> Y <select class="inp msel" id="my">${opts(S.my)}</select></div>
+  <div class="row">${TWO.map(([k, l]) => `<button class="btn sm" data-op2="${k}">${l}</button>`).join('')}</div>
+  <label class="field" style="margin-top:12px">Any expression with the names above ${inp('mexpr', S.mexpr || 'inv(A) * B', 'det(A) * B, A^2 - 3*A, inv(A) * B')}</label>
+  <div class="row" style="margin-top:6px"><button class="btn sm pri" id="mgo">Compute</button></div></div>
   <div class="card"><h3>Result</h3><div id="sout" class="res">Pick an operation</div></div></div>`;
-  body.querySelector('.card').addEventListener('click', e => {
-    const b = e.target.closest('[data-op]'); if (!b) return;
-    S.A = $('#sA').value; S.B = $('#sB').value; save();
-    const out = $('#sout');
-    try{
-      const A = R.matrix(EC.evaluate(S.A)), B = S.B.trim() ? R.matrix(EC.evaluate(S.B)) : null, op = b.dataset.op;
-      let r;
-      if (op === 'det(A)') r = R.det(A);
-      else if (op === 'inv(A)') r = R.inv(A);
-      else if (op === 'Aᵀ') r = R.transpose(A);
-      else if (op === 'eig(A)'){ const e = R.eigs(A); out.innerHTML = 'Eigenvalues λ:\n' + mtx(e.values) + '\n\nEigenvectors:\n' + (e.eigenvectors || []).map(o => `λ = ${esc(fmt.any(o.value))}: ${esc(fmt.any(o.vector))}`).join('\n'); return; }
-      else if (op === 'rank(A)'){ r = gauss(A.toArray().map(row => row.map(Number)), null).rank; }
-      else if (op === 'A·B') r = R.multiply(A, B);
-      else if (op === 'A+B') r = R.add(A, B);
-      else if (op === 'A x = B'){ const g = gauss(A.toArray().map(rw => rw.map(Number)), B.toArray().flat().map(Number)); r = g.x ? R.matrix(g.x.map(N.clean)) : (g.status === 'none' ? 'No solution' : 'Infinitely many solutions'); }
-      out.innerHTML = mtx(r);
-    }catch(err){ out.innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+  const box = body.firstElementChild, out = $('#sout'), get = n => parse(S.mats.find(m => m.n === n));
+  const show = (title, r) => { out.innerHTML = `<b>${esc(title)}</b>\n` + (typeof r === 'string' && r.startsWith('<') ? r : mtx(r)); };
+  const fail = err => { out.innerHTML = `<span class="err">${esc(err.message || String(err))}</span>`; };
+  const remember = () => { S.mu = $('#mu').value; S.mx = $('#mx').value; S.my = $('#my').value; S.mexpr = $('#mexpr').value; S.mn = $('#mn').value; save(); };
+  box.addEventListener('input', e => {
+    const i = e.target.dataset.m; if (i == null){ remember(); return; }
+    S.mats[+i].v = e.target.value; save();
+    $('#msz' + i).innerHTML = size(S.mats[+i]); $('#mpv' + i).innerHTML = prev(S.mats[+i]);
+  });
+  box.addEventListener('change', remember);
+  box.addEventListener('click', e => {
+    const t = e.target;
+    if (t.id === 'madd'){ S.mats.push({n: [...NAMES].find(c => !S.mats.some(m => m.n === c)), v: '[1, 0; 0, 1]'}); S.mats.sort((p, q) => p.n.localeCompare(q.n)); save(); views.mat(); return; }
+    if (t.dataset.del != null){ S.mats.splice(+t.dataset.del, 1); save(); views.mat(); return; }
+    if (t.id === 'mgo'){ remember(); try{ const sc = {}; S.mats.forEach(m => { sc[m.n] = parse(m); }); const r = EC.M().evaluate(EC.prep(S.mexpr), sc); show(`${S.mexpr} =`, r); }catch(err){ fail(err); } return; }
+    const o1 = t.dataset.op1, o2 = t.dataset.op2;
+    if (o1){
+      remember(); S.mop = o1; save(); $('#mpw').hidden = o1 !== 'pow';
+      const n = S.mu;
+      try{
+        const A = get(n), a = () => A.toArray().map(row => (Array.isArray(row) ? row : [row]).map(Number));
+        if (o1 === 'det') return show(`det(${n}) =`, R.det(A));
+        if (o1 === 'inv') return show(`${n}⁻¹ =`, R.inv(A));
+        if (o1 === 'T') return show(`${n}ᵀ =`, R.transpose(A));
+        if (o1 === 'trace') return show(`trace(${n}) =`, R.trace(A));
+        if (o1 === 'rank') return show(`rank(${n}) =`, gauss(a(), null).rank);
+        if (o1 === 'rref') return show(`rref(${n}) =`, R.matrix(rref(a())));
+        if (o1 === 'pow'){ const k = parseInt($('#mn').value, 10); if (!isFinite(k)) throw new Error('n must be a whole number'); return show(`${n}^${k} =`, k < 0 ? R.pow(R.inv(A), -k) : R.pow(A, k)); }
+        if (o1 === 'eig'){ const ev = R.eigs(A); return show(`eig(${n})`, 'Eigenvalues λ:\n' + mtx(ev.values) + '\n\nEigenvectors:\n' + (ev.eigenvectors || []).map(o => `λ = ${esc(fmt.any(o.value))}: ${esc(fmt.any(o.vector))}`).join('\n')); }
+      }catch(err){ fail(err); }
+      return;
+    }
+    if (o2){
+      remember();
+      const x = S.mx, y = S.my;
+      try{
+        const X = get(x), Y = get(y);
+        if (o2 === 'mul') return show(`${x} · ${y} =`, R.multiply(X, Y));
+        if (o2 === 'add') return show(`${x} + ${y} =`, R.add(X, Y));
+        if (o2 === 'sub') return show(`${x} − ${y} =`, R.subtract(X, Y));
+        if (o2 === 'solve'){ const g = gauss(X.toArray().map(rw => rw.map(Number)), Y.toArray().flat().map(Number)); return show(`${x} · v = ${y}  ⇒  v =`, g.x ? R.matrix(g.x.map(N.clean)) : (g.status === 'none' ? 'No solution' : 'Infinitely many solutions')); }
+      }catch(err){ fail(err); }
+    }
   });
 }
 };
+// reduced row echelon form (Gauss–Jordan with partial pivoting)
+function rref(M){
+  M = M.map(r => r.slice()); const n = M.length, m = M[0].length; let r = 0;
+  for (let c = 0; c < m && r < n; c++){
+    let p = r; for (let i = r + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i;
+    if (Math.abs(M[p][c]) < 1e-11) continue;
+    [M[r], M[p]] = [M[p], M[r]]; const d = M[r][c]; M[r] = M[r].map(v => v / d);
+    for (let i = 0; i < n; i++) if (i !== r){ const f = M[i][c]; M[i] = M[i].map((v, j) => v - f * M[r][j]); }
+    r++;
+  }
+  return M.map(row => row.map(v => N.clean(Math.abs(v) < 1e-12 ? 0 : v)));
+}
 function mtx(r){
   if (r && r.toArray){ const a = r.toArray(); if (Array.isArray(a[0])) return `<table class="t">${a.map(row => `<tr>${row.map(c => `<td>${esc(fmt.any(typeof c === 'number' ? N.clean(c) : c))}</td>`).join('')}</tr>`).join('')}</table>`; return `<table class="t"><tr>${a.map(c => `<td>${esc(fmt.any(typeof c === 'number' ? N.clean(c) : c))}</td>`).join('')}</tr></table>`; }
   return esc(fmt.any(r));
