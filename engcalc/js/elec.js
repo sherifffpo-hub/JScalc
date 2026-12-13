@@ -4,8 +4,11 @@
 'use strict';
 const {$, esc} = EC, X = EC.esolve, S = X.S;
 const v = $('#v-elec');
-const UNIT = {R: 'Ω', V: 'V', I: 'A', C: 'F', L: 'H'};
-const DEFV = {R: '10', V: '10', I: '1', C: '10u', L: '10m'};
+const UNIT = {R: 'Ω', V: 'V', I: 'A', C: 'F', L: 'H', POT: 'Ω'};
+const DEFV = {R: '10', V: '10', I: '1', C: '10u', L: '10m', POT: '10k'};
+const TW3 = t => TWO[t] || X.THREE[t]; // anything with pins that rotates
+// diode kinds: forward drop, breakdown, symbol
+const DK = {diode: ['Diode', 0.7], zener: ['Zener', 0.7, 5.1], schottky: ['Schottky', 0.3], led: ['LED', 2], photo: ['Photodiode', 0.7], laser: ['Laser diode', 1.8], tvs: ['TVS', 0.7, 6.8], varactor: ['Varactor', 0.7]};
 const PAL = [
   ['R', 'Resistor', '<path d="M1 10h6l2-5 3 10 3-10 3 10 3-10 3 10 2-5h6"/>'],
   ['V', 'V source', '<path d="M1 10h10M25 10h10"/><circle cx="18" cy="10" r="7"/><path d="M13.5 10h3M15 8.5v3M19.5 10h3"/>'],
@@ -15,6 +18,12 @@ const PAL = [
   ['L', 'Inductor', '<path d="M1 12h5a3.5 3.5 0 0 1 6 0a3.5 3.5 0 0 1 6 0a3.5 3.5 0 0 1 6 0a3.5 3.5 0 0 1 6 0h5"/>'],
   ['SW', 'Switch', '<path d="M1 13h9M26 13h9M12 13l13-8"/><circle cx="11" cy="13" r="1.8"/><circle cx="25" cy="13" r="1.8"/>'],
   ['OA', 'Op-amp', '<path d="M10 1v18l17-9zM1 5.5h9M1 14.5h9M27 10h8"/><path d="M12 5.5h3M12 14.5h3M13.5 13v3" style="stroke-width:1.2"/>'],
+  ['D', 'Diode', '<path d="M1 10h10M25 10h10M11 3v14l13-7zM24 3v14"/>'],
+  ['Q', 'BJT', '<circle cx="20" cy="10" r="8.5"/><path d="M4 10h12M16 4v12M16 7l8-5M16 13l8 5M24 18l-4.5-.5 2-3z"/>'],
+  ['M', 'MOSFET', '<path d="M3 13h11M14 5v8M17 4v3M17 8.5v3M17 13v3M17 5.5h8V1M17 14.5h8v4M17 10h8v4.5M19 10l3-2v4z"/>'],
+  ['POT', 'Potentiometer', '<path d="M1 12h6l2-5 3 10 3-10 3 10 3-10 3 10 2-5h6M18 1v7M16 5l2 3 2-3"/>'],
+  ['AM', 'Ammeter', '<path d="M1 10h10M25 10h10"/><circle cx="18" cy="10" r="7"/><path d="M15 13l3-7 3 7M16.2 11h3.6" style="stroke-width:1.3"/>'],
+  ['VM', 'Voltmeter', '<path d="M1 10h10M25 10h10"/><circle cx="18" cy="10" r="7"/><path d="M15 6l3 7 3-7" style="stroke-width:1.3"/>'],
   ['GND', 'Ground', '<path d="M18 1v9M9 10h18M12 14h12M15 18h6"/>'],
   ['T', 'Terminal a/b', '<path d="M1 10h12"/><circle cx="17" cy="10" r="4"/><path d="M24 4l6 12M30 4l-6 12" style="stroke-width:0"/>'],
   ['W', 'Wire', '<path d="M2 16h12V4h20"/><circle cx="2" cy="16" r="2"/><circle cx="34" cy="4" r="2"/>']
@@ -24,9 +33,9 @@ const DEPT = {E: 'VCVS  v = k·vx', H: 'CCVS  v = k·ix', G: 'VCCS  i = k·vx', 
 
 v.innerHTML = `<div class="ctool">${PAL.map(([t, n, s]) => `<button class="pal" data-t="${t}" aria-pressed="false" title="${n}"><svg viewBox="0 0 36 20">${s}</svg>${n}</button>`).join('')}
  <span class="sep"></span>
- <button class="btn sm" id="eundo">Undo</button><button class="btn sm" id="efit">Fit</button><button class="btn sm" id="eclr">Clear all</button>
+ <button class="btn sm" id="elib" title="Search every component: description, formula, place it">Library</button><button class="btn sm" id="eundo">Undo</button><button class="btn sm" id="efit">Fit</button><button class="btn sm" id="eclr">Clear all</button>
  <select class="inp" id="epre" style="width:auto;min-width:180px;flex:none;min-height:38px;font-size:14px"><option value="">Lecture examples…</option>
-  <option value="sp">Series/Parallel + division</option><option value="nodal">Nodal: 3.1 A / −1.4 A</option><option value="supernode">Supernode (10 V between two nodes)</option><option value="mesh">Mesh: 42 V / 10 V</option><option value="smesh">Supermesh: shared 7 A source</option><option value="thev">Thévenin with a dependent source (vx/4)</option><option value="bridge">Wheatstone bridge</option><option value="lab">Lab circuit (9 V + 3.7 V)</option><option value="dclc">DC steady state: L short, C open (energy)</option><option value="rc">RC: switch opens, C discharges</option><option value="rcc">RC: switch closes, C charges</option><option value="rl">RL: switch closes, current builds up</option><option value="opinv">Op-amp: inverting amplifier</option><option value="opnon">Op-amp: non-inverting amplifier</option><option value="capeq">Capacitors in series/parallel (Ceq)</option></select>
+  <option value="sp">Series/Parallel + division</option><option value="nodal">Nodal: 3.1 A / −1.4 A</option><option value="supernode">Supernode (10 V between two nodes)</option><option value="mesh">Mesh: 42 V / 10 V</option><option value="smesh">Supermesh: shared 7 A source</option><option value="thev">Thévenin with a dependent source (vx/4)</option><option value="bridge">Wheatstone bridge</option><option value="lab">Lab circuit (9 V + 3.7 V)</option><option value="dclc">DC steady state: L short, C open (energy)</option><option value="rc">RC: switch opens, C discharges</option><option value="rcc">RC: switch closes, C charges</option><option value="rl">RL: switch closes, current builds up</option><option value="opinv">Op-amp: inverting amplifier</option><option value="opnon">Op-amp: non-inverting amplifier</option><option value="capeq">Capacitors in series/parallel (Ceq)</option><option value="diode">Diode + resistor</option><option value="zener">Zener regulator (5.1 V)</option><option value="led">LED with series resistor</option><option value="bjt">NPN common emitter (β = 100)</option><option value="nmos">NMOS with drain resistor</option><option value="ntc">Thermistor (NTC) divider + voltmeter</option><option value="pot">Potentiometer divider</option><option value="meters">Ammeter, voltmeter &amp; fuse</option></select>
 </div>
 <div class="ewrap"><div class="ecv"><svg id="esvg" class="full"><defs><pattern id="egrid" width="${S}" height="${S}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="0" cy="${S}" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="${S}" r="1.3" style="fill:var(--grid2)"/></pattern>
   <marker id="earr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--g2)"/></marker></defs>
@@ -51,14 +60,59 @@ const g = x => Math.round(x / S) * S;
 const TWO = X.TWO;
 
 // ---------- drawing ----------
+const ZIG = 'M0 -40V-24L8 -20L-8 -12L8 -4L-8 4L8 12L-8 20L0 24V40';
+const ARROW = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = (d) => `${(x2 - 6 * Math.cos(a + d)).toFixed(1)} ${(y2 - 6 * Math.sin(a + d)).toFixed(1)}`; return `M${x1} ${y1}L${x2} ${y2}M${h(0.5)}L${x2} ${y2}L${h(-0.5)}`; };
 function body(p){
-  const t = p.t, dep = X.DEP[t], vt = X.VT[t];
-  if (t === 'R') return '<path class="eb" d="M0 -40V-24L8 -20L-8 -12L8 -4L-8 4L8 12L-8 20L0 24V40"/>';
-  if (t === 'C') return '<path class="eb" d="M0 -40V-6M-16 -6H16M-16 6H16M0 6V40"/>';
-  if (t === 'L') return '<path class="eb" d="M0 -40V-24a6 6 0 0 1 0 12a6 6 0 0 1 0 12a6 6 0 0 1 0 12a6 6 0 0 1 0 12V40"/>';
+  const t = p.t, dep = X.DEP[t], vt = X.VT[t], lk = p.look || '';
+  const eb = (d, c = '') => `<path class="eb${c}" d="${d}"/>`;
+  if (t === 'R'){
+    if (lk === 'lamp') return eb('M0 -40V-16M0 16V40M-11 -11L11 11M11 -11L-11 11') + '<circle class="eb" r="16"/>';
+    if (lk === 'motor') return eb('M0 -40V-16M0 16V40M-8 7V-7L0 2L8 -7V7') + '<circle class="eb" r="16"/>';
+    if (lk === 'spk') return eb('M0 -40V-10H-8V10H0V40M-8 -10L-20 -20V20L-8 10');
+    if (lk === 'heat') return eb('M0 -40V-20H-10V20H0V40M-10 -12H10M-10 -4H10M-10 4H10M-10 12H10M10 -20V20');
+    let s = eb(ZIG);
+    if (lk === 'var') s += eb(ARROW(-16, 16, 16, -16), ' thin');
+    if (lk === 'therm') s += eb('M-18 18H-10L12 -16', ' thin');
+    if (lk === 'ldr') s += eb(ARROW(-30, -22, -14, -10) + ARROW(-30, -6, -14, 6), ' thin');
+    if (lk === 'vdr') s += eb('M-16 16L-10 16L12 -16', ' thin') + eb('M-16 12V20', ' thin');
+    return s;
+  }
+  if (t === 'POT') return eb(ZIG) + eb(ARROW(40, 0, 11, 0), ' thin');
+  if (t === 'C'){
+    if (lk === 'pol') return eb('M0 -40V-6M-16 -6H16M-16 10Q0 2 16 10M0 6V40') + eb('M8 -15h7M11.5 -18.5v7', ' thin');
+    return eb('M0 -40V-6M-16 -6H16M-16 6H16M0 6V40') + (lk === 'var' ? eb(ARROW(-16, 16, 16, -16), ' thin') : '');
+  }
+  if (t === 'L'){
+    const coil = eb('M0 -40V-24a6 6 0 0 1 0 12a6 6 0 0 1 0 12a6 6 0 0 1 0 12a6 6 0 0 1 0 12V40');
+    if (lk === 'core') return coil + eb('M-6 -24V24M-10 -24V24', ' thin');
+    if (lk === 'ferrite') return coil + `<path class="eb thin" d="M-6 -24V24M-10 -24V24" style="stroke-dasharray:4 3"/>`;
+    return coil + (lk === 'var' ? eb(ARROW(-14, 18, 18, -18), ' thin') : '');
+  }
+  if (t === 'D'){
+    const k = p.dk || 'diode';
+    let s = eb('M0 -40V-10M0 10V40') + eb('M-13 -10H13L0 10Z');
+    s += k === 'zener' || k === 'tvs' ? eb('M-17 14L-13 10H13L17 6') : k === 'schottky' ? eb('M-17 7V10H17V13M-17 7h-3M17 13h3') : eb('M-13 10H13');
+    if (k === 'varactor') s += eb('M-13 15H13');
+    if (k === 'led' || k === 'laser') s += eb(ARROW(14, -2, 26, -12) + ARROW(14, 8, 26, -2), ' thin');
+    if (k === 'photo') s += eb(ARROW(28, -14, 16, -4) + ARROW(28, -4, 16, 6), ' thin');
+    return s;
+  }
+  if (t === 'AM' || t === 'VM') return eb('M0 -40V-17M0 17V40') + '<circle class="eb" r="17"/>' + eb(t === 'AM' ? 'M-6 7L0 -8L6 7M-3.5 2H3.5' : 'M-6 -8L0 8L6 -8', ' thin');
+  if (t === 'FU') return eb('M0 -40V40') + eb('M-7 -18H7V18H-7Z');
+  if (t === 'Q'){
+    const f = p.pol === 'pnp';
+    return eb('M-40 0H-14M-14 -16V16M-14 -7L0 -22V-40M-14 7L0 22V40') + `<circle class="eb thin" cx="-5" r="25" style="fill:none"/>` +
+      `<path class="eb thin" style="fill:var(--ink)" d="${f ? 'M-11 10L-3.3 12.4L-9.2 17.8Z' : 'M-2 20L-3.8 12.2L-9.7 17.6Z'}"/>` + (lk === 'photo' ? eb(ARROW(-44, -30, -28, -16), ' thin') : '');
+  }
+  if (t === 'M'){
+    const pc = p.ch === 'p';
+    if (lk === 'jfet') return eb('M-40 0H-12M-12 -18V18M-12 -12H0V-40M-12 12H0V40') + `<path class="eb thin" style="fill:var(--ink)" d="${pc ? 'M-26 0L-19 -4L-19 4Z' : 'M-13 0L-20 -4L-20 4Z'}"/>`;
+    return eb('M-40 0H-18M-18 -16V16M-12 -18V-10M-12 -4V4M-12 10V18M-12 -14H0V-40M-12 14H0V40M-12 0H0V14') + `<path class="eb thin" style="fill:var(--ink)" d="${pc ? 'M-1 0L-8 -4L-8 4Z' : 'M-11 0L-4 -4L-4 4Z'}"/>`;
+  }
   if (t === 'SW') return `<path class="eb" d="M0 -40V-20M0 20V40${p.closed ? 'M0 16L6 -19' : 'M0 16L-20 -10'}"/><circle class="eb thin" cy="-16" r="4.5"/><circle class="eb thin" cy="16" r="4.5"/>` +
     (p.tog ? `<path class="eb thin" d="${p.closed ? 'M-4 -6A14 14 0 0 0 -15 2M-15 2l1-6M-15 2l5-2' : 'M-20 -4A18 18 0 0 1 -6 -14M-6 -14l-6 0M-6 -14l-2 5'}"/>` : '');
   if (t === 'OA'){ const f = p.flip ? -1 : 1; return `<path class="eb" d="M-50 -60L-50 60L50 0ZM-80 ${-40 * f}H-50M-80 ${40 * f}H-50M50 0H80"/>`; }
+  if (t === 'V' && (lk === 'bat' || lk === 'cell')) return eb('M0 -40V-6M-16 -6H16M0 6V40') + eb('M-8 6H8', '') + (lk === 'cell' ? eb(ARROW(-32, -24, -20, -12) + ARROW(-32, -10, -20, 2), ' thin') : '');
   let s = dep ? '<path class="eb" d="M0 -40V-20M0 20V40M0 -20L20 0L0 20L-20 0Z"/>' : '<path class="eb" d="M0 -40V-17M0 17V40"/><circle class="eb" r="17"/>';
   if (!vt) s += '<path class="eb" d="M0 -10V10M-5 4L0 10L5 4"/>';
   return s;
@@ -66,7 +120,12 @@ function body(p){
 function upright(p){ // + / − marks and labels that must not rotate
   const r = p.rot || 0, P = (dx, dy) => { const [a, b] = X.rot(dx, dy, r); return [p.x + a, p.y + b]; };
   let s = '';
-  if (X.VT[p.t]){ const [a, b] = P(0, -8), [c, d] = P(0, 9); s += `<path class="eb thin" d="M${a - 4} ${b}h8M${a} ${b - 4}v8M${c - 4} ${d}h8"/>`; }
+  if (X.VT[p.t] && !(p.look === 'bat' || p.look === 'cell')){ const [a, b] = P(0, -8), [c, d] = P(0, 9); s += `<path class="eb thin" d="M${a - 4} ${b}h8M${a} ${b - 4}v8M${c - 4} ${d}h8"/>`; }
+  if (p.look === 'bat' || p.look === 'cell'){ const [a, b] = P(-12, -18); s += `<path class="eb thin" d="M${a - 4} ${b}h8M${a} ${b - 4}v8"/>`; }
+  if (p.t === 'Q' || p.t === 'M' || p.t === 'POT'){
+    const fx = p.flip ? -1 : 1, pot = p.t === 'POT', [lx, ly] = P(pot ? -24 * fx : 30 * fx, -6), anc = r % 2 === 0 ? ((fx < 0) !== pot ? 'end' : 'start') : 'start';
+    return s + `<text class="elab" x="${lx}" y="${ly}" text-anchor="${anc}">${esc(p.lab)}</text><text class="eval" x="${lx}" y="${ly + 15}" text-anchor="${anc}">${valTxt(p)}</text>`;
+  }
   const vert = r % 2 === 0, unitTxt = TWO[p.t] ? valTxt(p) : '';
   if (p.t === 'GND') return `<path class="eb" d="M${p.x} ${p.y}v10M${p.x - 14} ${p.y + 10}h28M${p.x - 9} ${p.y + 16}h18M${p.x - 4} ${p.y + 22}h8"/>`;
   if (p.t === 'OA'){
@@ -82,6 +141,16 @@ function upright(p){ // + / − marks and labels that must not rotate
 }
 function valTxt(p){
   if (p.t === 'SW') return p.tog ? 't=0' : '';
+  if (p.t === 'D'){ const k = DK[p.dk || 'diode'] || DK.diode; return esc(p.sub || k[0]) + (p.vz && (p.dk === 'zener' || p.dk === 'tvs') ? ` ${esc(p.vz)} V` : ''); }
+  if (p.t === 'Q') return `${p.pol === 'pnp' ? 'PNP' : 'NPN'} β=${esc(p.beta || 100)}`;
+  if (p.t === 'M') return `${p.look === 'jfet' ? 'JFET' : p.ch === 'p' ? 'PMOS' : 'NMOS'} V<tspan baseline-shift="sub" font-size="9">t</tspan>=${esc(p.vt || (p.ch === 'p' ? -2 : 2))}`;
+  if (p.t === 'POT') return `${valOnly(p)} @${esc(p.pos == null ? 50 : p.pos)}%`;
+  if (p.t === 'AM' || p.t === 'VM') return '';
+  if (p.t === 'FU') return p.rating ? `${esc(p.rating)} A` : '';
+  if (p.model){ const v = X.effVal(p); return X.unit(v, p.model === 'tc' ? 'V' : 'Ω', 3) + (p.model === 'ldr' ? ` @${esc(p.lux || 10)}lx` : p.model === 'tc' || p.model ? ` @${esc(p.T == null ? 25 : p.T)}°C` : ''); }
+  return valOnly(p);
+}
+function valOnly(p){
   if (X.DEP[p.t]){ const k = esc(p.k || '?'), q = X.VCTL[p.t] ? 'vx' : 'ix'; return `${k}·${q}`; }
   const s = String(p.val == null ? '' : p.val).trim();
   const m = s.match(/^([-+−]?\d*\.?\d+(?:e[-+]?\d+)?)\s*([pnuµmkKMG]?)$/i); // 10u → 10 µF, 4.7k → 4.7 kΩ
@@ -103,11 +172,11 @@ function render(){
   openPins();
   gw.innerHTML = C.wires.map(w => `<path class="ew ${sel && sel.k === 'w' && sel.id === w.id ? 'sel' : ''}" d="${wpath(w)}"/><path class="hit" data-w="${w.id}" d="${wpath(w)}" style="stroke:transparent;stroke-width:16;fill:none"/>`).join('') + junctions();
   gp.innerHTML = C.parts.map(p => {
-    const S0 = sel && sel.k === 'p' && sel.id === p.id, tw = TWO[p.t] || p.t === 'OA';
-    const hit = p.t === 'OA' ? ((p.rot || 0) % 2 ? `<rect class="hit" x="${p.x - 62}" y="${p.y - 82}" width="124" height="164"/>` : `<rect class="hit" x="${p.x - 82}" y="${p.y - 62}" width="164" height="124"/>`) : tw ? (() => { const [a, b] = X.rot(22, 44, p.rot || 0); return `<rect class="hit" x="${p.x - Math.abs(a)}" y="${p.y - Math.abs(b)}" width="${2 * Math.abs(a)}" height="${2 * Math.abs(b)}"/>`; })() : `<circle class="hit" cx="${p.x}" cy="${p.y + 8}" r="18"/>`;
+    const S0 = sel && sel.k === 'p' && sel.id === p.id, tw = TW3(p.t);
+    const hit = (p.t === 'Q' || p.t === 'M' || p.t === 'POT') ? `<rect class="hit" x="${p.x - 44}" y="${p.y - 44}" width="88" height="88"/>` : p.t === 'OA' ? ((p.rot || 0) % 2 ? `<rect class="hit" x="${p.x - 62}" y="${p.y - 82}" width="124" height="164"/>` : `<rect class="hit" x="${p.x - 82}" y="${p.y - 62}" width="164" height="124"/>`) : tw ? (() => { const [a, b] = X.rot(22, 44, p.rot || 0); return `<rect class="hit" x="${p.x - Math.abs(a)}" y="${p.y - Math.abs(b)}" width="${2 * Math.abs(a)}" height="${2 * Math.abs(b)}"/>`; })() : `<circle class="hit" cx="${p.x}" cy="${p.y + 8}" r="18"/>`;
     const pins = X.pinsOf(p).map(q => open.has(q.x + ',' + q.y) ? `<circle class="epin open" cx="${q.x}" cy="${q.y}" r="5.5"/>` : `<circle class="epin" cx="${q.x}" cy="${q.y}" r="3"/>`).join('');
     const tag = (meth === 'thevenin' && C.load === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">R<tspan baseline-shift="sub" font-size="9">L</tspan></text>` : (meth === 'superposition' && C.target === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">★</text>` : '';
-    return `<g class="epart ${S0 ? 'sel' : ''} ${(meth === 'thevenin' && C.load === p.id) ? 'load' : ''}${EC.fx.glowAttr('e' + p.id)}" data-p="${p.id}">${hit}${tw ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})">${body(p)}</g>` : ''}${upright(p)}${pins}${tag}</g>`;
+    return `<g class="epart ${S0 ? 'sel' : ''} ${(meth === 'thevenin' && C.load === p.id) ? 'load' : ''}${EC.fx.glowAttr('e' + p.id)}" data-p="${p.id}">${hit}${tw ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})${p.flip && p.t !== 'OA' ? ' scale(-1 1)' : ''}">${body(p)}</g>` : ''}${upright(p)}${pins}${tag}</g>`;
   }).join('');
   props();
   placeFab();
@@ -152,6 +221,10 @@ function annotate(res){
       s += `<g class="enode"><circle cx="${p.x}" cy="${p.y}" r="5"/><text x="${p.x + 8}" y="${p.y - 9}">${lab.replace(/^v(\d+)$/, 'v<tspan baseline-shift="sub" font-size="10">$1</tspan>')}<tspan class="emv">${val}</tspan></text></g>`;
     });
   }
+  // meter readings beside ammeters / voltmeters, devices' state tag
+  (last && last.st || []).forEach(q => { if (q.s.t !== 'AM' && q.s.t !== 'VM') return; const p = part(q.s.id); if (!p) return;
+    const x = q.s.t === 'VM' ? q.v : q.i; if (!isFinite(x)) return; const hz = (p.rot || 0) % 2;
+    s += `<text class="emtr" x="${p.x + (hz ? 0 : 24)}" y="${p.y + (hz ? -42 : 13)}" text-anchor="${hz ? 'middle' : 'start'}">${X.unit(x, q.s.t === 'VM' ? 'V' : 'A')}</text>`; });
   ga.innerHTML = s;
 }
 // ---------- solving ----------
@@ -165,13 +238,14 @@ function solve(){
   if (meth === 'superposition') o.target = C.target && N.el.some(e => e.id === C.target) ? C.target : null;
   let res;
   // Series/Parallel with no sources and terminals a, b: equivalent R, C or L between them
-  const eqMode = meth === 'seriesParallel' && C.parts.some(p => p.t === 'T') && !C.parts.some(p => (X.ACT[p.t] && p.t !== 'R') || p.t === 'OA');
+  const eqMode = meth === 'seriesParallel' && C.parts.some(p => p.t === 'T') && !C.parts.some(p => (X.ACT[p.t] && p.t !== 'R') || p.t === 'OA' || X.NL[p.t]);
   try {
     if (meth === 'transient') res = X.transient(C, o);
     else if (eqMode){ N = X.build(C, {all: true}); res = X.equivalent(N); res.eqMode = true; }
     else res = X[meth](N, o);
   } catch (err) { res = {html: `<p class="nt err">Solver error: ${esc(err.message)}</p>`}; console.error(err); }
   last = {};
+  try { last.dc = N.msgs.length ? null : X.dcSolve(N); } catch (e) { last.dc = null; }
   if (meth === 'mesh' && res.R && res.M){
     // mesh current values for the canvas = solved branch-consistent values
     last.mesh = meshValues(res, N);
@@ -179,7 +253,7 @@ function solve(){
   $('#eout').innerHTML = answers(res) + res.html;
   // nodal-type annotations for every method except mesh (they share node numbering)
   if (res.eqMode){ N = X.build(C); res.nm = null; }
-  if (meth !== 'mesh' && !res.nm && N.el.length){ const r0 = X.pickRef(N), nn = X.nodeNames(N, r0.ref); res.nm = nn.nm; res.ref = r0.ref; if (!res.R) res.R = X.mna(N, r0.ref); if (meth === 'thevenin') res.R = null; }
+  if (meth !== 'mesh' && !res.nm && N.el.length){ const r0 = X.pickRef(N), nn = X.nodeNames(N, r0.ref); res.nm = nn.nm; res.ref = r0.ref; if (!res.R) res.R = last.dc && last.dc.R; if (meth === 'thevenin') res.R = null; }
   annotate(res);
   hint();
 }
@@ -190,7 +264,7 @@ function answers(res){
   if (res && res.eqMode){ if (isFinite(res.eq)) rows.push(['Equivalent between a and b', [`<span>${res.kind}<sub>eq</sub> = <b>${u(res.eq, {R: 'Ω', C: 'F', L: 'H'}[res.kind])}</b></span>`]]); return rows.length ? card() : ''; }
   if (meth === 'transient' && res && isFinite(res.tau)) rows.push(['First-order response (t > 0)', [`<span>${res.xs}(t) = <b>${res.xt} ${res.u}</b></span>`, `<span>τ = <b>${u(res.tau, 's')}</b></span>`, `<span>${res.xs}(0<sup>+</sup>) = <b>${u(res.x0, res.u)}</b></span>`, `<span>${res.xs}(∞) = <b>${u(res.xi, res.u)}</b></span>`, `<span>R<sub>th</sub> = <b>${u(res.Rt, 'Ω')}</b></span>`]]);
   if (!N || !N.el.length || N.msgs.length) return rows.length ? card() : '';
-  let full = null; try { full = X.mna(N); } catch (e) {}
+  const dc = last.dc || {}, full = dc.R || null, NL = dc.N || N;
   if (meth === 'thevenin' && res && isFinite(res.Vt)) rows.push(['Equivalent at a–b', [`<span>V<sub>th</sub> = <b>${u(res.Vt, 'V')}</b></span>`, `<span>R<sub>th</sub> = <b>${u(res.Rt, 'Ω')}</b></span>`, isFinite(res.In) ? `<span>I<sub>N</sub> = <b>${u(res.In, 'A')}</b></span>` : '', isFinite(res.Rt) && res.Rt > 0 ? `<span>P<sub>max</sub> (R<sub>L</sub> = R<sub>th</sub>) = <b>${u(res.Vt * res.Vt / (4 * res.Rt), 'W')}</b></span>` : '']]);
   if (meth === 'seriesParallel' && res && res.Req != null && isFinite(res.Req)) rows.push(['Equivalent', [`<span>R<sub>eq</sub> = <b>${u(res.Req, 'Ω')}</b></span>`]]);
   if (full){
@@ -198,8 +272,16 @@ function answers(res){
     const pre = meth === 'transient' ? 'Before t = 0 — ' : '';
     rows.push([pre + 'Node voltages', nn.ord.map(k => `<span>v<sub>${nn.nm[k]}</sub> = <b>${u(full.v[k] - full.v[r0.ref], 'V')}</b></span>`)]);
     rows.push([pre + 'Each element (v<sub>ab</sub>, i a→b)', N.el.filter(e => !e.hide).map(e => `<span class="${e.id === sid ? 'on' : ''}">${X.sub(e.lab)}${e.t === 'OA' ? ' output' : ''}: <b>${u(full.Vd[e.id], 'V')}</b>, <b>${u(full.I[e.id], 'A')}</b></span>`)]);
-    const st = X.storage(N, full);
-    if (st.length) rows.push([`${meth === 'transient' ? 'Before t = 0 — ' : ''}capacitors, inductors &amp; switches (DC steady state: C open, L short)`, st.map(q => `<span class="${q.s.id === sid ? 'on' : ''}">${X.sub(q.s.lab)}${q.s.t === 'SW' ? ` (${q.s.closed ? 'closed' : 'open'})` : ''}: ` +
+    if (dc.op && dc.op.rd) rows.push(['Diodes &amp; transistors (DC operating point)', dc.op.rd.map(r => { const d = r.d, on = d.id === sid ? 'on' : '';
+      const v = d.t === 'D' ? `V<sub>D</sub> = <b>${u(r.vd, 'V')}</b>, I<sub>D</sub> = <b>${u(r.id, 'A')}</b>` : d.t === 'Q' ? `I<sub>B</sub> = <b>${u(r.ib, 'A')}</b>, I<sub>C</sub> = <b>${u(r.ic, 'A')}</b>, V<sub>${d.pnp ? 'EC' : 'CE'}</sub> = <b>${u(r.vce, 'V')}</b>` : `I<sub>D</sub> = <b>${u(r.id, 'A')}</b>, V<sub>${d.pch ? 'SD' : 'DS'}</sub> = <b>${u(r.vds, 'V')}</b>`;
+      return `<span class="${on}">${X.sub(d.lab)} (${X.sname(d, r.st)}): ${v}</span>`; })]);
+    else if (dc.op && dc.op.fail) rows.push(['', ['<span class="err">No consistent state found for the diodes / transistors.</span>']]);
+    const st = X.storage(NL, full);
+    const mtr = st.filter(q => q.s.t === 'AM' || q.s.t === 'VM' || q.s.t === 'FU');
+    if (mtr.length) rows.push(['Meters &amp; fuses', mtr.map(q => `<span class="${q.s.id === sid ? 'on' : ''}">${X.sub(q.s.lab)}${q.s.t === 'AM' ? ' reads' : q.s.t === 'VM' ? ' reads' : ''}: <b>${q.s.t === 'VM' ? uu(q.v, 'V') : uu(q.i, 'A')}</b>${q.blown ? ' <span class="err">exceeds its rating — it would blow</span>' : ''}</span>`)]);
+    last.st = st;
+    const st2 = st.filter(q => !(q.s.t === 'AM' || q.s.t === 'VM' || q.s.t === 'FU'));
+    if (st2.length) rows.push([`${meth === 'transient' ? 'Before t = 0 — ' : ''}capacitors, inductors &amp; switches (DC steady state: C open, L short)`, st2.map(q => `<span class="${q.s.id === sid ? 'on' : ''}">${X.sub(q.s.lab)}${q.s.t === 'SW' ? ` (${q.s.closed ? 'closed' : 'open'})` : ''}: ` +
       (q.s.t === 'C' ? `v = <b>${uu(q.v, 'V')}</b>, i = <b>0 A</b>, w = <b>${uu(q.w, 'J')}</b>` : q.s.t === 'L' ? `i = <b>${uu(q.i, 'A')}</b>, v = <b>0 V</b>, w = <b>${uu(q.w, 'J')}</b>` : q.s.closed ? `i = <b>${uu(q.i, 'A')}</b>, v = <b>0 V</b>` : `v = <b>${uu(q.v, 'V')}</b>, i = <b>0 A</b>`) + '</span>')]);
   } else if (meth !== 'transient') rows.push(['', ['<span class="err">The circuit as drawn has no unique solution yet (floating part or open loop).</span>']]);
   return rows.length ? card() : '';
@@ -218,7 +300,8 @@ function meshValues(res, N){
   try { const x = gauss(A, b); return x || []; } catch (e) { return []; }
 }
 function gauss(A, b){ const n = A.length, M = A.map((r, i) => [...r, b[i]]); for (let c = 0; c < n; c++){ let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; if (Math.abs(M[p][c]) < 1e-14) return null; [M[c], M[p]] = [M[p], M[c]]; for (let r = 0; r < n; r++){ if (r === c) continue; const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; } } return M.map((r, i) => r[n] / r[i]); }
-const PNAME = {R: 'resistor', V: 'voltage source', I: 'current source', G: 'dependent source', C: 'capacitor', L: 'inductor', SW: 'switch', OA: 'op-amp', GND: 'ground', T: 'terminal'};
+let lib = null; // a library item waiting to be placed: {name, props}
+const PNAME = {D: 'diode', Q: 'transistor', M: 'MOSFET', POT: 'potentiometer', AM: 'ammeter', VM: 'voltmeter', FU: 'fuse', R: 'resistor', V: 'voltage source', I: 'current source', G: 'dependent source', C: 'capacitor', L: 'inductor', SW: 'switch', OA: 'op-amp', GND: 'ground', T: 'terminal'};
 function hint(){
   const h = $('#ehint'); let t = '';
   if (pend) t = 'Tap where the wire goes — a pin, a wire, or any grid point (the wire continues from there). Tap the last point again to stop.';
@@ -231,13 +314,29 @@ function hint(){
 // ---------- properties panel ----------
 function props(){
   const el = $('#eprop'), p = sel && sel.k === 'p' ? part(sel.id) : null;
-  if (!p || !(TWO[p.t] || p.t === 'T' || p.t === 'OA')){ el.innerHTML = ''; delete el.dataset.pid; return; }
+  if (!p || !(TW3(p.t) || p.t === 'T')){ el.innerHTML = ''; delete el.dataset.pid; return; }
   if (el.dataset.pid === String(p.id) && el.contains(document.activeElement)) return; // don't rebuild while typing
   el.dataset.pid = p.id;
   const inp = (k, val, ph, w = 100) => `<input class="inp" data-mk data-f="${k}" value="${esc(val == null ? '' : val)}" placeholder="${ph}" autocomplete="off" spellcheck="false" style="width:${w}px;min-height:38px;padding:4px 8px">`;
   let s = `<div class="row">`;
-  if (TWO[p.t] || p.t === 'OA') s += `<label class="field">Name ${inp('lab', p.lab, 'R1', 74)}</label>`;
-  if (UNIT[p.t]) s += `<label class="field">Value (${UNIT[p.t]}) ${inp('val', p.val, {R: '4.7k', C: '10u', L: '5m'}[p.t] || '10')}</label>`;
+  if (p.sub) s += `<span class="esub">${esc(p.sub)}</span>`;
+  if (TW3(p.t)) s += `<label class="field">Name ${inp('lab', p.lab, 'R1', 74)}</label>`;
+  const sel_ = (f, opts, cur) => `<select class="inp" data-f="${f}" style="width:auto;min-height:38px;padding:4px 6px;font-size:13px">${opts.map(([v, n]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  if (p.model === 'ntc' || p.model === 'ptc' || p.model === 'rtd' || p.model === 'tc') s += `<label class="field">T (°C) ${inp('T', p.T == null ? 25 : p.T, '25', 64)}</label>`;
+  if (p.model === 'ntc') s += `<label class="field">B (K) ${inp('B', p.B == null ? 3950 : p.B, '3950', 64)}</label>`;
+  if (p.model === 'ldr') s += `<label class="field">Light (lx) ${inp('lux', p.lux == null ? 10 : p.lux, '10', 64)}</label><label class="field">γ ${inp('gamma', p.gamma == null ? 0.7 : p.gamma, '0.7', 50)}</label>`;
+  if (p.model === 'tc') s += `<label class="field">S (V/°C) ${inp('S', p.S == null ? '41u' : p.S, '41u', 60)}</label>`;
+  if (p.model) s += `<span class="esub">${X.modelNote(p)}</span>`;
+  if (p.t === 'D'){
+    s += `<label class="field">Kind ${sel_('dk', Object.entries(DK).map(([k, v]) => [k, v[0]]), p.dk || 'diode')}</label><label class="field">V<sub>F</sub> (V) ${inp('vf', p.vf == null ? 0.7 : p.vf, '0.7', 54)}</label>`;
+    if (p.dk === 'zener' || p.dk === 'tvs') s += `<label class="field">V<sub>Z</sub> (V) ${inp('vz', p.vz, '5.1', 54)}</label>`;
+  }
+  if (p.t === 'Q') s += `<label class="field">Type ${sel_('pol', [['npn', 'NPN'], ['pnp', 'PNP']], p.pol || 'npn')}</label><label class="field">β ${inp('beta', p.beta == null ? 100 : p.beta, '100', 54)}</label><label class="field">V<sub>BE</sub> ${inp('vbe', p.vbe == null ? 0.7 : p.vbe, '0.7', 48)}</label><label class="field">V<sub>CE(sat)</sub> ${inp('vsat', p.vsat == null ? 0.2 : p.vsat, '0.2', 48)}</label>`;
+  if (p.t === 'M') s += `<label class="field">Channel ${sel_('ch', [['n', 'N'], ['p', 'P']], p.ch || 'n')}</label><label class="field">V<sub>t</sub> (V) ${inp('vt', p.vt == null ? (p.ch === 'p' ? -2 : 2) : p.vt, '2', 50)}</label><label class="field" title="i_D = K(v_GS − V_t)² in saturation">K (A/V²) ${inp('K', p.K == null ? '0.5m' : p.K, '0.5m', 60)}</label>`;
+  if (p.t === 'POT') s += `<label class="field">Wiper ${p.pos == null ? 50 : p.pos}% <input type="range" data-f="pos" min="0" max="100" step="1" value="${p.pos == null ? 50 : p.pos}" style="width:120px"></label>`;
+  if (p.t === 'FU') s += `<label class="field">Rating (A) ${inp('rating', p.rating, '1', 54)}</label>`;
+  if (p.t === 'Q' || p.t === 'M' || p.t === 'POT') s += `<button class="btn sm" data-a="flip" title="Mirror left–right">Mirror ⇋</button>`;
+  if (UNIT[p.t] && !(p.t === 'V' && p.model)) s += `<label class="field">${p.model === 'rtd' ? 'R<sub>0</sub> at 0 °C' : p.model === 'ldr' ? 'R at 10 lx' : p.model ? 'R<sub>25</sub>' : 'Value'} (${UNIT[p.t]}) ${inp('val', p.val, {R: '4.7k', C: '10u', L: '5m', POT: '10k'}[p.t] || '10')}</label>`;
   if (p.t === 'C' || p.t === 'L') s += `<label class="field" title="Optional: the initial value at t = 0 if the problem gives it (Transient tab)">${p.t === 'C' ? 'v(0) V' : 'i(0) A'} ${inp('ic', p.ic, 'auto', 70)}</label>`;
   if (p.t === 'SW'){
     s += `<label class="field">State <select class="inp" data-f="closed" style="width:auto;min-height:38px;padding:4px 6px"><option value="1" ${p.closed ? 'selected' : ''}>Closed</option><option value="" ${p.closed ? '' : 'selected'}>Open</option></select></label>`;
@@ -251,7 +350,7 @@ function props(){
     s += `<label class="field">${X.VCTL[p.t] ? 'v<sub>x</sub> across' : 'i<sub>x</sub> through'} <select class="inp" data-f="ctl" style="width:auto;min-height:38px;padding:4px 6px;direction:ltr"><option value="">—</option>${rs.map(q => `<option ${q.lab === p.ctl ? 'selected' : ''}>${esc(q.lab)}</option>`).join('')}</select></label>`;
   }
   if (p.t === 'T') s += `<label class="field">Terminal <select class="inp" data-f="lab" style="width:auto;min-height:38px"><option ${p.lab === 'a' ? 'selected' : ''}>a</option><option ${p.lab === 'b' ? 'selected' : ''}>b</option></select></label>`;
-  s += `<span style="flex:1"></span>${TWO[p.t] || p.t === 'OA' ? '<button class="btn sm" data-a="rot">Rotate ⟳</button>' : ''}<button class="btn sm" data-a="del">Delete</button></div>`;
+  s += `<span style="flex:1"></span>${TW3(p.t) ? '<button class="btn sm" data-a="rot">Rotate ⟳</button>' : ''}<button class="btn sm" data-a="del">Delete</button></div>`;
   el.innerHTML = s;
 }
 $('#eprop').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'del') del(); if (b.dataset.a === 'rot') rotate(); if (b.dataset.a === 'flip') flip(); });
@@ -259,12 +358,15 @@ const onField = e => {
   const f = e.target.dataset.f, p = sel && sel.k === 'p' ? part(sel.id) : null; if (!f || !p) return;
   let val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (f === 'closed') val = !!val;
-  if (f === 'lab' && (TWO[p.t] || p.t === 'OA')){
+  if (f === 'dk'){ const k = DK[val] || DK.diode; p.vf = String(k[1]); if (k[2]) p.vz = p.vz || String(k[2]); else delete p.vz; delete p.sub; }
+  if (f === 'ch'){ p.vt = val === 'p' ? '-2' : '2'; }
+  if (f === 'lab' && TW3(p.t)){
     val = val.replace(/[^A-Za-z0-9_]/g, '').slice(0, 6); if (!val) return;
     if (C.parts.some(q => q !== p && q.lab === val)) return;
     C.parts.forEach(q => { if (q.ctl === p.lab) q.ctl = val; });
   }
   if (e.type === 'input' && e.target.tagName === 'SELECT') return;
+  if (e.target.type === 'range'){ p[f] = val; save(); const lab = e.target.parentElement.firstChild; if (lab) lab.textContent = `Wiper ${val}% `; gp.innerHTML = ''; render(); return; }
   p[f] = val;
   save(); if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') { delete $('#eprop').dataset.pid; render(); } else { const keep = document.activeElement; gp.innerHTML = ''; render(); keep && keep.focus && keep.focus(); }
 };
@@ -288,8 +390,9 @@ function connAt(pt){ // nearest connection point (pin / wire end / corner)
   C.wires.forEach(w => { consider(w.a); consider(w.b); });
   return best;
 }
-function nextLab(t){
-  const pre = {R: 'R', V: 'V', I: 'I', E: 'E', H: 'H', G: 'G', F: 'F', C: 'C', L: 'L', SW: 'S', OA: 'OA'}[t], used = new Set(C.parts.map(p => p.lab));
+function nextLab(t, pre0){
+  if (pre0){ const used = new Set(C.parts.map(p => p.lab)); for (let i = 1; ; i++) if (!used.has(pre0 + i)) return pre0 + i; }
+  const pre = {R: 'R', V: 'V', I: 'I', E: 'E', H: 'H', G: 'G', F: 'F', C: 'C', L: 'L', SW: 'S', OA: 'OA', D: 'D', Q: 'Q', M: 'M', POT: 'P', AM: 'A', VM: 'VM', FU: 'FU'}[t], used = new Set(C.parts.map(p => p.lab));
   if (t === 'T') return C.parts.some(p => p.t === 'T' && p.lab === 'a') ? 'b' : 'a';
   for (let i = 1; ; i++) if (!used.has(pre + i)) return pre + i;
 }
@@ -329,13 +432,18 @@ function ghostAt(pt){
 }
 function drawGhost(){
   if (!ghost){ gg.innerHTML = ''; return; }
-  const p = Object.assign({lab: nextLab(ghost.t), val: DEFV[ghost.t] || '', k: '0.5', tog: ghost.t === 'SW'}, ghost);
-  gg.innerHTML = (TWO[p.t] || p.t === 'OA' ? `<g transform="translate(${p.x} ${p.y}) rotate(${p.rot * 90})">${body(p)}</g>` : '') + upright(p) + X.pinsOf(p).map(q => `<circle class="epin" cx="${q.x}" cy="${q.y}" r="4"/>`).join('');
+  const p = Object.assign({lab: nextLab(ghost.t), val: DEFV[ghost.t] || '', k: '0.5', tog: ghost.t === 'SW'}, lib && lib.props, ghost);
+  gg.innerHTML = (TW3(p.t) ? `<g transform="translate(${p.x} ${p.y}) rotate(${p.rot * 90})">${body(p)}</g>` : '') + upright(p) + X.pinsOf(p).map(q => `<circle class="epin" cx="${q.x}" cy="${q.y}" r="4"/>`).join('');
 }
 function place(gh){
   snap();
   const p = {id: nid++, t: gh.t, x: gh.x, y: gh.y, rot: gh.rot, lab: nextLab(gh.t), val: DEFV[gh.t] || ''};
   if (gh.t === 'SW'){ p.closed = false; p.tog = true; }
+  if (gh.t === 'D'){ p.dk = 'diode'; p.vf = '0.7'; }
+  if (gh.t === 'Q'){ p.pol = 'npn'; p.beta = '100'; }
+  if (gh.t === 'M'){ p.ch = 'n'; p.vt = '2'; p.K = '0.5m'; }
+  if (gh.t === 'POT') p.pos = 50;
+  if (lib){ Object.assign(p, lib.props); p.sub = lib.name; if (lib.props.lab0) { p.lab = nextLab(gh.t, lib.props.lab0); delete p.lab0; } lib = null; }
   if (X.DEP[gh.t]){ p.k = '0.5'; const r = C.parts.find(q => q.t === 'R'); p.ctl = r ? r.lab : ''; }
   if (gh.onw){ // split the wire around the new part
     const w = gh.onw.w, segs = X.wireSegs(w), pins = X.pinsOf(p);
@@ -380,7 +488,7 @@ svg.addEventListener('pointerdown', e => {
     const p = part(+gpart.dataset.p); sel = {k: 'p', id: p.id};
     if (meth === 'thevenin' && p.t === 'R') C.load = p.id;
     if (meth === 'superposition' && TWO[p.t]) C.target = p.id;
-    const now = Date.now(); if (lastTap.id === p.id && now - lastTap.t < 350 && (TWO[p.t] || p.t === 'OA')){ rotate(); lastTap = {id: 0, t: 0}; return; } lastTap = {id: p.id, t: now};
+    const now = Date.now(); if (lastTap.id === p.id && now - lastTap.t < 350 && TW3(p.t)){ rotate(); lastTap = {id: 0, t: 0}; return; } lastTap = {id: p.id, t: now};
     const pins = X.pinsOf(p), att = [];
     C.wires.forEach(w => ['a', 'b'].forEach(k => { if (pins.some(q => q.x === w[k].x && q.y === w[k].y)) att.push({w, k, x: w[k].x, y: w[k].y}); }));
     drag = {k: 'move', p, ox: pt.x - p.x, oy: pt.y - p.y, px: p.x, py: p.y, sx: e.clientX, sy: e.clientY, moved: false, att};
@@ -442,7 +550,8 @@ const up = e => {
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
 svg.addEventListener('pointerleave', () => { if (!drag && ghost){ ghost = null; drawGhost(); } });
 svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), pt = world(e); cam.z = Math.min(Math.max(cam.z * Math.exp(-e.deltaY * .0015), .3), 4); cam.x = pt.x - (e.clientX - r.left) / cam.z; cam.y = pt.y - (e.clientY - r.top) / cam.z; view(); }, {passive: false});
-function setArm(t, st = false){
+function setArm(t, st = false, keep = false){
+  if (!keep) lib = null;
   arm = t; sticky = !!(t && st); if (!t || t !== 'W') { pend = null; tmp.setAttribute('d', ''); }
   ghost = null; drawGhost();
   v.querySelectorAll('.pal').forEach(b => { b.setAttribute('aria-pressed', b.dataset.t === t); b.classList.toggle('lock', b.dataset.t === t && sticky); });
@@ -469,19 +578,21 @@ function placeFab(){
   const r = svg.getBoundingClientRect(), q = p ? {x: p.x, y: p.y} : {x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2};
   const sx = (q.x - cam.x) * cam.z, sy = (q.y - cam.y) * cam.z;
   fab.hidden = false;
-  fab.innerHTML = (p && (TWO[p.t] || p.t === 'OA') ? '<button class="btn sm" data-a="rot" title="Rotate (R)">⟳</button>' : '') + '<button class="btn sm" data-a="del" title="Delete">✕</button>';
+  fab.innerHTML = (p && TW3(p.t) ? '<button class="btn sm" data-a="rot" title="Rotate (R)">⟳</button>' : '') + '<button class="btn sm" data-a="del" title="Delete">✕</button>';
   fab.style.left = Math.min(Math.max(sx + 30, 4), r.width - 90) + 'px'; fab.style.top = Math.min(Math.max(sy - 62, 4), r.height - 44) + 'px';
 }
 fab.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'del') del(); if (b.dataset.a === 'rot') rotate(); });
 function rotate(){
-  const p = sel && sel.k === 'p' ? part(sel.id) : null; if (!p || !(TWO[p.t] || p.t === 'OA')) return;
+  const p = sel && sel.k === 'p' ? part(sel.id) : null; if (!p || !TW3(p.t)) return;
   snap();
   const before = X.pinsOf(p); p.rot = ((p.rot || 0) + 1) % 4; const after = X.pinsOf(p);
   movePins(before, after);
 }
-function flip(){ // op-amp: swap the + and − inputs (the wires stay where they are)
-  const p = sel && sel.k === 'p' ? part(sel.id) : null; if (!p || p.t !== 'OA') return;
-  snap(); p.flip = !p.flip; delete $('#eprop').dataset.pid; save(); render();
+function flip(){ // op-amp: swap the + and − inputs (the wires stay); transistor / pot: mirror, the wires follow the pins
+  const p = sel && sel.k === 'p' ? part(sel.id) : null; if (!p || !(p.t === 'OA' || X.THREE[p.t])) return;
+  snap();
+  if (p.t === 'OA'){ p.flip = !p.flip; delete $('#eprop').dataset.pid; save(); render(); return; }
+  const before = X.pinsOf(p); p.flip = !p.flip; movePins(before, X.pinsOf(p));
 }
 function movePins(before, after){
   // wires follow their pin (they are L-shaped, so any new pin position still works)
@@ -548,9 +659,21 @@ function preset(k){
   else if (k === 'opnon'){ p('OA', 0, 0, 0, '', 'OA1'); p('V', -160, 80, 0, 2, 'Vs'); gnd(-160, 120); p('R', -160, -40, 1, '1k', 'Rg'); p('R', 0, -120, 1, '4k', 'Rf'); p('R', 80, 40, 0, '1k', 'RL'); gnd(80, 80); gnd(-200, 0);
     w(-160, 40, -80, 40); w(-120, -40, -80, -40); w(-200, -40, -200, 0, true); w(-80, -40, -40, -120, true); w(40, -120, 80, 0); o.m = 'nodal'; }
   else if (k === 'capeq'){ p('T', 0, 0, 0, '', 'a'); p('T', 0, 80, 0, '', 'b'); p('C', 40, 0, 3, '6u', 'C1'); p('C', 80, 40, 0, '1u', 'C2'); p('C', 160, 40, 0, '2u', 'C3'); w(80, 0, 160, 0); w(0, 80, 160, 80); o.m = 'seriesParallel'; }
+  else if (k === 'diode'){ p('V', 0, 40, 0, 10, 'Vs'); gnd(0, 80); p('R', 40, 0, 3, '1k', 'R1'); p('D', 120, 40, 0, '', 'D1', {dk: 'diode', vf: '0.7'}); w(80, 0, 120, 0); w(0, 80, 120, 80); o.m = 'nodal'; }
+  else if (k === 'zener'){ p('V', 0, 40, 0, 12, 'Vs'); gnd(0, 80); p('R', 40, 0, 3, '1k', 'R1'); p('D', 120, 40, 2, '', 'DZ', {dk: 'zener', vf: '0.7', vz: '5.1'}); p('R', 240, 40, 0, '2k', 'RL'); w(80, 0, 240, 0); w(0, 80, 240, 80); o.m = 'nodal'; }
+  else if (k === 'led'){ p('V', 0, 40, 0, 5, 'Vs'); gnd(0, 80); p('R', 40, 0, 3, 150, 'R1'); p('D', 120, 40, 0, '', 'LED1', {dk: 'led', vf: '2'}); w(80, 0, 120, 0); w(0, 80, 120, 80); o.m = 'nodal'; }
+  else if (k === 'bjt'){ p('V', 280, 40, 0, 12, 'Vcc'); gnd(280, 80); p('R', 160, 40, 0, '2k', 'RC'); p('Q', 160, 120, 0, '', 'Q1', {pol: 'npn', beta: '100', vbe: '0.7', vsat: '0.2'}); gnd(160, 160);
+    p('R', 0, 120, 3, '100k', 'RB'); p('V', -80, 160, 0, 5, 'VBB'); gnd(-80, 200); w(160, 0, 280, 0); w(-80, 120, -40, 120); w(40, 120, 120, 120); o.m = 'nodal'; }
+  else if (k === 'nmos'){ p('V', 280, 40, 0, 12, 'VDD'); gnd(280, 80); p('R', 160, 40, 0, '3k', 'RD'); p('M', 160, 120, 0, '', 'M1', {ch: 'n', vt: '2', K: '0.5m'}); gnd(160, 160);
+    p('V', 80, 160, 0, 4, 'VG'); gnd(80, 200); w(160, 0, 280, 0); w(80, 120, 120, 120); o.m = 'nodal'; }
+  else if (k === 'ntc'){ p('V', 0, 40, 0, 5, 'Vs'); p('R', 120, 40, 0, '10k', 'R1'); p('R', 120, 120, 0, '10k', 'RT', {look: 'therm', model: 'ntc', T: '25', B: '3950', sub: 'NTC thermistor'}); p('VM', 200, 120, 0, '', 'VM1'); gnd(120, 160);
+    w(0, 0, 120, 0); w(0, 80, 0, 160); w(0, 160, 200, 160); w(120, 80, 200, 80); o.m = 'nodal'; }
+  else if (k === 'pot'){ p('V', 0, 40, 0, 10, 'Vs'); gnd(0, 80); p('POT', 240, 40, 0, '10k', 'P1', {pos: '30'}); p('VM', 320, 80, 0, '', 'VM1'); gnd(320, 120); w(0, 0, 240, 0); w(0, 80, 240, 80); w(280, 40, 320, 40); o.m = 'nodal'; }
+  else if (k === 'meters'){ p('V', 0, 40, 0, 12, 'Vs'); gnd(0, 80); p('AM', 120, 0, 3, '', 'A1'); p('FU', 240, 0, 3, '', 'FU1', {rating: '2'}); p('R', 320, 40, 0, 4, 'R1'); p('VM', 400, 40, 0, '', 'VM1'); w(0, 0, 80, 0); w(160, 0, 200, 0); w(280, 0, 400, 0); w(0, 80, 400, 80); o.m = 'nodal'; }
   if (o.m){ meth = o.m; EC.store && EC.store.set('elec.m', meth); }
   return {parts: P, wires: W, load: null, target: null};
 }
-EC.elec = {show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } setMeth(meth); }, get: () => C, toScreen: (x, y) => { const r = svg.getBoundingClientRect(); return [r.left + (x - cam.x) * cam.z, r.top + (y - cam.y) * cam.z]; }, load: k => { C = preset(k); reId(); sel = null; save(); setMeth(meth); fit(); }};
+$('#elib').addEventListener('click', () => EC.lib && EC.lib.open());
+EC.elec = {arm(t, name, props){ setArm(t, false); lib = {name, props}; hint(); }, show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } setMeth(meth); }, get: () => C, toScreen: (x, y) => { const r = svg.getBoundingClientRect(); return [r.left + (x - cam.x) * cam.z, r.top + (y - cam.y) * cam.z]; }, load: k => { C = preset(k); reId(); sel = null; save(); setMeth(meth); fit(); }};
 $('#etabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.m === meth));
 })();

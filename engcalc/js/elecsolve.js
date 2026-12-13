@@ -5,9 +5,11 @@
 (function(root){
 'use strict';
 const S = 40, EPS = 1e-9;
-const TWO = {R: 1, V: 1, I: 1, E: 1, H: 1, G: 1, F: 1, C: 1, L: 1, SW: 1};
+const TWO = {R: 1, V: 1, I: 1, E: 1, H: 1, G: 1, F: 1, C: 1, L: 1, SW: 1, D: 1, AM: 1, VM: 1, FU: 1};
+const THREE = {OA: 1, Q: 1, M: 1, POT: 1}; // three-pin parts
+const NL = {D: 1, Q: 1, M: 1}; // nonlinear devices: solved by assumed states (diode on/off, BJT active/sat/cutoff, MOSFET sat/triode/cutoff)
 const ACT = {R: 1, V: 1, I: 1, E: 1, H: 1, G: 1, F: 1}; // elements the DC solvers work on
-const STO = {C: 1, L: 1, SW: 1}; // DC steady state: C → open, L → short, switch → open / short
+const STO = {C: 1, L: 1, SW: 1, AM: 1, VM: 1, FU: 1}; // DC steady state: C → open, L → short, switch → open / short; ammeter & fuse short, voltmeter open
 const VT = {V: 1, E: 1, H: 1}, IT = {I: 1, G: 1, F: 1}, DEP = {E: 1, H: 1, G: 1, F: 1};
 const VCTL = {E: 1, G: 1}; // controlled by a voltage (vx); H, F by a current (ix)
 
@@ -38,6 +40,29 @@ function unit(x, u, sig = 4){
 }
 const esc = x => String(x).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const sub = lab => esc(lab).replace(/^([A-Za-z]+)_?(\w*)$/, (m, a, b) => b ? `${a}<sub>${b}</sub>` : a);
+
+// ---------- value models: sensors that are resistors (or a source) whose value follows a formula ----------
+const num0 = (x, d) => { const v = parseVal(x); return isFinite(v) ? v : d; };
+function effVal(p){
+  const base = parseVal(p.val), m = p.model;
+  if (!m) return base;
+  const T = num0(p.T, 25);
+  if (m === 'ntc') return base * Math.exp(num0(p.B, 3950) * (1 / (T + 273.15) - 1 / 298.15)); // R = R25·e^(B(1/T − 1/T25))
+  if (m === 'ptc') return base * Math.exp(num0(p.k, 0.05) * (T - 25));                       // switching PTC, exponential above 25 °C (approximation)
+  if (m === 'rtd') return base * (1 + num0(p.alpha, 0.00385) * T);                           // PT100 / PT1000: R = R0(1 + αT)
+  if (m === 'ldr') return base * Math.pow(Math.max(num0(p.lux, 10), 1e-3) / 10, -num0(p.gamma, 0.7)); // R = R10·(lux/10)^−γ
+  if (m === 'tc') return num0(p.S, 41e-6) * (T - num0(p.Tref, 25));                          // thermocouple: v = S(T − Tref)
+  return base;
+}
+function modelNote(p){
+  const T = num0(p.T, 25), v = effVal(p);
+  if (p.model === 'ntc') return `R = R<sub>25</sub>·e<sup>B(1/T − 1/298.15)</sup> = ${unit(v, 'Ω')} at ${num(T)} °C`;
+  if (p.model === 'ptc') return `R = R<sub>25</sub>·e<sup>k(T − 25)</sup> = ${unit(v, 'Ω')} at ${num(T)} °C`;
+  if (p.model === 'rtd') return `R = R<sub>0</sub>(1 + αT) = ${unit(v, 'Ω')} at ${num(T)} °C`;
+  if (p.model === 'ldr') return `R = R<sub>10</sub>·(E/10 lx)<sup>−γ</sup> = ${unit(v, 'Ω')} at ${num(num0(p.lux, 10))} lx`;
+  if (p.model === 'tc') return `v = S(T − T<sub>ref</sub>) = ${unit(v, 'V')}`;
+  return '';
+}
 
 // ---------- linear expressions {t:{var:coef}, c:const} ----------
 const lin = (t = {}, c = 0) => ({t, c});
@@ -73,7 +98,12 @@ function det(A){
 function rot(dx, dy, r){ r = ((r % 4) + 4) % 4; for (let k = 0; k < r; k++) [dx, dy] = [-dy, dx]; return [dx, dy]; }
 // ideal op-amp: inverting input, non-inverting input, output (in this order); flip puts + on top
 const OAP = [[-80, -40], [-80, 40], [80, 0]];
+const QP = [[-40, 0], [0, -40], [0, 40]], POTP = [[0, -40], [0, 40], [40, 0]];
 function pinsOf(p){
+  if (p.t === 'Q' || p.t === 'M' || p.t === 'POT'){
+    const ks = p.t === 'Q' ? ['b', 'c', 'e'] : p.t === 'M' ? ['g', 'd', 's'] : ['a', 'b', 'w'];
+    return (p.t === 'POT' ? POTP : QP).map(([dx, dy], i) => { if (p.flip) dx = -dx; const [a, b] = rot(dx, dy, p.rot || 0); return {x: p.x + a, y: p.y + b, k: ks[i]}; });
+  }
   if (p.t === 'OA') return OAP.map(([dx, dy], i) => { if (p.flip && i < 2) dy = -dy; const [a, b] = rot(dx, dy, p.rot || 0); return {x: p.x + a, y: p.y + b, k: ['n', 'p', 'o'][i]}; });
   if (TWO[p.t]){ const [ax, ay] = rot(0, -S, p.rot || 0); return [{x: p.x + ax, y: p.y + ay}, {x: p.x - ax, y: p.y - ay}]; }
   return [{x: p.x, y: p.y}];
@@ -105,18 +135,20 @@ function build(D, opt = {}){
   const gnd = parts.map((p, i) => p.t === 'GND' ? K(pp[i][0]) : null).filter(Boolean);
   for (let i = 1; i < gnd.length; i++) uni(gnd[0], gnd[i]);
   // storage elements and switches: which are shorts in DC steady state
-  const isShort = p => p.t === 'SW' ? !!p.closed : p.t === 'L' && !all;
-  const isOpen = p => p.t === 'SW' ? !p.closed : p.t === 'C' && !all;
+  const isShort = p => p.t === 'SW' ? !!p.closed : p.t === 'AM' || p.t === 'FU' || (p.t === 'L' && !all);
+  const isOpen = p => p.t === 'SW' ? !p.closed : p.t === 'VM' || (p.t === 'C' && !all);
   const pre = new Map(); // node keys before the shorts merge them (to recover currents through shorts)
   parts.forEach((p, i) => pp[i].forEach(q => pre.set(K(q), find(K(q)))));
   parts.forEach((p, i) => { if (STO[p.t] && isShort(p)){ uni(K(pp[i][0]), K(pp[i][1])); wedges.set('s' + p.id, [pp[i][0], pp[i][1]]); } });
-  const active = p => ACT[p.t] || p.t === 'OA' || (all && (p.t === 'C' || p.t === 'L'));
+  const potPos = p => Math.min(1, Math.max(0, num0(p.pos, 50) / 100));
+  parts.forEach((p, i) => { if (p.t === 'POT'){ const f = potPos(p); if (f <= 0) uni(K(pp[i][0]), K(pp[i][2])); if (f >= 1) uni(K(pp[i][1]), K(pp[i][2])); } });
+  const active = p => ACT[p.t] || THREE[p.t] || NL[p.t] || (all && (p.t === 'C' || p.t === 'L'));
   // nodes: only where an active element touches (an open capacitor's far side is not a node)
   const nodeOf = new Map(), nodes = [];
   const nid = k => { const r = find(k); if (!nodeOf.has(r)){ nodeOf.set(r, nodes.length); nodes.push({pts: []}); } return nodeOf.get(r); };
   const has = k => nodeOf.has(find(k));
   parts.forEach((p, i) => { if (active(p)) pp[i].forEach(q => nid(K(q))); });
-  const anyPin = new Set(); parts.forEach((p, i) => { if (TWO[p.t] || p.t === 'OA') pp[i].forEach(q => anyPin.add(find(K(q)))); });
+  const anyPin = new Set(); parts.forEach((p, i) => { if (TWO[p.t] || THREE[p.t]) pp[i].forEach(q => anyPin.add(find(K(q)))); });
   parts.forEach((p, i) => { if ((p.t === 'GND' || p.t === 'T') && has(K(pp[i][0]))) nid(K(pp[i][0])); });
   pts.forEach((p, k) => { const r = find(k); if (nodeOf.has(r)) nodes[nodeOf.get(r)].pts.push(p); });
   nodes.forEach(n => {
@@ -124,10 +156,26 @@ function build(D, opt = {}){
     n.top = n.pts.reduce((b, p) => (!b || p.y < b.y || (p.y === b.y && p.x < b.x)) ? p : b, null);
     n.minx = Math.min(...n.pts.map(p => p.x)); n.miny = Math.min(...n.pts.map(p => p.y));
   });
-  const el = [], msgs = [], st = [];
+  const el = [], msgs = [], st = [], nl = [];
   const nodeAt = q => has(K(q)) ? nodeOf.get(find(K(q))) : null;
   const ref = gnd.length && has(gnd[0]) ? nodeOf.get(find(gnd[0])) : null;
   parts.forEach((p, i) => {
+    if (p.t === 'POT'){ // potentiometer: R·f between end a and the wiper, R·(1 − f) between the wiper and end b
+      const R = parseVal(p.val), f = potPos(p), lab = p.lab || 'P';
+      if (!(R > 0)){ msgs.push(`${esc(lab)}: the resistance must be a positive number.`); return; }
+      if (f > 0) el.push({id: p.id + 0.1, t: 'R', lab: lab + 'aw', a: nid(K(pp[i][0])), b: nid(K(pp[i][2])), val: R * f, pa: pp[i][0], pb: pp[i][2], preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][2])), pot: p.id});
+      if (f < 1) el.push({id: p.id + 0.2, t: 'R', lab: lab + 'wb', a: nid(K(pp[i][2])), b: nid(K(pp[i][1])), val: R * (1 - f), pa: pp[i][2], pb: pp[i][1], preA: pre.get(K(pp[i][2])), preB: pre.get(K(pp[i][1])), pot: p.id});
+      return;
+    }
+    if (NL[p.t]){
+      const lab = p.lab || p.t, d = {id: p.id, t: p.t, lab, sub: p.sub || '', pre: pp[i].map(q => pre.get(K(q)))};
+      if (p.t === 'D'){ Object.assign(d, {a: nid(K(pp[i][0])), b: nid(K(pp[i][1])), vf: num0(p.vf, 0.7), vz: p.vz != null && String(p.vz).trim() !== '' ? parseVal(p.vz) : NaN, pa: pp[i][0], pb: pp[i][1]}); if (!(d.vf >= 0)) msgs.push(`${esc(lab)}: V<sub>F</sub> must be ≥ 0.`); }
+      else if (p.t === 'Q') Object.assign(d, {b: nid(K(pp[i][0])), c: nid(K(pp[i][1])), e: nid(K(pp[i][2])), pnp: p.pol === 'pnp', beta: num0(p.beta, 100), vbe: num0(p.vbe, 0.7), vsat: num0(p.vsat, 0.2), pins: pp[i]});
+      else Object.assign(d, {g: nid(K(pp[i][0])), d: nid(K(pp[i][1])), s: nid(K(pp[i][2])), pch: p.ch === 'p', vt: num0(p.vt, p.ch === 'p' ? -2 : 2), K: num0(p.K, 0.5e-3), pins: pp[i]});
+      if (p.t === 'Q' && !(d.beta > 0)) msgs.push(`${esc(lab)}: β must be positive.`);
+      if (p.t === 'M' && !(d.K > 0)) msgs.push(`${esc(lab)}: K must be positive.`);
+      nl.push(d); return;
+    }
     if (p.t === 'OA'){
       const [n, pq, o] = pp[i];
       el.push({id: p.id, t: 'OA', lab: p.lab || 'OA', a: nodeAt(o), b: ref, n: nodeAt(n), p: nodeAt(pq), pa: o, pb: o, pins: pp[i]});
@@ -136,12 +184,12 @@ function build(D, opt = {}){
     }
     if (!TWO[p.t]) return;
     if (STO[p.t] && !active(p)){
-      const e = {id: p.id, t: p.t, lab: p.lab || p.t, val: parseVal(p.val), closed: !!p.closed, tog: !!p.tog, a: nodeAt(pp[i][0]), b: nodeAt(pp[i][1]), pa: pp[i][0], pb: pp[i][1],
+      const e = {id: p.id, t: p.t, lab: p.lab || p.t, val: parseVal(p.val), rating: parseVal(p.rating), closed: !!p.closed, tog: !!p.tog, a: nodeAt(pp[i][0]), b: nodeAt(pp[i][1]), pa: pp[i][0], pb: pp[i][1],
         preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][1])), short: isShort(p), open: isOpen(p)};
-      if (p.t !== 'SW' && !(isFinite(e.val) && e.val > 0)) msgs.push(`${esc(e.lab)}: the value "${esc(p.val)}" must be a positive number (e.g. ${p.t === 'C' ? '10u for 10 µF' : '5m for 5 mH'}).`);
+      if ((p.t === 'C' || p.t === 'L') && !(isFinite(e.val) && e.val > 0)) msgs.push(`${esc(e.lab)}: the value "${esc(p.val)}" must be a positive number (e.g. ${p.t === 'C' ? '10u for 10 µF' : '5m for 5 mH'}).`);
       st.push(e); return;
     }
-    const e = {id: p.id, t: p.t, lab: p.lab || p.t, a: nid(K(pp[i][0])), b: nid(K(pp[i][1])), val: parseVal(p.val), k: parseVal(p.k), ctl: p.ctl || '', pa: pp[i][0], pb: pp[i][1], preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][1]))};
+    const e = {id: p.id, t: p.t, lab: p.lab || p.t, a: nid(K(pp[i][0])), b: nid(K(pp[i][1])), val: effVal(p), k: parseVal(p.k), model: p.model || '', ctl: p.ctl || '', pa: pp[i][0], pb: pp[i][1], preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][1]))};
     if (DEP[e.t] && !isFinite(e.k)) msgs.push(`${esc(e.lab)}: the gain k is not a number.`);
     if (!DEP[e.t] && !isFinite(e.val)) msgs.push(`${esc(e.lab)}: the value "${esc(p.val)}" is not a number.`);
     if ((e.t === 'R' || e.t === 'C' || e.t === 'L') && isFinite(e.val) && e.val <= 0) msgs.push(`${esc(e.lab)}: the value must be greater than zero${e.t === 'R' ? ' (use a wire for a short)' : ''}.`);
@@ -150,15 +198,15 @@ function build(D, opt = {}){
   el.forEach(e => { if (e.t === 'OA') e.preO = pre.get(K(e.pins[2])); });
   if (gnd.length && !anyPin.has(find(gnd[0]))) msgs.push('The ground is not connected to anything — wire it to a node of the circuit.');
   const deg = new Map(), bump = r => deg.set(r, (deg.get(r) || 0) + 1);
-  parts.forEach((p, i) => { if (TWO[p.t] || p.t === 'OA') pp[i].forEach(q => bump(find(K(q)))); });
+  parts.forEach((p, i) => { if (TWO[p.t] || THREE[p.t]) pp[i].forEach(q => bump(find(K(q)))); });
   const gk = gnd.length ? find(gnd[0]) : null;
   const tn = new Set(parts.map((p, i) => p.t === 'T' ? find(K(pp[i][0])) : ''));
   parts.forEach((p, i) => { if (p.t === 'OA' && ref != null && pp[i].some(q => { const r = find(K(q)); return deg.get(r) === 1 && r !== gk; })) msgs.push(`${esc(p.lab || 'OA')}: connect both inputs (−, +) and the output to the circuit.`); });
-  const loose = parts.filter((p, i) => (TWO[p.t] || p.t === 'OA') && pp[i].some(q => { const r = find(K(q)); return deg.get(r) === 1 && r !== gk && !tn.has(r); }));
+  const loose = parts.filter((p, i) => (TWO[p.t] || THREE[p.t]) && pp[i].some(q => { const r = find(K(q)); return deg.get(r) === 1 && r !== gk && !tn.has(r); }));
   N0warn = loose.length ? `Note: ${loose.map(p => sub(p.lab || p.t)).join(', ')} has a terminal that is not connected to anything.` : '';
   const term = {};
   parts.forEach((p, i) => { if (p.t === 'T' && has(K(pp[i][0]))) term[String(p.lab || '').toLowerCase()] = nid(K(pp[i][0])); });
-  const N = {n: nodes.length, nodes, el, st, ref, term, msgs, warn: N0warn};
+  const N = {n: nodes.length, nodes, el, st, nl, ref, term, msgs, warn: N0warn};
   ctrlSetup(N);
   // planar graph for meshes (closed switches / inductors are wires here; open ones are gaps)
   N.geo = {pts, wedges: [...wedges.values()], eedges: el.filter(e => e.t !== 'OA').map(e => ({e, a: e.pa, b: e.pb}))};
@@ -211,6 +259,8 @@ function mna(N, ref){
     if (e.t === 'R'){ const g = 1 / e.val; put(a, a, g); put(b, b, g); put(a, b, -g); put(b, a, -g); }
     else if (e.t === 'I'){ if (a != null) z[a] -= e.val; if (b != null) z[b] += e.val; }
     else if (e.t === 'G' || e.t === 'F'){ ctl(e, e.k, a); ctl(e, -e.k, b); }
+    else if (e.t === 'CI'){ const j = idx.get('i' + e.src); put(a, j, e.k); put(b, j, -e.k); } // current k·i(src) a→b (BJT: β·i_B)
+    else if (e.t === 'GV'){ const cp = ri(e.cp), cn = ri(e.cn); put(a, cp, e.k); put(a, cn, -e.k); put(b, cp, -e.k); put(b, cn, e.k); } // current k·(v_cp − v_cn) a→b
     else if (e.t === 'OA'){ // ideal op-amp: unknown output current, virtual short v+ = v−
       const j = idx.get('i' + e.id);
       put(a, j, 1); put(j, ri(e.p), 1); put(j, ri(e.n), -1);
@@ -231,6 +281,8 @@ function mna(N, ref){
     if (e.t === 'R') I[e.id] = Vd[e.id] / e.val;
     else if (e.t === 'I') I[e.id] = e.val;
     else if (e.t === 'G' || e.t === 'F') I[e.id] = e.k * cv[e.cv];
+    else if (e.t === 'CI') I[e.id] = e.k * x[idx.get('i' + e.src)];
+    else if (e.t === 'GV') I[e.id] = e.k * (v[e.cp] - v[e.cn]);
     else I[e.id] = x[idx.get('i' + e.id)];
   }
   return {v, I, Vd, cv, ref};
@@ -261,7 +313,8 @@ function storage(N, R){
     const v = s.short ? 0 : (s.a != null && s.b != null ? R.v[s.a] - R.v[s.b] : NaN);
     const i = s.short ? cur[s.id] : 0;
     const w = s.t === 'C' ? 0.5 * s.val * v * v : s.t === 'L' ? 0.5 * s.val * i * i : NaN;
-    return {s, v, i, w};
+    const blown = s.t === 'FU' && isFinite(s.rating) && Math.abs(i) > s.rating;
+    return {s, v, i, w, blown};
   });
 }
 const UNITOF = {C: 'F', L: 'H'};
@@ -302,14 +355,15 @@ function solveBlock(eqs, vars, vh, tag){
   }
   return {x, html: h};
 }
-function resultTable(N, R){
-  let tot = 0;
+function resultTable(N, R, xp = 0, xl = ''){
+  let tot = xp; // xp: power absorbed by elements not listed (transistor models), shown as one row
+  const xrow = xl ? `<tr><td>${xl}</td><td></td><td></td><td>${unit(xp, 'W')} <span class="mut">absorbed</span></td></tr>` : '';
   const rows = N.el.filter(e => !e.hide).map(e => {
     const v = R.Vd[e.id], i = R.I[e.id], p = v * i; tot += p;
     return `<tr><td>${sub(e.lab)}</td><td>${unit(v, 'V')}</td><td>${unit(i, 'A')}</td><td>${unit(p, 'W')} <span class="mut">${Math.abs(p) < 1e-12 ? '' : p > 0 ? 'absorbed' : 'supplied'}</span></td></tr>`;
   }).join('');
   const sup = N.el.filter(e => !e.hide).reduce((s, e) => s + Math.max(0, -R.Vd[e.id] * R.I[e.id]), 0);
-  return `<table class="t rt"><thead><tr><th>Element</th><th>v<sub>ab</sub></th><th>i (a→b)</th><th>P</th></tr></thead><tbody>${rows}</tbody></table>` +
+  return `<table class="t rt"><thead><tr><th>Element</th><th>v<sub>ab</sub></th><th>i (a→b)</th><th>P</th></tr></thead><tbody>${rows}${xrow}</tbody></table>` +
     `<p class="nt">ΣP = ${unit(Math.abs(tot) < 1e-9 * Math.max(1, sup) ? 0 : tot, 'W')} ${Math.abs(tot) < 1e-6 * Math.max(1, sup) ? '✓' : ''}</p>`;
 }
 const ctrlNote = (N, R) => N.ctrls.length ? note(N.ctrls.map((q, j) => `${q.html} = ${unit(R.cv[j], q.kind === 'v' ? 'V' : 'A')}`).join(',  ')) : '';
@@ -447,7 +501,7 @@ function nodal(N, o = {}){
 // ====================================================================================
 function faces(N){
   const G = N.geo, adj = new Map(), V = new Map();
-  const edges = G.wedges.map(([a, b]) => ({a, b, e: null})).concat(G.eedges.map(x => ({a: x.a, b: x.b, e: x.e})));
+  const edges = G.wedges.map(([a, b]) => ({a, b, e: null})).concat(N.el.filter(e => e.t !== 'OA' && e.pa && e.pb).map(e => ({a: e.pa, b: e.pb, e})));
   // crossing check (axis-aligned)
   const hz = x => x.a.y === x.b.y;
   for (let i = 0; i < edges.length; i++) for (let j = i + 1; j < edges.length; j++){
@@ -816,6 +870,175 @@ function superposition(N, o = {}){
 }
 
 // ====================================================================================
+// DIODES & TRANSISTORS — DC operating point by assumed states (the way it is taught):
+// assume each device's state, replace it by its linear model, solve, check, correct, repeat.
+//   diode: ON → V_F source, OFF → open, BREAKDOWN (Zener) → V_Z source
+//   BJT:   ACTIVE → V_BE source + I_C = β·I_B, SATURATION → V_BE and V_CE(sat) sources, CUTOFF → open
+//   MOSFET: CUTOFF → open, SATURATION i_D = K(v_GS − V_t)², TRIODE i_D = K[2(v_GS − V_t)v_DS − v_DS²]
+// ====================================================================================
+const STATES = {D: d => isFinite(d.vz) ? ['on', 'off', 'z'] : ['on', 'off'], Q: () => ['act', 'sat', 'off'], M: () => ['sat', 'tri', 'off']};
+const SNAME = {on: 'ON', off: 'OFF', z: 'breakdown', act: 'active', sat: 'saturation', tri: 'triode', cut: 'cutoff'};
+const sname = (d, st) => d.t === 'Q' && st === 'off' ? 'cutoff' : d.t === 'M' && st === 'off' ? 'cutoff' : d.t === 'M' && st === 'sat' ? 'saturation' : SNAME[st];
+function linearize(N, S, G){
+  // S: state per device, G: present voltages (for the MOSFET Newton step)
+  return variant(N, M => {
+    N.nl.forEach((d, k) => {
+      const st = S[k], id = d.id;
+      if (d.t === 'D'){
+        if (st === 'on') M.el.push({id, t: 'V', lab: d.lab, a: d.a, b: d.b, val: d.vf, dev: d, pa: d.pa, pb: d.pb, preA: d.pre[0], preB: d.pre[1]});
+        else if (st === 'z') M.el.push({id, t: 'V', lab: d.lab, a: d.b, b: d.a, val: d.vz, dev: d, rev: true, pa: d.pb, pb: d.pa, preA: d.pre[1], preB: d.pre[0]});
+      } else if (d.t === 'Q'){
+        const [b, c, e] = [d.b, d.c, d.e], n = !d.pnp, [pB, pC, pE] = d.pre;
+        if (st === 'off') return;
+        M.el.push({id: id + 0.1, t: 'V', lab: d.lab + '·BE', a: n ? b : e, b: n ? e : b, val: d.vbe, hide: true, dev: d, preA: n ? pB : pE, preB: n ? pE : pB});
+        if (st === 'act') M.el.push({id: id + 0.2, t: 'CI', lab: d.lab + '·C', a: n ? c : e, b: n ? e : c, k: d.beta, src: id + 0.1, hide: true, dev: d, preA: n ? pC : pE, preB: n ? pE : pC});
+        else M.el.push({id: id + 0.2, t: 'V', lab: d.lab + '·CE', a: n ? c : e, b: n ? e : c, val: d.vsat, hide: true, dev: d, preA: n ? pC : pE, preB: n ? pE : pC});
+      } else {
+        if (st === 'off') return;
+        const sg = d.pch ? -1 : 1, vt = sg * d.vt, Kp = d.K;
+        // controlling voltages with the channel's sign: n: v_GS, v_DS;  p: v_SG, v_SD
+        const [hi, lo] = d.pch ? [d.s, d.d] : [d.d, d.s];
+        const vgs = G ? sg * (G[d.g] - G[d.s]) : vt + 1, vds = G ? sg * (G[d.d] - G[d.s]) : 1;
+        const ov = Math.max(vgs - vt, 1e-3);
+        let gm, gds, i0;
+        if (st === 'sat'){ gm = 2 * Kp * ov; gds = 0; i0 = Kp * ov * ov - gm * vgs; }
+        else { const vd = Math.min(Math.max(vds, 0), ov); gm = 2 * Kp * vd; gds = 2 * Kp * (ov - vd); i0 = Kp * (2 * ov * vd - vd * vd) - gm * vgs - gds * vd; }
+        // current from hi to lo: i = gm·v_GS' + gds·v_DS' + i0  (v' = with the channel's sign)
+        const [gp, gn] = d.pch ? [d.s, d.g] : [d.g, d.s], [dp, dn] = d.pch ? [d.s, d.d] : [d.d, d.s];
+        const [pH, pL] = d.pch ? [d.pre[2], d.pre[1]] : [d.pre[1], d.pre[2]];
+        M.el.push({id: id + 0.1, t: 'GV', lab: d.lab + '·gm', a: hi, b: lo, cp: gp, cn: gn, k: gm, hide: true, dev: d, preA: pH, preB: pL});
+        if (gds) M.el.push({id: id + 0.2, t: 'GV', lab: d.lab + '·gds', a: hi, b: lo, cp: dp, cn: dn, k: gds, hide: true, dev: d, preA: pH, preB: pL});
+        M.el.push({id: id + 0.3, t: 'I', lab: d.lab + '·I0', a: hi, b: lo, val: i0, hide: true, dev: d, preA: pH, preB: pL});
+      }
+    });
+  });
+}
+// what each device does in a solution: its currents, voltages and the state its numbers point to
+function devRead(N, R, S){
+  const v = R.v, E = 1e-9;
+  return N.nl.map((d, k) => {
+    const st = S[k];
+    if (d.t === 'D'){
+      const vd = v[d.a] - v[d.b], id = st === 'on' ? R.I[d.id] : st === 'z' ? -R.I[d.id] : 0;
+      const want = st === 'on' ? (id >= -E ? 'on' : 'off') : st === 'z' ? (-id >= -E ? 'z' : 'off') : (vd > d.vf + E ? 'on' : isFinite(d.vz) && vd < -d.vz - E ? 'z' : 'off');
+      return {d, st, want, vd, id, checks: st === 'on' ? [[`I<sub>D</sub> ≥ 0`, unit(id, 'A'), id >= -E]] : st === 'z' ? [[`reverse current ≥ 0`, unit(-id, 'A'), -id >= -E]] : [[`V<sub>D</sub> &lt; V<sub>F</sub> = ${num(d.vf)} V`, unit(vd, 'V'), vd <= d.vf + E]].concat(isFinite(d.vz) ? [[`V<sub>D</sub> &gt; −V<sub>Z</sub>`, unit(vd, 'V'), vd >= -d.vz - E]] : [])};
+    }
+    if (d.t === 'Q'){
+      const sg = d.pnp ? -1 : 1, vbe = sg * (v[d.b] - v[d.e]), vce = sg * (v[d.c] - v[d.e]);
+      const ib = st === 'off' ? 0 : R.I[d.id + 0.1], ic = st === 'off' ? 0 : st === 'act' ? d.beta * ib : R.I[d.id + 0.2];
+      let want = st, checks;
+      if (st === 'act'){ checks = [['I<sub>B</sub> ≥ 0', unit(ib, 'A'), ib >= -E], [`V<sub>CE</sub> ≥ V<sub>CE(sat)</sub> = ${num(d.vsat)} V`, unit(vce, 'V'), vce >= d.vsat - E]]; want = ib < -E ? 'off' : vce < d.vsat - E ? 'sat' : 'act'; }
+      else if (st === 'sat'){ checks = [['I<sub>B</sub> ≥ 0', unit(ib, 'A'), ib >= -E], ['I<sub>C</sub> ≥ 0', unit(ic, 'A'), ic >= -E], ['I<sub>C</sub> ≤ β·I<sub>B</sub>', `${unit(ic, 'A')} ≤ ${unit(d.beta * ib, 'A')}`, ic <= d.beta * ib + E]]; want = ib < -E ? 'off' : ic > d.beta * ib + E ? 'act' : 'sat'; }
+      else { checks = [[`V<sub>BE</sub> &lt; ${num(d.vbe)} V`, unit(vbe, 'V'), vbe <= d.vbe + E]]; want = vbe > d.vbe + E ? 'act' : 'off'; }
+      return {d, st, want, vbe, vce, ib, ic, ie: ib + ic, checks};
+    }
+    const sg = d.pch ? -1 : 1, vt = sg * d.vt, vgs = sg * (v[d.g] - v[d.s]), vds = sg * (v[d.d] - v[d.s]);
+    const ov = vgs - vt, idc = st === 'off' ? 0 : st === 'sat' ? d.K * ov * ov : d.K * (2 * ov * vds - vds * vds);
+    const want = ov <= E ? 'off' : vds >= ov - E ? 'sat' : 'tri';
+    const P = d.pch ? ['v<sub>SG</sub>', 'v<sub>SD</sub>', '|V<sub>t</sub>|'] : ['v<sub>GS</sub>', 'v<sub>DS</sub>', 'V<sub>t</sub>'];
+    const checks = st === 'off' ? [[`${P[0]} ≤ ${P[2]} = ${num(vt)} V`, unit(vgs, 'V'), ov <= E]]
+      : [[`${P[0]} &gt; ${P[2]} = ${num(vt)} V`, unit(vgs, 'V'), ov > -E], st === 'sat' ? [`${P[1]} ≥ ${P[0]} − ${P[2]} = ${unit(ov, 'V')}`, unit(vds, 'V'), vds >= ov - E] : [`${P[1]} &lt; ${P[0]} − ${P[2]} = ${unit(ov, 'V')}`, unit(vds, 'V'), vds <= ov + E]];
+    return {d, st, want, vgs, vds, id: idc, checks};
+  });
+}
+function solveState(N, S){
+  // MOSFETs need a few Newton steps inside their state (square law); diodes and BJTs are linear in a state
+  let G = null, R = null, M = null;
+  const hasM = N.nl.some(d => d.t === 'M');
+  for (let it = 0; it < (hasM ? 60 : 1); it++){
+    M = linearize(N, S, G);
+    const R2 = mna(M, N.ref != null ? N.ref : undefined);
+    if (!R2) return null;
+    if (hasM && G && R2.v.every((x, k) => Math.abs(x - G[k]) < 1e-10 * (1 + Math.abs(x)))){ R = R2; break; }
+    G = R2.v; R = R2;
+  }
+  return {R, M};
+}
+function opPoint(N){
+  const L = N.nl, opts = L.map(d => STATES[d.t](d));
+  let S = L.map(d => d.t === 'D' ? 'on' : d.t === 'Q' ? 'act' : 'sat');
+  const tried = [], seen = new Set();
+  const attempt = S0 => {
+    const key = S0.join(','); if (seen.has(key)) return null; seen.add(key);
+    const sol = solveState(N, S0); if (!sol) { tried.push({S: S0.slice(), bad: true}); return null; }
+    const rd = devRead(N, sol.R, S0), good = rd.every(r => r.st === r.want);
+    tried.push({S: S0.slice(), rd});
+    return {sol, rd, good};
+  };
+  for (let it = 0; it < 30; it++){
+    const a = attempt(S);
+    if (a && a.good) return {S, ...a.sol, rd: a.rd, tried};
+    if (!a) break;
+    // correct one device at a time (the first that disagrees), as one would by hand
+    const k = a.rd.findIndex(r => r.st !== r.want); const S2 = S.slice(); S2[k] = a.rd[k].want; S = S2;
+  }
+  // fall back: every combination (small circuits only)
+  const total = opts.reduce((t, o) => t * o.length, 1);
+  if (total <= 4096) for (let c = 0; c < total; c++){
+    let r = c; const S2 = opts.map(o => { const x = o[r % o.length]; r = Math.floor(r / o.length); return x; });
+    const a = attempt(S2); if (a && a.good) return {S: S2, ...a.sol, rd: a.rd, tried};
+  }
+  return {fail: true, tried};
+}
+const devModel = (d, st) => {
+  if (d.t === 'D') return st === 'on' ? `ON → a ${num(d.vf)} V source (V<sub>D</sub> = V<sub>F</sub>)` : st === 'z' ? `breakdown → a ${num(d.vz)} V source, cathode positive` : 'OFF → open circuit (I<sub>D</sub> = 0)';
+  if (d.t === 'Q') return st === 'act' ? `active → V<sub>${d.pnp ? 'EB' : 'BE'}</sub> = ${num(d.vbe)} V, I<sub>C</sub> = β·I<sub>B</sub> (β = ${num(d.beta)})` : st === 'sat' ? `saturation → V<sub>${d.pnp ? 'EB' : 'BE'}</sub> = ${num(d.vbe)} V, V<sub>${d.pnp ? 'EC' : 'CE'}</sub> = ${num(d.vsat)} V` : 'cutoff → all currents 0';
+  const P = d.pch ? 'SG' : 'GS', Q = d.pch ? 'SD' : 'DS', vt = d.pch ? '|V<sub>t</sub>|' : 'V<sub>t</sub>';
+  return st === 'sat' ? `saturation → i<sub>D</sub> = K(v<sub>${P}</sub> − ${vt})², K = ${unit(d.K, 'A/V²')}` : st === 'tri' ? `triode → i<sub>D</sub> = K[2(v<sub>${P}</sub> − ${vt})v<sub>${Q}</sub> − v<sub>${Q}</sub>²]` : 'cutoff → i<sub>D</sub> = 0';
+};
+const devKind = d => d.sub || (d.t === 'D' ? (isFinite(d.vz) ? 'Zener diode' : 'diode') : d.t === 'Q' ? (d.pnp ? 'PNP BJT' : 'NPN BJT') : (d.pch ? 'P-channel MOSFET' : 'N-channel MOSFET'));
+function devTable(rd){
+  return `<table class="t rt"><thead><tr><th>Device</th><th>State</th><th>Values</th></tr></thead><tbody>${rd.map(r => {
+    const d = r.d; let vals;
+    if (d.t === 'D') vals = `V<sub>D</sub> = ${unit(r.vd, 'V')}, I<sub>D</sub> = ${unit(r.id, 'A')}, P = ${unit(r.vd * r.id, 'W')}`;
+    else if (d.t === 'Q') vals = `I<sub>B</sub> = ${unit(r.ib, 'A')}, I<sub>C</sub> = ${unit(r.ic, 'A')}, I<sub>E</sub> = ${unit(r.ie, 'A')}, V<sub>${d.pnp ? 'EB' : 'BE'}</sub> = ${unit(r.vbe, 'V')}, V<sub>${d.pnp ? 'EC' : 'CE'}</sub> = ${unit(r.vce, 'V')}`;
+    else vals = `v<sub>${d.pch ? 'SG' : 'GS'}</sub> = ${unit(r.vgs, 'V')}, v<sub>${d.pch ? 'SD' : 'DS'}</sub> = ${unit(r.vds, 'V')}, i<sub>D</sub> = ${unit(r.id, 'A')}`;
+    return `<tr><td>${sub(d.lab)} <span class="mut">${esc(devKind(d))}</span></td><td>${sname(d, r.st)}</td><td>${vals}</td></tr>`; }).join('')}</tbody></table>`;
+}
+function devicesHTML(N, op){
+  const out = [];
+  if (op.fail) return err('No consistent state was found for the diodes / transistors (check the supply polarities and values).');
+  const L = N.nl, first = op.tried.find(t => !t.bad);
+  out.push(H('Step 0 — Assume a state for every device, then check it', note('Each nonlinear device is replaced by its linear model for the assumed state; the circuit is solved; then the assumption is checked against the result. If a check fails, the state is corrected and the circuit solved again.') +
+    op.tried.map((t, i) => {
+      const lab = `<b>Attempt ${i + 1}:</b> ` + L.map((d, k) => `${sub(d.lab)} ${sname(d, t.S[k])}`).join(', ');
+      if (t.bad) return note(lab + ' — no solution with these models.');
+      const fails = t.rd.filter(r => r.st !== r.want);
+      return note(lab + (fails.length ? ' — <span class="err">✗</span> ' + fails.map(r => `${sub(r.d.lab)}: ${r.checks.filter(c => !c[2]).map(c => c[0] + ' fails (' + c[1] + ')').join('; ') || 'should be ' + sname(r.d, r.want)} ⟹ try ${sname(r.d, r.want)}`).join('; ') : ' — all checks pass ✓'));
+    }).join('')));
+  out.push(H('Models used', eqd(L.map((d, k) => `${sub(d.lab)}: ${devModel(d, op.S[k])}`).join('<br>'))));
+  out.push(H('Check of the final state', `<table class="t rt"><thead><tr><th>Device</th><th>Condition</th><th>Value</th><th></th></tr></thead><tbody>${op.rd.flatMap(r => r.checks.map(c => `<tr><td>${sub(r.d.lab)}</td><td>${c[0]}</td><td>${c[1]}</td><td>${c[2] ? '✓' : '✗'}</td></tr>`)).join('')}</tbody></table>` + devTable(op.rd)));
+  return out.join('');
+}
+// the DC solution of any circuit: plain MNA, or the operating point when diodes / transistors are present
+function dcSolve(N){
+  if (!N.nl || !N.nl.length) return {R: mna(N), N};
+  const op = opPoint(N);
+  if (op.fail) return {R: null, N, op};
+  return {R: op.R, N: op.M, op};
+}
+// method wrapper: with diodes only, the method runs on the equivalent linear circuit (ON → V_F source, OFF → open);
+// with transistors the operating point is the solution (their models are not written as node equations here)
+function withDevices(fn, name){
+  return (N, o = {}) => {
+    if (!N.nl || !N.nl.length || !ok(N)) return fn(N, o);
+    const op = opPoint(N), head = devicesHTML(N, op);
+    if (op.fail) return {html: head};
+    const onlyD = N.nl.every(d => d.t === 'D');
+    if (onlyD && (name === 'nodal' || name === 'mesh' || name === 'seriesParallel')){
+      const Nl = linearize(N, op.S); Nl.nl = [];
+      const r = fn(Nl, o);
+      if (r.R || name !== 'seriesParallel') return Object.assign({}, r, {html: head + H(`The ${name === 'seriesParallel' ? 'series/parallel' : name} method on the equivalent circuit`, note('With the states above, every ON diode is a V<sub>F</sub> source and every OFF diode is removed (open):')) + r.html});
+    }
+    const R = op.R, M = op.M, {ord, nm} = nodeNames(N, R.ref);
+    const tbl = eqd(ord.map(k => `v<sub>${nm[k]}</sub> = <b>${unit(R.v[k] - R.v[R.ref], 'V')}</b>`).join('<br>'));
+    const why = name === 'nodal' ? '' : note(onlyD && name === 'seriesParallel' ? 'Series/parallel reduction needs exactly one source, and the diode model (a V<sub>F</sub> or V<sub>Z</sub> source) adds another. The node voltages below come from KCL with the diode models:' : name === 'mesh' || name === 'seriesParallel' ? 'With transistors the circuit is solved from the device models (shown above) together with KCL at the nodes:' : 'Thévenin and superposition apply to linear circuits; a diode or transistor changes its state with the rest of the circuit. Here is the DC operating point instead:');
+    const hid = M.el.filter(e => e.hide && e.dev && e.dev.t !== 'D'), xp = hid.reduce((t, e) => t + R.Vd[e.id] * R.I[e.id], 0);
+    return {html: head + H('Node voltages and currents', why + tbl + resultTable(M, R, xp, hid.length ? 'Transistors' : '')), R, nm, ref: R.ref};
+  };
+}
+
+// ====================================================================================
 // EQUIVALENT between terminals a and b: only resistors, only capacitors or only inductors
 // ====================================================================================
 const KNAME = {R: 'resistance', C: 'capacitance', L: 'inductance'};
@@ -885,6 +1108,7 @@ function prune(D, seeds){
 }
 function transient(D, o = {}){
   const parts = D.parts || [];
+  if (parts.some(p => NL[p.t])) return {html: err('The Transient tab handles linear RC / RL circuits. Remove the diodes and transistors (their DC operating point is shown in the Nodal tab).')};
   const sto = parts.filter(p => p.t === 'C' || p.t === 'L');
   if (!sto.length) return {html: err('Draw a first-order circuit: one capacitor (RC) or one inductor (RL), and a switch set to change at t = 0 (or give the initial value in the capacitor/inductor box).')};
   if (sto.length > 1) return {html: err('This tab solves first-order circuits: exactly one capacitor or one inductor. Combine several capacitors/inductors first (Series/Parallel tab with terminals a and b), then redraw with the equivalent.')};
@@ -958,7 +1182,7 @@ function transient(D, o = {}){
   return {html: out.join(''), x0, xi, tau, Rt, k, B: Bc, xs, u: xu, xt};
 }
 
-const api = {ACT, STO, UNITOF, storage, equivalent, transient, S, TWO, VT, IT, DEP, VCTL, parseVal, num, unit, sub, rot, pinsOf, wireSegs, build, mna, faces, nodal, mesh, thevenin, superposition, seriesParallel, pickRef, nodeNames, variant};
+const api = {ACT, STO, NL, THREE, effVal, modelNote, opPoint, dcSolve, linearize, devicesHTML, devTable, devKind, sname, UNITOF, storage, equivalent, transient, S, TWO, VT, IT, DEP, VCTL, parseVal, num, unit, sub, rot, pinsOf, wireSegs, build, mna, faces, nodal: withDevices(nodal, 'nodal'), mesh: withDevices(mesh, 'mesh'), thevenin: withDevices(thevenin, 'thevenin'), superposition: withDevices(superposition, 'superposition'), seriesParallel: withDevices(seriesParallel, 'seriesParallel'), pickRef, nodeNames, variant};
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else (root.EC = root.EC || {}).esolve = api;
 })(typeof window !== 'undefined' ? window : globalThis);

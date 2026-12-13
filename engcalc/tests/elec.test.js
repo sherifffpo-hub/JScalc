@@ -150,5 +150,48 @@ for (let t = 0; t < 40; t++){
   const exp = kd === 'C' ? 1 / (1 / a + 1 / (b + c)) * f : (a + b * c / (b + c)) * f;
   near(`eq#${t} ${kd}`, r.eq, exp);
 }
+// ---------- diodes, transistors, pot, sensors, meters: against hand formulas ----------
+let devN = 0;
+const solveD = (P, W) => { const N = X.build({parts: P, wires: W}); if (N.msgs.length) return null; const s = X.dcSolve(N); return s.R ? {N, s, el: lab => N.el.find(e => e.lab === lab) || s.N.el.find(e => e.lab === lab)} : null; };
+const chk = (name, r, f) => { devN++; if (!r){ n++; fail++; console.log('FAIL no solution', name); return; } f(r); };
+for (let t = 0; t < 60; t++){ // diode + resistor
+  const {P, W, p, w} = mk(), Vs = Math.round((rnd() * 20 - 10) * 10) / 10, R = rv() * 100, vf = [0.3, 0.7, 2][t % 3];
+  p('V', 0, 40, 0, Vs, 'Vs'); p('GND', 0, 80, 0, ''); p('R', 40, 0, 3, R, 'R1'); p('D', 120, 40, 0, '', 'D1', {vf: String(vf)}); w(80, 0, 120, 0); w(0, 80, 120, 80);
+  chk('diode#' + t, solveD(P, W), r => near(`diode#${t} I`, r.s.R.I[r.el('R1').id], Math.max(0, (Vs - vf) / R), 1e-7));
+}
+for (let t = 0; t < 60; t++){ // zener shunt regulator
+  const {P, W, p, w} = mk(), Vs = 6 + Math.round(rnd() * 140) / 10, R1 = rv() * 100, RL = rv() * 200, vz = [3.3, 4.7, 5.1, 6.2, 8.2][t % 5];
+  p('V', 0, 40, 0, Vs, 'Vs'); p('GND', 0, 80, 0, ''); p('R', 40, 0, 3, R1, 'R1'); p('D', 120, 40, 2, '', 'DZ', {vz: String(vz)}); p('R', 200, 40, 0, RL, 'RL'); w(80, 0, 200, 0); w(0, 80, 200, 80);
+  const div = Vs * RL / (R1 + RL);
+  chk('zener#' + t, solveD(P, W), r => { near(`zener#${t} V_L`, r.s.R.Vd[r.el('RL').id], div > vz ? vz : div, 1e-7); for (const m of ['mesh', 'nodal', 'seriesParallel']){ const o = X[m](r.N, {}); if (o.R) near(`zener#${t} ${m}`, o.R.Vd[r.el('RL').id], div > vz ? vz : div, 1e-7); else { n++; fail++; console.log('FAIL zener', m, t); } } });
+}
+for (let t = 0; t < 80; t++){ // NPN common emitter: active, saturation or cutoff
+  const {P, W, p, w} = mk(), Vcc = 5 + Math.round(rnd() * 15), Vb = Math.round(rnd() * 60) / 10, RB = rv() * 10000, RC = rv() * 200, beta = [50, 100, 200][t % 3];
+  p('V', 280, 40, 0, Vcc, 'Vcc'); p('GND', 280, 80, 0, ''); p('R', 160, 40, 0, RC, 'RC'); p('Q', 160, 120, 0, '', 'Q1', {beta: String(beta)}); p('GND', 160, 160, 0, '');
+  p('R', 80, 120, 3, RB, 'RB'); p('V', 0, 160, 0, Vb, 'VBB'); p('GND', 0, 200, 0, ''); w(160, 0, 280, 0); w(0, 120, 40, 120);
+  const ib = Math.max(0, (Vb - 0.7) / RB), ic = Math.min(beta * ib, (Vcc - 0.2) / RC);
+  chk('bjt#' + t, solveD(P, W), r => { near(`bjt#${t} IC`, r.s.R.I[r.el('RC').id], ic, 1e-7); near(`bjt#${t} IB`, r.s.R.I[r.el('RB').id], ib, 1e-7); });
+}
+for (let t = 0; t < 80; t++){ // NMOS with drain resistor: saturation, triode or cutoff
+  const {P, W, p, w} = mk(), VDD = 5 + Math.round(rnd() * 10), VG = Math.round(rnd() * 80) / 10, RD = rv() * 500, K = [0.2e-3, 0.5e-3, 2e-3][t % 3], vt = [1, 2][t % 2];
+  p('V', 280, 40, 0, VDD, 'VDD'); p('GND', 280, 80, 0, ''); p('R', 160, 40, 0, RD, 'RD'); p('M', 160, 120, 0, '', 'M1', {vt: String(vt), K: String(K)}); p('GND', 160, 160, 0, '');
+  p('V', 80, 160, 0, VG, 'VG'); p('GND', 80, 200, 0, ''); w(160, 0, 280, 0); w(80, 120, 120, 120);
+  const ov = VG - vt; let id = 0;
+  if (ov > 0){ id = K * ov * ov; if (VDD - id * RD < ov){ const bq = 2 * K * ov + 1 / RD, vds = (bq - Math.sqrt(bq * bq - 4 * K * VDD / RD)) / (2 * K); id = (VDD - vds) / RD; } }
+  chk('nmos#' + t, solveD(P, W), r => near(`nmos#${t} ID`, r.s.R.I[r.el('RD').id], id, 1e-6));
+}
+for (let t = 0; t < 30; t++){ // potentiometer divider read by a voltmeter
+  const {P, W, p, w} = mk(), Vs = 1 + Math.round(rnd() * 20), pos = Math.round(rnd() * 100), R = rv() * 1000;
+  p('V', 0, 40, 0, Vs, 'Vs'); p('GND', 0, 80, 0, ''); p('POT', 240, 40, 0, R, 'P1', {pos: String(pos)}); p('VM', 320, 80, 0, '', 'VM1'); p('GND', 320, 120, 0, ''); w(0, 0, 240, 0); w(0, 80, 240, 80); w(280, 40, 320, 40);
+  chk('pot#' + t, solveD(P, W), r => { const m = X.storage(r.s.N, r.s.R).find(q => q.s.t === 'VM'); near(`pot#${t} V_w`, m.v, Vs * (1 - pos / 100), 1e-7); });
+}
+for (let t = 0; t < 30; t++){ // NTC divider at temperature T, ammeter in series
+  const {P, W, p, w} = mk(), Vs = 5, T = Math.round(rnd() * 100) - 10, R25 = 10000, B = 3950;
+  p('V', 0, 40, 0, Vs, 'Vs'); p('AM', 40, 0, 3, '', 'A1'); p('R', 120, 40, 0, '10k', 'R1'); p('R', 120, 120, 0, R25, 'RT', {model: 'ntc', T: String(T), B: String(B)}); p('GND', 120, 160, 0, '');
+  w(80, 0, 120, 0); w(0, 80, 0, 160); w(0, 160, 120, 160);
+  const Rt = R25 * Math.exp(B * (1 / (T + 273.15) - 1 / 298.15));
+  chk('ntc#' + t, solveD(P, W), r => { near(`ntc#${t} V_T`, r.s.R.Vd[r.el('RT').id], Vs * Rt / (10000 + Rt), 1e-7); const a = X.storage(r.s.N, r.s.R).find(q => q.s.t === 'AM'); near(`ntc#${t} ammeter`, Math.abs(a.i), Vs / (10000 + Rt), 1e-7); });
+}
+console.log(`${devN} device circuits (diode, Zener, BJT, NMOS, pot, NTC + meters) checked against hand formulas`);
 console.log(`${n - fail}/${n} circuit checks passed (${circuits} random circuits solved, ${skipped} skipped as unsolvable; ${stoN} with C/L, 60 op-amp, 60 transient, 40 C/L-equivalent circuits)`);
 if (fail) process.exit(1);

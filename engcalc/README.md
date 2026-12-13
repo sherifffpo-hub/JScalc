@@ -30,6 +30,7 @@ Add up to eight named matrices (A–H) with **+ Add matrix**, type each one as `
 | ![Electric circuit solver](screenshots/5_circuits.png) | ![Engineering tools](screenshots/6_tools.png) |
 | ![Notes](screenshots/7_notes.png) | ![Machine design](screenshots/8_mech.png) |
 | ![3D graph](screenshots/9_graph3d.png) | ![RC transient](screenshots/10_transient.png) |
+| ![BJT common emitter](screenshots/11_devices.png) | ![Component library](screenshots/12_library.png) |
 
 ## Electric circuit solver ("Circuits" screen)
 
@@ -44,13 +45,57 @@ Draw a circuit (resistors, voltage and current sources, dependent sources VCVS/C
 
 **Capacitors and inductors in DC:** in the DC methods they are in steady state (C = open circuit, L = short circuit); the answer card lists v, i and stored energy (½Cv², ½Li²) for each, and the current through each closed switch. Values take prefixes: `10u` = 10 µF, `5m` = 5 mH. **Op-amps** are ideal (no input current, v<sub>+</sub> = v<sub>−</sub>): Nodal writes no KCL at the output and adds the virtual-short equation; Thévenin and Superposition work with them too.
 
+**Diodes and transistors:** diode (also Zener, Schottky, LED, photo, laser, TVS and varactor kinds), NPN/PNP BJT, N/P-channel MOSFET and JFET. The solver finds the operating point by assumed states: it guesses each device's state, solves the linear circuit, checks the conditions, and tries again until every check passes. The steps show each attempt (✓/✗).
+- Diode: ON = V<sub>F</sub> source, OFF = open, Zener breakdown = V<sub>Z</sub> source.
+- BJT: active = V<sub>BE</sub> + I<sub>C</sub> = β·I<sub>B</sub>; saturation = V<sub>BE</sub> + V<sub>CE(sat)</sub>; cutoff = open.
+- MOSFET: square law, cutoff / saturation K(v<sub>GS</sub> − V<sub>t</sub>)² / triode.
+- JFET: modelled with V<sub>t</sub> = V<sub>P</sub> and K = I<sub>DSS</sub>/V<sub>P</sub>².
+
+With diodes only, Nodal/Mesh run on the equivalent linear circuit. With transistors, every tab shows the operating point and the node voltages. The answer card lists V<sub>D</sub>, I<sub>D</sub>, I<sub>B</sub>, I<sub>C</sub>, V<sub>CE</sub> and V<sub>DS</sub> with the region.
+
+**Other parts:**
+- Potentiometer: three pins; set the wiper % in the part.
+- Ideal ammeter and voltmeter: the readings show on the drawing.
+- Fuse with a rating: the card warns when it would blow.
+- Sensor resistors with a value that follows a setting:
+  - NTC: R₂₅·e<sup>B(1/T − 1/298.15)</sup>
+  - PTC
+  - RTD/PT100: R₀(1 + αT)
+  - LDR: R₁₀·(lux/10)<sup>−γ</sup>
+  - Thermocouple: a source of S·(T − T<sub>ref</sub>).
+- Batteries, cells, lamps, motors, speakers and heaters are drawn with their own symbols.
+
+**Component Library** (the *Library* button on the Circuits screen) holds about 520 components in 32 groups: resistors, capacitors, inductors, sources, switches, diodes, transistors, thyristors, relays, magnetic parts, transformers, motors, generators and actuators, ICs, logic gates, timing, optoelectronics, sensors, protection, industrial control, connectors, wires, audio, thermal, RF, advanced parts, PCB and test equipment.
+- Search works on names and descriptions.
+- Each card gives a short description, typical values and the key formula.
+- About 175 cards have **Place in circuit**, which puts the part in the solver with matching values. For example, an AA cell is placed as a 1.5 V battery, a Darlington as a BJT with β = 10000, and an MCB as a 16 A fuse.
+- Logic gates open the Logic simulator.
+- The rest are reference cards (AC machines, transformers, thyristors, ICs, modules). Many of them have a small **calculator** built in, for example:
+  - 555 astable
+  - LED resistor
+  - LC resonance
+  - Transformer turns ratio
+  - Rectifier ripple
+  - Zener regulator
+  - Heat sink θ<sub>sa</sub>
+  - Motor current and torque
+  - Synchronous speed and slip
+  - Wire resistance
+  - PCB trace width (IPC-2221)
+  - Antenna length
+  - Power-factor correction
+  - ADC LSB
+  - Battery life
+  - LM317
+  - Buck/boost duty
+
 **Units on every answer:** every voltage, current, resistance, power, energy and time is shown with its unit (12 V, 3 A, 4.7 kΩ, 180 µJ, 30 ms), including the source equations inside the steps.
 
 Drawing: press a part in the bar and drag it straight onto the grid (it follows your finger or mouse at once; let go to place it). Or tap a part, then tap the grid (double-tap a tool to place several). The Logic screen's gates work the same way. Drop a part on a wire to insert it there. Pins snap to nearby wires. Wire by dragging from a pin, or tap a pin and then tap where the wire goes (it keeps going from empty grid points). Open terminals are marked red, and a floating bar next to the selection rotates or deletes it. The answer card above the steps (node voltages, each element's voltage and current, V<sub>th</sub>/R<sub>th</sub>, R<sub>eq</sub>) updates live while you draw.
 
-Every result is checked against a reference MNA solution and against power balance (ΣP = 0). Code: `js/elecsolve.js` (engine, no DOM, also runs in Node) and `js/elec.js` (drawing and UI). The F16 hardware key toggles between the logic and electric circuit screens.
+Every result is checked against a reference MNA solution and against power balance (ΣP = 0). Code: `js/elecsolve.js` (engine, no DOM, also runs in Node), `js/elec.js` (drawing and UI) and `js/complib.js` (component library). The F16 hardware key toggles between the logic and electric circuit screens.
 
-Built-in examples follow the lectures: nodal (3.1 A / −1.4 A), mesh (42 V / 10 V), supermesh (shared 7 A source), Thévenin with a dependent source (v<sub>x</sub>/4), a supernode, a Wheatstone bridge, series/parallel with division, a lab circuit, DC steady state with L and C, RC discharge, RC charge, RL build-up, inverting and non-inverting op-amp amplifiers, and capacitors in series/parallel.
+Built-in examples follow the lectures: nodal (3.1 A / −1.4 A), mesh (42 V / 10 V), supermesh (shared 7 A source), Thévenin with a dependent source (v<sub>x</sub>/4), a supernode, a Wheatstone bridge, series/parallel with division, a lab circuit, DC steady state with L and C, RC discharge, RC charge, RL build-up, inverting and non-inverting op-amp amplifiers, and capacitors in series/parallel. Device examples: diode + resistor, Zener regulator, LED with its resistor, NPN common emitter, NMOS with a drain resistor, NTC divider with a voltmeter, potentiometer divider, and ammeter + voltmeter + fuse.
 
 ## Notes (handwriting)
 
@@ -89,7 +134,7 @@ Code: `js/mechcalc.js` (engine, no DOM, runs in Node) and `js/mech.js` (screen).
 
 ```
 node tests/mech.test.js   # machine design vs. the lecture answers (163 checks)
-node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin
+node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin; 340 diode/Zener/BJT/MOSFET/pot/NTC/meter circuits vs. hand formulas
 node tests/ink.test.js    # handwriting reader on synthetic handwriting + equation/function solvers
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
 ```
