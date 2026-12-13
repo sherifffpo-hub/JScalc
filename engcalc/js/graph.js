@@ -10,8 +10,8 @@ v.innerHTML = `<div class="gwrap">
   <div class="row" style="padding:0 10px 10px"><button class="btn sm" id="gadd">+ Function</button><button class="btn sm" id="gder" aria-pressed="false">Plot derivative f′</button></div>
   <div class="gout scroll" id="gout"></div>
  </aside>
- <div class="cv" id="gcv"><canvas id="gcan"></canvas>
-  <div class="cvtools"><button class="btn sm pri" id="gana">Analyze</button><button class="btn sm" id="gzi" aria-label="Zoom in">+</button><button class="btn sm" id="gzo" aria-label="Zoom out">−</button><button class="btn sm" id="ghome">Home</button></div>
+ <div class="cv" id="gcv"><canvas id="gcan"></canvas><canvas id="g3c" hidden></canvas><div class="g3i" id="g3i" hidden></div>
+  <div class="cvtools"><button class="btn sm pri" id="gana">Analyze</button><button class="btn sm" id="g3d" aria-pressed="false" title="3D view: z = f(x, y) surfaces as star clouds">3D</button><button class="btn sm" id="gzi" aria-label="Zoom in">+</button><button class="btn sm" id="gzo" aria-label="Zoom out">−</button><button class="btn sm" id="ghome">Home</button></div>
   <div class="tip" id="gtip"></div></div>
 </div>`;
 let F = EC.store.get('gfns', [{src: 'sin(x)', on: true}, {src: 'x^2/4 - 1', on: true}]);
@@ -21,7 +21,7 @@ const probe = document.createElement('i'); probe.style.display = 'none'; documen
 // resolve a custom property to a concrete colour (light-dark() is only resolved on a real property)
 const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
 const col = i => css(COLORS[i % COLORS.length]);
-const clean = s => s.replace(/^\s*(y|f\s*\(\s*x\s*\))\s*=/, '');
+const clean = s => s.replace(/^\s*(y|z|f\s*\(\s*x\s*(,\s*y\s*)?\))\s*=/, '');
 let fns = [];
 function compile(){ fns = F.map(f => { try{ if (!f.src.trim()) return null; const g = N.fn(clean(f.src), 'x', EC.M()); return g; }catch(e){ return 'err'; } }); }
 
@@ -33,64 +33,84 @@ function markErr(){ document.querySelectorAll('#flist .inp').forEach((el, i) => 
 function save(){ EC.store.set('gfns', F); }
 
 let W = 0, Hh = 0, dpr = 1;
-function size(){ const r = box.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; Hh = r.height; can.width = W * dpr; can.height = Hh * dpr; draw(); }
+function size(){ const r = box.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; Hh = r.height; can.width = W * dpr; can.height = Hh * dpr; draw(); if (typeof on3 !== 'undefined' && on3){ size3(); render3(); } }
 const X = x => W / 2 + (x - view.cx) * view.s, Y = y => Hh / 2 - (y - view.cy) * view.s;
 const iX = px => view.cx + (px - W / 2) / view.s, iY = py => view.cy - (py - Hh / 2) / view.s;
 function step(){ const raw = 90 / view.s, m = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / m; return (r < 1.5 ? 1 : r < 3.5 ? 2 : 5) * m; }
 function lab(v){ const s = Math.abs(v) < 1e-12 ? '0' : fmt.num(+v.toPrecision(10)); return s; }
+// star sprites: a bright core fading into the curve's colour, cached per colour
+const sprites = new Map();
+function sprite(c){
+  if (sprites.has(c)) return sprites.get(c);
+  const k = document.createElement('canvas'); k.width = k.height = 32; const x = k.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(.16, '#fff'); gr.addColorStop(.32, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32); sprites.set(c, k); return k;
+}
+let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.15;
 function draw(){
   if (!W) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh); ctx.direction = 'ltr';
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, Hh); // a darker window onto the starfield
   const st = step(), x0 = iX(0), x1 = iX(W), y0 = iY(Hh), y1 = iY(0);
-  const line = css('--grid2'), mut = css('--mut'), ink = css('--ink');
-  // minor + major grid
-  ctx.lineWidth = 1;
-  for (const [s, a] of [[st / 5, .45], [st, 1]]){
-    ctx.strokeStyle = line; ctx.globalAlpha = a; ctx.beginPath();
-    for (let x = Math.ceil(x0 / s) * s; x <= x1; x += s){ const p = Math.round(X(x)) + .5; ctx.moveTo(p, 0); ctx.lineTo(p, Hh); }
-    for (let y = Math.ceil(y0 / s) * s; y <= y1; y += s){ const p = Math.round(Y(y)) + .5; ctx.moveTo(0, p); ctx.lineTo(W, p); }
-    ctx.stroke();
+  const mut = css('--mut');
+  // lattice: a faint star at every grid crossing, brighter on the major grid
+  for (const [s, a, r] of [[st / 5, .16, .7], [st, .42, 1.1]]){
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    for (let x = Math.ceil(x0 / s) * s; x <= x1; x += s) for (let y = Math.ceil(y0 / s) * s; y <= y1; y += s){ ctx.fillRect(X(x) - r / 2, Y(y) - r / 2, r, r); }
   }
-  ctx.globalAlpha = 1;
-  // axes
-  ctx.strokeStyle = mut; ctx.lineWidth = 1.5; ctx.beginPath();
-  if (x0 < 0 && x1 > 0){ ctx.moveTo(X(0), 0); ctx.lineTo(X(0), Hh); }
-  if (y0 < 0 && y1 > 0){ ctx.moveTo(0, Y(0)); ctx.lineTo(W, Y(0)); }
+  // axes: hairlines with ticks, like an instrument scale
+  ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 1; ctx.beginPath();
+  const ox = Math.round(X(0)) + .5, oy = Math.round(Y(0)) + .5;
+  if (x0 < 0 && x1 > 0){ ctx.moveTo(ox, 0); ctx.lineTo(ox, Hh); for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st){ const p = Math.round(Y(y)) + .5; ctx.moveTo(ox - 4, p); ctx.lineTo(ox + 4, p); } }
+  if (y0 < 0 && y1 > 0){ ctx.moveTo(0, oy); ctx.lineTo(W, oy); for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st){ const p = Math.round(X(x)) + .5; ctx.moveTo(p, oy - 4); ctx.lineTo(p, oy + 4); } }
   ctx.stroke();
   // labels
-  ctx.fillStyle = mut; ctx.font = '12px "IBM Plex Mono", monospace';
-  const ay = Math.min(Math.max(Y(0) + 14, 14), Hh - 6), ax = Math.min(Math.max(X(0) + 4, 4), W - 40);
+  ctx.fillStyle = mut; ctx.font = '11px "IBM Plex Mono", monospace';
+  const ay = Math.min(Math.max(Y(0) + 16, 14), Hh - 6), ax = Math.min(Math.max(X(0) + 7, 4), W - 40);
   ctx.textAlign = 'center';
   for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st) if (Math.abs(x) > st / 2) ctx.fillText(lab(x), X(x), ay);
   ctx.textAlign = 'left';
   for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st) if (Math.abs(y) > st / 2) ctx.fillText(lab(y), ax, Y(y) + 4);
-  // curves
+  // curves, drawn as streams of stars
+  ctx.globalCompositeOperation = 'lighter';
   F.forEach((f, i) => {
     const g = fns[i]; if (!f.on || !g || g === 'err') return;
-    plot(g, col(i), 2.6, []);
-    if (deriv) plot(N.dfn(g), col(i), 1.6, [6, 5]);
+    plot(g, col(i), 1, null);
+    if (deriv) plot(N.dfn(g), col(i), .55, 9);
   });
-  // marks
+  // marks: glowing signal dots
   for (const m of marks){
-    ctx.fillStyle = m.c; ctx.strokeStyle = css('--panel'); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(X(m.x), Y(m.y), 5, 0, 7); ctx.fill(); ctx.stroke();
+    const r = 13; ctx.drawImage(sprite(css('--acc')), X(m.x) - r, Y(m.y) - r, 2 * r, 2 * r);
   }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const m of marks){ ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(m.x), Y(m.y), 8, 0, 7); ctx.stroke(); }
   if (trace){
-    ctx.strokeStyle = ink; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(trace.x), 0); ctx.lineTo(X(trace.x), Hh); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = trace.c; ctx.beginPath(); ctx.arc(X(trace.x), Y(trace.y), 6, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([2, 5]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(trace.x), 0); ctx.lineTo(X(trace.x), Hh); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sprite(trace.c), X(trace.x) - 14, Y(trace.y) - 14, 28, 28); ctx.globalCompositeOperation = 'source-over';
   }
 }
-function plot(g, c, w, dash){
-  ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash); ctx.lineJoin = 'round'; ctx.beginPath();
-  let pen = false, py = 0;
+// sample the curve by arc length and scatter stars along it: a dense bright core, a soft halo of dust
+function plot(g, c, k, gap){
+  const sp = sprite(c); seed = 1 + (c.length * 7919) % 1000;
+  let prev = null, acc = 0, n = 0;
+  const emit = (x, y) => {
+    n++; if (gap && (n / gap | 0) % 2) return;
+    const r = (2.1 + rnd() * 1.4) * k; ctx.globalAlpha = .75 + rnd() * .25; ctx.drawImage(sp, x - r, y - r, 2 * r, 2 * r);
+    for (let h = 0; h < 3; h++){ const q = (.8 + rnd() * 1.2) * k, dx = gauss() * 4.5, dy = gauss() * 4.5; ctx.globalAlpha = .22 + rnd() * .25; ctx.drawImage(sp, x + dx - q, y + dy - q, 2 * q, 2 * q); }
+    if (rnd() < .025){ const R = (5 + rnd() * 4) * k; ctx.globalAlpha = .9; ctx.drawImage(sp, x - R, y - R, 2 * R, 2 * R); } // an occasional bright star
+  };
   for (let px = 0; px <= W; px += 0.5){
     const y = g(iX(px)), sy = Y(y);
-    if (!isFinite(y) || Math.abs(sy) > 1e5){ pen = false; continue; }
-    if (pen && Math.abs(sy - py) > Hh * 1.2){ pen = false; }
-    if (pen) ctx.lineTo(px, sy); else ctx.moveTo(px, sy);
-    pen = true; py = sy;
+    if (!isFinite(y) || Math.abs(sy) > 1e5){ prev = null; continue; }
+    if (prev && Math.abs(sy - prev[1]) > Hh * 1.2) prev = null;
+    if (!prev){ emit(px, sy); prev = [px, sy]; acc = 0; continue; }
+    const d = Math.hypot(px - prev[0], sy - prev[1]); acc += d;
+    if (d > 2.2){ const m = Math.ceil(d / 1.7); for (let j = 1; j <= m; j++) emit(prev[0] + (px - prev[0]) * j / m, prev[1] + (sy - prev[1]) * j / m); acc = 0; }
+    else if (acc >= 1.7){ emit(px, sy); acc = 0; }
+    prev = [px, sy];
   }
-  ctx.stroke(); ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
 }
 function analyse(){
   marks = []; const a = iX(0), b = iX(W), out = [];
@@ -154,22 +174,108 @@ function doTrace(px, py){
   draw();
 }
 // ----- controls -----
-$('#flist').addEventListener('input', e => { const i = e.target.dataset.i; if (i == null) return; F[+i].src = e.target.value; compile(); markErr(); marks = []; draw(); save(); });
+$('#flist').addEventListener('input', e => { const i = e.target.dataset.i; if (i == null) return; F[+i].src = e.target.value; compile(); markErr(); marks = []; draw(); save(); if (on3) build3(); else hint3(); });
 $('#flist').addEventListener('click', e => {
   const t = e.target.closest('[data-t]'), d = e.target.closest('[data-d]');
-  if (t){ F[+t.dataset.t].on = !F[+t.dataset.t].on; t.classList.toggle('off'); marks = []; draw(); save(); }
-  if (d){ F.splice(+d.dataset.d, 1); compile(); list(); marks = []; draw(); save(); }
+  if (t){ F[+t.dataset.t].on = !F[+t.dataset.t].on; t.classList.toggle('off'); marks = []; draw(); save(); if (on3) build3(); }
+  if (d){ F.splice(+d.dataset.d, 1); compile(); list(); marks = []; draw(); save(); if (on3) build3(); }
 });
 $('#gadd').addEventListener('click', () => { if (F.length >= 6) return; F.push({src: '', on: true}); compile(); list(); save(); const ins = document.querySelectorAll('#flist .inp'); ins[ins.length - 1].focus(); });
 $('#gder').addEventListener('click', e => { deriv = !deriv; e.currentTarget.setAttribute('aria-pressed', deriv); draw(); });
 $('#gana').addEventListener('click', analyse);
+// a function of x and y can only be seen in 3D: say so next to the list
+function hint3(){ const any = F.some(f => f.on && f.src.trim() && usesY(f.src)); $('#g3d').classList.toggle('pri', any && !on3); }
 $('#gzi').addEventListener('click', () => zoomAt(W / 2, Hh / 2, 1.5));
 $('#gzo').addEventListener('click', () => zoomAt(W / 2, Hh / 2, 1 / 1.5));
 $('#ghome').addEventListener('click', () => { view = {cx: 0, cy: 0, s: 50}; marks = []; trace = null; tip.style.display = 'none'; draw(); });
+// ----- 3D: z = f(x, y) surfaces (and y = f(x) curves) as clouds of stars, orbit by dragging -----
+const c3 = $('#g3c'), info = $('#g3i');
+let on3 = false, T3 = null, orb = {th: .75, ph: .42, d: 3.3, idle: 0}, raf3 = 0;
+const usesY = src => { try{ let y = false; EC.M().parse(EC.prep(clean(src))).traverse(n => { if (n.isSymbolNode && n.name === 'y') y = true; }); return y; }catch(e){ return false; } };
+function fn2(src){ try{ const c = EC.M().parse(EC.prep(clean(src))).compile(), sc = new Map(EC.scope); return (x, y) => { try{ sc.set('x', x); sc.set('y', y); const z = c.evaluate(sc); return typeof z === 'number' ? z : (z && typeof z.re === 'number' && Math.abs(z.im) < 1e-12 ? z.re : NaN); }catch(e){ return NaN; } }; }catch(e){ return null; } }
+function init3(){
+  const T = window.THREE; if (!T) return null;
+  let R; try{ R = new T.WebGLRenderer({canvas: c3, antialias: true, alpha: true}); }catch(e){ return null; }
+  R.setClearColor(0x000000, 0);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, .01, 100), grp = new T.Group(); scene.add(grp);
+  const tex = new T.CanvasTexture(sprite('#ffffff'));
+  return {T, R, scene, cam, grp, tex};
+}
+function size3(){ if (!T3) return; T3.R.setPixelRatio(dpr); T3.R.setSize(W, Hh, false); T3.cam.aspect = W / Math.max(Hh, 1); T3.cam.updateProjectionMatrix(); }
+function build3(){
+  if (!T3) return;
+  const {T, grp, tex} = T3;
+  grp.children.slice().forEach(o => { grp.remove(o); o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); });
+  const Rg = Math.min(Math.max(W / 2 / view.s, .5), 1e4), cx = view.cx, cy = view.cy; // the 2D view's x range sets the domain
+  const sets = [];
+  F.forEach((f, i) => {
+    if (!f.on || !f.src.trim()) return;
+    const two = usesY(f.src), g = fn2(f.src); if (!g) return;
+    const pts = [];
+    seed = 11 + i * 97;
+    if (two){
+      const n = 150; for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++){ const x = cx - Rg + 2 * Rg * a / n, y = cy - Rg + 2 * Rg * b / n, z = g(x, y); if (isFinite(z)) pts.push([x, y, z, .55]); }
+      for (let k = 0; k < 26000; k++){ const x = cx - Rg + 2 * Rg * rnd(), y = cy - Rg + 2 * Rg * rnd(), z = g(x, y); if (isFinite(z)) pts.push([x, y, z, .35]); }
+    } else {
+      for (let k = 0; k < 2600; k++){ const x = cx - Rg + 2 * Rg * rnd(), z = g(x, 0); if (isFinite(z)) pts.push([x, gauss() * Rg * .01, z, .5]); }
+    }
+    sets.push({pts, c: new T.Color(col(i)), two});
+  });
+  // one height scale for everything, robust to spikes
+  const zs = sets.flatMap(s => s.pts.map(p => p[2])).sort((a, b) => a - b);
+  const lo = zs.length ? zs[Math.floor(zs.length * .02)] : -1, hi = zs.length ? zs[Math.floor(zs.length * .98)] : 1;
+  const zr = Math.max(Math.abs(lo), Math.abs(hi), 1e-9), kz = zr > Rg * 1.4 ? Rg / zr : 1; // squash tall surfaces, keep true scale otherwise
+  const S = 1 / Rg; // fit the domain into a unit box
+  info.innerHTML = `${sets.length ? '' : 'Add a function, e.g. <b>sin(x)*cos(y)</b> or <b>x^2 - y^2</b>. '}x, y ∈ [${fmt.num(+(cx - Rg).toPrecision(3))}, ${fmt.num(+(cx + Rg).toPrecision(3))}] · z ${kz === 1 ? 'true scale' : '× ' + fmt.num(+kz.toPrecision(2))} · drag to orbit, wheel to zoom`;
+  for (const s of sets){
+    const n = s.pts.length, pos = new Float32Array(n * 3), cl = new Float32Array(n * 3), white = new T.Color(1, 1, 1);
+    s.pts.forEach(([x, y, z, b], k) => {
+      const zz = Math.max(Math.min(z * kz, Rg * 1.6), -Rg * 1.6);
+      pos[k * 3] = (x - cx) * S; pos[k * 3 + 1] = zz * S; pos[k * 3 + 2] = -(y - cy) * S;
+      const h = Math.min(Math.max((z - lo) / (hi - lo || 1), 0), 1), c = s.c.clone().lerp(white, s.two ? .2 + h * .6 : .15);
+      cl[k * 3] = c.r * b; cl[k * 3 + 1] = c.g * b; cl[k * 3 + 2] = c.b * b;
+    });
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(cl, 3));
+    grp.add(new T.Points(geo, new T.PointsMaterial({size: s.two ? .022 : .03, map: tex, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending})));
+  }
+  // axes and a floor of faint stars
+  const ax = new T.BufferGeometry(); ax.setAttribute('position', new T.Float32BufferAttribute([-1.15, 0, 0, 1.15, 0, 0, 0, -1, 0, 0, 1.1, 0, 0, 0, 1.15, 0, 0, -1.15], 3));
+  grp.add(new T.LineSegments(ax, new T.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: .35})));
+  const fl = []; for (let a = -10; a <= 10; a++) for (let b = -10; b <= 10; b++) fl.push(a / 10, -1, b / 10);
+  const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fl, 3));
+  grp.add(new T.Points(fg, new T.PointsMaterial({size: .012, map: tex, color: 0x8b94a5, transparent: true, depthWrite: false, blending: T.AdditiveBlending})));
+  render3();
+}
+function render3(){
+  if (!T3) return;
+  const {cam, R, scene} = T3, d = orb.d;
+  cam.position.set(d * Math.cos(orb.ph) * Math.sin(orb.th), d * Math.sin(orb.ph), d * Math.cos(orb.ph) * Math.cos(orb.th));
+  cam.lookAt(0, -.1, 0); R.render(scene, cam);
+}
+function loop3(t){
+  if (!on3 || !v.classList.contains('act')){ raf3 = 0; return; }
+  if (!drag3 && t - orb.idle > 2500) orb.th += .0025; // drift slowly while untouched
+  render3(); raf3 = requestAnimationFrame(loop3);
+}
+let drag3 = null;
+c3.addEventListener('pointerdown', e => { c3.setPointerCapture(e.pointerId); drag3 = {x: e.clientX, y: e.clientY, th: orb.th, ph: orb.ph}; });
+c3.addEventListener('pointermove', e => { if (!drag3) return; orb.th = drag3.th - (e.clientX - drag3.x) * .008; orb.ph = Math.min(Math.max(drag3.ph + (e.clientY - drag3.y) * .006, -1.2), 1.45); orb.idle = performance.now(); });
+const up3 = () => { drag3 = null; orb.idle = performance.now(); };
+c3.addEventListener('pointerup', up3); c3.addEventListener('pointercancel', up3);
+c3.addEventListener('wheel', e => { e.preventDefault(); orb.d = Math.min(Math.max(orb.d * Math.exp(e.deltaY * .0012), 1.1), 8); orb.idle = performance.now(); }, {passive: false});
+function set3(on){
+  if (on && !T3) T3 = init3();
+  if (on && !T3){ $('#g3d').textContent = '3D (no WebGL)'; return; }
+  on3 = on; $('#g3d').setAttribute('aria-pressed', on); c3.hidden = info.hidden = !on; can.style.visibility = on ? 'hidden' : '';
+  ['#gzi', '#gzo'].forEach(q => { $(q).hidden = on; });
+  if (on){ size3(); build3(); orb.idle = performance.now(); if (!raf3) raf3 = requestAnimationFrame(loop3); }
+}
+$('#g3d').addEventListener('click', () => set3(!on3));
 const ro = new ResizeObserver(size); ro.observe(box);
 compile(); list();
 EC.graph = {
   plot(src){ const i = F.findIndex(f => !f.src.trim()); if (i >= 0) F[i] = {src, on: true}; else { if (F.length >= 6) F.shift(); F.push({src, on: true}); } compile(); list(); save(); marks = []; draw(); },
-  refresh(){ compile(); markErr(); size(); }
+  refresh(){ compile(); markErr(); size(); hint3(); if (on3){ build3(); if (!raf3) raf3 = requestAnimationFrame(loop3); } },
+  set3
 };
 })();

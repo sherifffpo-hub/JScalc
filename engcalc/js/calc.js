@@ -42,8 +42,11 @@ function run(){
   }catch(e){
     item = {q, err: e.message.replace(/\(char \d+\)/, '')};
     // an equation in one unknown typed straight in ("2x + 1 = 7"): solve it instead of failing
-    const m = /Undefined symbol ([xy])\b/.exec(e.message);
-    if (m && /[^=<>!]=[^=]/.test(q) && EC.ink){
+    const m = /Undefined symbol ([a-z])\b/.exec(e.message);
+    if (m && /[^=<>!]=[^=]/.test(q) && EC.reco){ // exact answers from nerdamer (any single unknown)
+      try { const r = EC.reco.work(EC.prep(q)); if (r && r.kind === 'equation' && r.write && r.write.length) item = {q, a: r.write.join(',  '), x: []}; else if (r && r.kind === 'equation' && r.complex && r.complex.length) item = {q, a: `no real solution (${r.complex.map(c => `${r.v} = ${c}`).join(', ')})`, x: []}; } catch (e2) {}
+    }
+    if (item.err && m && /[^=<>!]=[^=]/.test(q) && EC.ink){
       try { const r = EC.ink.solveEq(EC.prep(q).replace(/\s+/g, '')); if (r.ans && r.ans.length) item = {q, a: r.ans.map(x => `${r.v} = ${EC.ink.frac(x)}`).join(',  '), x: []}; else if (r.complex) item = {q, a: `no real solution (${r.v} = ${EC.ink.fmt(r.complex[0])} ± ${EC.ink.fmt(r.complex[1])}i)`, x: []}; } catch (e2) {}
     }
   }

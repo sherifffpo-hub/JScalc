@@ -4,7 +4,7 @@
 'use strict';
 const {$} = EC;
 const v = $('#v-notes');
-const COLORS = [['ink', 'Ink'], ['#2f6fe0', 'Blue'], ['#d63b3b', 'Red'], ['#1f9d55', 'Green'], ['#e08a00', 'Orange']];
+const COLORS = [['ink', 'Starlight'], ['#7cc4ff', 'Blue'], ['#ff5a3c', 'Red'], ['#5fe3a1', 'Green'], ['#ffb340', 'Orange']];
 const HCOLORS = [['#ffd400', 'Yellow'], ['#ff6fa5', 'Pink'], ['#53d1ff', 'Cyan'], ['#7ee36b', 'Green'], ['#c39bff', 'Purple']];
 const SIZES = [[1.6, 'Fine'], [3, 'Medium'], [5.5, 'Bold']];
 const PAPERS = [['grid', 'Grid'], ['lines', 'Lines'], ['dots', 'Dots'], ['plain', 'Plain']];
@@ -42,7 +42,7 @@ v.innerHTML = `<div class="ntool">
 const pad = $('#npad'), cv = $('#ncv'), g = cv.getContext('2d');
 const K = 'notes';
 let D = EC.store.get(K, null);
-if (!D || !Array.isArray(D.pages) || !D.pages.length) D = {pages: [{s: []}], cur: 0, paper: 'grid', tool: 'pen', col: 'ink', hcol: '#ffd400', sz: 1};
+if (!D || !Array.isArray(D.pages) || !D.pages.length) D = {pages: [{s: []}], cur: 0, paper: 'dots', tool: 'pen', col: 'ink', hcol: '#ffd400', sz: 1};
 D.cur = Math.min(Math.max(0, D.cur | 0), D.pages.length - 1);
 let hist = [], redo = [], live = null, penSeen = false, dpr = 1, W = 0, H = 0, saveT = 0;
 const page = () => D.pages[D.cur];
@@ -52,7 +52,8 @@ addEventListener('pagehide', flush); document.addEventListener('visibilitychange
 // resolve theme colors (they use light-dark(), which canvas can't parse) through a probe element
 const probe = document.createElement('i'); probe.style.display = 'none'; v.appendChild(probe);
 const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
-const ink = c => c === 'ink' ? (css('--ink') || '#1b1d21') : c;
+const OLD = {'#2f6fe0': '#7cc4ff', '#d63b3b': '#ff5a3c', '#1f9d55': '#5fe3a1', '#e08a00': '#ffb340'}; // strokes saved with the old paper palette
+const ink = c => (!c || c === 'ink') ? (css('--ink') || '#eef1f6') : (OLD[c] || c);
 
 // ---------- drawing ----------
 function width(s, p){ return s.w * (s.t === 'hl' ? 1 : 0.45 + 1.1 * p); }
@@ -83,8 +84,8 @@ function drawStroke(c, s){
 function paper(c, w, h, bg){
   if (bg){ c.fillStyle = css('--bg') || '#fbfbf7'; c.fillRect(0, 0, w, h); }
   const k = D.paper, st = 28; if (k === 'plain') return;
-  c.save(); c.strokeStyle = c.fillStyle = css('--grid2') || 'rgba(64,96,128,.24)'; c.lineWidth = 1;
-  if (k === 'dots'){ for (let y = st; y < h; y += st) for (let x = st; x < w; x += st){ c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); } }
+  c.save(); c.strokeStyle = css('--grid') || 'rgba(255,255,255,.05)'; c.fillStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1;
+  if (k === 'dots'){ for (let y = st; y < h; y += st) for (let x = st; x < w; x += st) c.fillRect(x - .8, y - .8, 1.6, 1.6); }
   else {
     c.beginPath();
     for (let y = st; y < h; y += st){ c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); }
@@ -223,40 +224,72 @@ const sigOf = b => `${b.ss.length}:${Math.round(b.b.x0)},${Math.round(b.b.y0)},$
 const escH = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const objs = () => page().o || (page().o = []);
 function scheduleSug(){ clearTimeout(sugT); if (!sugOn || !INK) { sug.hidden = true; return; } sugT = setTimeout(runSug, 700); }
+// readings: Google handwriting when online (cached per block), on-device CNN otherwise
+const reads = new Map(); let runId = 0;
 function runSug(){
-  const ss = page().s.filter(s => s.t === 'pen' && s.p.length);
+  const ss = page().s.filter(s => s.t === 'pen' && s.p.length), my = ++runId;
   let found = [];
   try { found = INK.analyze(ss); } catch (e) { console.warn('ink', e); }
   const dis = page().dis || [], last = ss[ss.length - 1];
-  sugList = found.filter(b => b.kind === 'table' || (b.kind === 'line' && b.text && (/[=x]/.test(b.text) || /^[\d.+\-*/()^]+$/.test(b.text)) && b.text.length >= 2))
-    .map(b => Object.assign(b, {sig: sigOf(b), recent: b.ss.includes(last)}))
-    .filter(b => !dis.includes(b.sig))
-    .sort((a, b) => (b.recent - a.recent) || (a.b.y0 - b.b.y0)).slice(0, 4);
-  renderSug();
+  found.forEach(b => { b.sig = sigOf(b); b.recent = b.ss.includes(last); });
+  const lines = found.filter(b => b.kind === 'line' && b.ss.length);
+  const todo = lines.filter(b => !reads.has(b.sig));
+  const finish = () => {
+    if (my !== runId) return;
+    lines.forEach(b => { const r = reads.get(b.sig); if (r){ b.text = r.text; b.src = r.src; } });
+    let list = found.filter(b => b.kind === 'table' || (b.kind === 'line' && EC.reco.mathy(fixed(b))));
+    list = systems(list);
+    sugList = list.filter(b => !dis.includes(b.sig)).sort((a, b) => (b.recent - a.recent) || (a.b.y0 - b.b.y0)).slice(0, 4);
+    renderSug();
+  };
+  if (!todo.length || !EC.reco.online()){ todo.forEach(b => reads.set(b.sig, {text: b.text, src: 'device'})); finish(); return Promise.resolve(); }
+  sugBusy(true);
+  return Promise.all(todo.map(b => EC.reco.read(b).catch(() => ({text: b.text, src: 'device'})).then(r => reads.set(b.sig, r)))).then(() => { sugBusy(false); finish(); });
+}
+function sugBusy(on){ let el = pad.querySelector('.nbusy'); if (!el){ el = document.createElement('div'); el.className = 'nbusy'; el.textContent = 'Reading your handwriting…'; pad.appendChild(el); } el.hidden = !on; }
+const fixed = b => { const f = (page().fix || {})[b.sig]; return f != null ? f : b.text; };
+// equations written one under another with shared unknowns → one system card
+function systems(list){
+  const eqs = list.filter(b => b.kind === 'line' && /=/.test(fixed(b)) && !EC.reco.isBool(fixed(b)) && !/^(y|f\(x\))=/.test(fixed(b).replace(/\s/g, '')) && EC.reco.vars(fixed(b)).length >= 2).sort((a, b) => a.b.y0 - b.b.y0);
+  const out = list.filter(b => !eqs.includes(b)); let grp = [];
+  const flush = () => {
+    const vs = [...new Set(grp.flatMap(b => EC.reco.vars(fixed(b))))];
+    if (grp.length >= 2 && grp.length === vs.length){
+      const bb = {x0: Math.min(...grp.map(b => b.b.x0)), y0: Math.min(...grp.map(b => b.b.y0)), x1: Math.max(...grp.map(b => b.b.x1)), y1: Math.max(...grp.map(b => b.b.y1))};
+      bb.cy = (bb.y0 + bb.y1) / 2;
+      out.push({kind: 'system', parts: grp, ss: grp.flatMap(b => b.ss), b: bb, sig: 'sys:' + grp.map(b => b.sig).join('/'), recent: grp.some(b => b.recent), src: grp[0].src});
+    } else out.push(...grp);
+    grp = [];
+  };
+  eqs.forEach(b => { const p = grp[grp.length - 1]; if (p && b.b.y0 - p.b.y1 < 1.4 * (p.b.y1 - p.b.y0) && b.b.x0 < p.b.x1 && b.b.x1 > p.b.x0) grp.push(b); else { flush(); grp.push(b); } });
+  flush();
+  return out;
 }
 function lineWork(b){
-  const fix = (page().fix || {})[b.sig], text = fix != null ? fix : b.text;
+  const text = b.kind === 'system' ? b.parts.map(fixed).join('; ') : fixed(b);
   let w = null, err = '';
-  try { w = INK.work(text); } catch (e) { err = e.message || String(e); }
+  try { w = b.kind === 'system' ? EC.reco.system(text.split(';').map(t => t.trim()).filter(Boolean)) : EC.reco.work(text); } catch (e) { err = e.message || String(e); }
+  if (w && w.kind === 'bool') Object.assign(b, {n: w.n, names: w.names, onames: [w.out], outs: [{ones: w.ones, dcs: []}]});
   return {text, w, err};
 }
 function cardLine(b, i){
-  const {text, w, err} = lineWork(b), u = s => s.replace(/\^(\w+)/g, '<sup>$1</sup>');
+  const {text, w, err} = lineWork(b);
   let head = '', body = '', acts = '';
-  if (w && w.kind === 'equation'){
-    const r = w.res, a = r.ans || [];
-    head = r.kind === 'check' ? (r.ans ? 'True statement' : 'False statement') : a.length ? a.map(x => `<b>${r.v} = ${INK.frac(x)}</b>`).join(' or ') : r.complex ? `<b>no real solution</b> (${r.v} = ${INK.fmt(r.complex[0])} ± ${INK.fmt(r.complex[1])}i)` : '<b>no solution</b>';
-    body = `<ol>${r.steps.map(s => `<li>${Array.isArray(s) ? s.join(' ') : s}</li>`).join('')}</ol>`;
-    if (a.length) acts = `<button class="btn sm pri" data-a="write" data-i="${i}">Write answer on the page</button>`;
-  } else if (w && w.kind === 'function'){
-    const r = w.res;
-    head = `Function of x — roots: ${r.roots.length ? r.roots.slice(0, 4).map(x => INK.frac(x)).join(', ') : 'none'}${r.stat && r.stat.length ? `; ${r.stat.slice(0, 2).map(p => `${p.kind} at x = ${INK.fmt(p.x)}`).join(', ')}` : ''}`;
-    body = `<p class="mut">Steps to study it:</p><ol>${r.steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
-    acts = `<button class="btn sm pri" data-a="plot" data-i="${i}">Plot in Graph</button>`;
-  } else if (w && w.kind === 'value'){ head = w.res.steps[0]; }
-  else head = `<span class="err">${escH(err || 'Could not read this as maths')}</span>`;
-  return `<div class="card nsc"><div class="row nsh"><span>I read:</span><input class="inp" data-fix="${i}" value="${escH(text)}" spellcheck="false" autocomplete="off"><button class="nb nx" data-a="dis" data-i="${i}" title="Dismiss">✕</button></div>
-   <div class="nsr">${head}</div>${body ? `<details ${w && w.kind === 'equation' ? 'open' : ''}><summary>Steps</summary>${body}</details>` : ''}${acts ? `<div class="row">${acts}</div>` : ''}</div>`;
+  const has = k => objs().some(o => o.sig === b.sig && o.k === k);
+  if (w){
+    head = w.head;
+    body = w.steps && w.steps.length ? `<ol>${w.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : '';
+    if (w.kind === 'bool'){
+      body += `<details><summary>Truth table</summary><pre class="ntt">${w.table.join('\n')}</pre></details>`;
+      acts = [!has('kmap') ? `<button class="btn sm pri" data-a="kmap" data-i="${i}">Draw the K-map</button>` : '', has('kmap') && !has('logic') ? `<button class="btn sm pri" data-a="logic" data-i="${i}">Draw the logic circuit</button>` : '', `<button class="btn sm" data-a="sim" data-i="${i}">Open in Logic simulator</button>`].join('');
+    } else {
+      if (w.write && w.write.length) acts += `<button class="btn sm pri" data-a="write" data-i="${i}">Write answer on the page</button>`;
+      if (w.plot) acts += `<button class="btn sm" data-a="plot" data-i="${i}">Plot in Graph</button>`;
+    }
+  } else head = `<span class="err">${escH(err || 'Could not read this as maths')}</span>`;
+  const label = {equation: 'Equation', system: 'System of equations', function: 'Function', expr: 'Expression', value: 'Arithmetic', bool: 'Boolean expression', calc: 'Calculus', rearrange: 'Equation in several unknowns', check: 'Statement'}[w && w.kind] || 'Maths';
+  return `<div class="card nsc"><div class="row nsh"><span>${label}:</span><input class="inp" data-fix="${i}" value="${escH(text)}" spellcheck="false" autocomplete="off" title="Edit if I misread it"><button class="nb nx" data-a="dis" data-i="${i}" title="Dismiss">✕</button></div>
+   <div class="nsr">${head}</div>${body ? `<details ${w && ['equation', 'system', 'calc', 'value'].includes(w.kind) ? 'open' : ''}><summary>Steps</summary>${body}</details>` : ''}${acts ? `<div class="row">${acts}</div>` : ''}<div class="nsrc">${(b.kind === 'system' ? b.parts : [b]).some(q => (page().fix || {})[q.sig] != null) ? 'Corrected by you' : b.src === 'google' ? 'Read by Google handwriting recognition' : 'Read on this device'} · solved with ${w && w.kind === 'bool' ? 'Quine–McCluskey' : 'nerdamer + mathsteps'}</div></div>`;
 }
 function cardTable(b, i){
   const has = k => objs().some(o => o.sig === b.sig && o.k === k);
@@ -290,7 +323,11 @@ function spot(b, w, h){
   }
   return [Math.max(8, W - w * 0.55 - 8), 8, 0.55];
 }
-function addObj(o){ objs().push(o); hist.push({t: 'obj', pg: D.cur, o}); redo = []; save(); redraw(); ui(); }
+function addObj(o){ objs().push(o); hist.push({t: 'obj', pg: D.cur, o}); redo = []; save(); ignite(o, true); ui(); }
+// a drawing placed on the page ignites: a quick bloom of light (and a chime), then settles
+const glow = new WeakMap(); let glowRaf = 0;
+function ignite(o, sound){ glow.set(o, performance.now()); if (sound) EC.fx.chime(); if (!glowRaf) glowRaf = requestAnimationFrame(glowTick); }
+function glowTick(){ glowRaf = 0; redraw(); if ((page().o || []).some(o => glow.has(o) && performance.now() - glow.get(o) < 700)) glowRaf = requestAnimationFrame(glowTick); }
 sug.addEventListener('click', e => {
   const btn = e.target.closest('[data-a]'); if (!btn) return;
   const a = btn.dataset.a, b = sugList[+btn.dataset.i];
@@ -307,13 +344,15 @@ sug.addEventListener('click', e => {
     renderSug(); return;
   }
   if (a === 'sim'){ const o = b.outs[0], r = LG.sop(b.n, o.ones, o.dcs, b.names); EC.circuit.set(INK.sopCircuit(b.names, r.primes, b.onames[0])); EC.go('circuit'); return; }
-  if (a === 'write'){ const {w} = lineWork(b), r = w.res; const s = r.ans.map(x => `${r.v} = ${INK.frac(x)}`).join(',  '); const tw = 14 * s.length + 10; let x = Math.min(b.b.x1 + 28, W - tw), y = b.b.cy;
+  if (a === 'write'){ const {w} = lineWork(b); const str = (w.write || []).join(',  '); if (!str) return; const tw = 13 * str.length + 10; let x = Math.min(b.b.x1 + 28, W - tw), y = b.b.cy;
     const clash = objs().some(o => o.bb && !(x + tw < o.bb.x0 || x > o.bb.x1 || y + 16 < o.bb.y0 || y - 16 > o.bb.y1)) || page().s.some(st => { const q = INK.bbox([st]); return !b.ss.includes(st) && !(x + tw < q.x0 || x > q.x1 || y + 16 < q.y0 || y - 16 > q.y1); });
     if (clash){ const [sx, sy] = spot(b, tw, 32); x = sx; y = sy + 16; }
-    addObj({k: 'text', sig: b.sig, x, y, s}); return; }
-  if (a === 'plot'){ const {w} = lineWork(b); EC.graph.plot(w.res.expr); EC.go('graph'); return; }
+    addObj({k: 'text', sig: b.sig, x, y, s: str}); return; }
+  if (a === 'plot'){ const {w} = lineWork(b); EC.graph.plot(w.plot); EC.go('graph'); return; }
 });
-sug.addEventListener('input', e => { const i = e.target.dataset.fix; if (i == null) return; const b = sugList[+i]; (page().fix || (page().fix = {}))[b.sig] = e.target.value; save(); clearTimeout(sugT); sugT = setTimeout(renderSug, 350); });
+sug.addEventListener('input', e => { const i = e.target.dataset.fix; if (i == null) return; const b = sugList[+i], fx = page().fix || (page().fix = {});
+  if (b.kind === 'system') e.target.value.split(';').forEach((t, k) => { if (b.parts[k]) fx[b.parts[k].sig] = t.trim(); }); else fx[b.sig] = e.target.value;
+  save(); clearTimeout(sugT); sugT = setTimeout(renderSug, 350); });
 sug.addEventListener('pointerdown', e => e.stopPropagation());
 
 // ---------- drawing the generated objects ----------
@@ -324,7 +363,7 @@ function logicSize(n, primes){
   const w = 14 + n * 32 + neg * 14 + 30 + 44 + (primes.length > 1 ? 60 + 48 : 0) + 70;
   return {w: Math.max(w, 60 + 9 * (6 + primes.reduce((a, p) => a + 5, 0))), h: 34 + Math.max(1, primes.length) * 56 + 12};
 }
-const GCOL = ['#d63b3b', '#2f6fe0', '#1f9d55', '#e08a00', '#8b4fd6', '#0f8a96', '#c2185b', '#6d4c41'];
+const GCOL = ['#ff5a3c', '#7cc4ff', '#5fe3a1', '#ffb340', '#c6a7ff', '#79f0e6', '#ff7fb6', '#e8d27a'];
 const bits = (v, k) => v.toString(2).padStart(k, '0');
 function drawKmap(c, o){
   const L = INK.kmapLayout(o.n), x0 = o.x + 70, y0 = o.y + 60, nr = L.rows.length, nc = L.cols.length, inkc = ink('ink'), mut = css('--mut') || '#777';
@@ -412,6 +451,9 @@ function drawLogic(c, o){
 function drawText(c, o){ c.save(); c.font = '600 22px "IBM Plex Sans", sans-serif'; c.fillStyle = css('--ans') || '#2453c4'; c.textBaseline = 'middle'; c.fillText(o.s, o.x, o.y); const w = c.measureText(o.s).width; c.restore(); o.bb = {x0: o.x, y0: o.y - 14, x1: o.x + w, y1: o.y + 14}; }
 function drawObjs(c){ (page().o || []).forEach(o => {
   const sc = o.sc || 1; c.save(); if (sc !== 1){ c.translate(o.x, o.y); c.scale(sc, sc); c.translate(-o.x, -o.y); }
+  const gt = c === g && glow.has(o) ? (performance.now() - glow.get(o)) / 700 : 1;
+  if (gt < 1){ const k = gt < .12 ? gt / .12 : 1 - (gt - .12) / .88; c.shadowColor = `rgba(255,190,160,${.95 * k})`; c.shadowBlur = 26 * k; }
+  else glow.delete(o);
   if (o.k === 'kmap') drawKmap(c, o); else if (o.k === 'logic') drawLogic(c, o); else if (o.k === 'text') drawText(c, o);
   c.restore(); if (o.bb && sc !== 1) o.bb = {x0: o.x, y0: o.y, x1: o.x + (o.bb.x1 - o.x) * sc, y1: o.y + (o.bb.y1 - o.y) * sc};
 }); }
@@ -422,5 +464,5 @@ new ResizeObserver(() => { if (v.classList.contains('act')) resize(); }).observe
 new MutationObserver(() => { if (v.classList.contains('act')) redraw(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (v.classList.contains('act')) redraw(); });
 ui();
-EC.notes = {show(){ requestAnimationFrame(() => { resize(); scheduleSug(); }); }, _strokes: (ss, replace) => { if (replace) page().s = []; page().s.push(...ss); page().o = page().o || []; save(); redraw(); runSug(); return sugList.map(b => b.kind === 'table' ? 'table:' + b.outs.map(o => o.ones.join(',')).join('|') : 'line:' + b.text); }};
+EC.notes = {show(){ requestAnimationFrame(() => { resize(); scheduleSug(); }); }, _strokes: async (ss, replace) => { if (replace) page().s = []; page().s.push(...ss); page().o = page().o || []; save(); redraw(); await runSug(); return sugList.map(b => b.kind === 'table' ? 'table:' + b.outs.map(o => o.ones.join(',')).join('|') : b.kind === 'system' ? 'system:' + b.parts.map(fixed).join(';') : 'line:' + fixed(b)); }, _reads: reads};
 })();

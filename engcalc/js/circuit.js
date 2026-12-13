@@ -87,7 +87,7 @@ function shape(p){
     s += `<text class="plab" x="${x + 40}" y="${y + T.h + 14}" text-anchor="middle">${p.t}</text>`;
   }
   const ps = pins(p).map(q => `<circle class="pin ${q.k === 'o' && on ? 'on' : ''}" cx="${q.x}" cy="${q.y}" r="4.5"/>`).join('');
-  return `<g class="part ${sel && sel.k === 'p' && sel.id === p.id ? 'sel' : ''}" data-p="${p.id}"><rect class="hit" x="${x - 4}" y="${y - 4}" width="${T.w + 8}" height="${T.h + 8}"/>${s}${ps}</g>`;
+  return `<g class="part ${sel && sel.k === 'p' && sel.id === p.id ? 'sel' : ''}${EC.fx.glowAttr('c' + p.id)}" data-p="${p.id}"><rect class="hit" x="${x - 4}" y="${y - 4}" width="${T.w + 8}" height="${T.h + 8}"/>${s}${ps}</g>`;
 }
 function render(){
   val = simulate();
@@ -151,14 +151,11 @@ svg.addEventListener('pointerdown', e => {
   svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (ptrs.size === 2){ const [a, b] = [...ptrs.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cx: cam.x, cy: cam.y}; drag = null; tmp.setAttribute('d', ''); return; }
   const pt = world(e);
-  if (arm){
-    const T = TYPES[arm], p = {id: nid++, t: arm, x: Math.round((pt.x - T.w / 2) / G) * G, y: Math.round((pt.y - T.h / 2) / G) * G, lab: (arm === 'IN' || arm === 'OUT') ? nextLabel(arm) : '', v: 0};
-    C.parts.push(p); sel = {k: 'p', id: p.id}; setArm(null); save(); render(); return;
-  }
+  if (arm){ addPart(arm, pt); setArm(null); return; }
   const pn = pinAt(pt);
   if (pn){ drag = {k: 'wire', from: pn}; return; }
   const g = e.target.closest('[data-p]'), w = e.target.closest('[data-w]');
-  if (g){ const p = part(+g.dataset.p); sel = {k: 'p', id: p.id}; drag = {k: 'move', p, ox: pt.x - p.x, oy: pt.y - p.y, sx: e.clientX, sy: e.clientY, moved: false}; render(); return; }
+  if (g){ const p = part(+g.dataset.p); sel = {k: 'p', id: p.id}; drag = {k: 'move', p, ox: pt.x - p.x, oy: pt.y - p.y, sx: e.clientX, sy: e.clientY, moved: false}; flash(p.id, false); return; }
   if (w){ sel = {k: 'w', id: +w.dataset.w}; render(); return; }
   sel = null; render();
   drag = {k: 'pan', sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y};
@@ -197,7 +194,16 @@ const up = e => {
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
 svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), pt = world(e); cam.z = Math.min(Math.max(cam.z * Math.exp(-e.deltaY * .0015), .25), 4); cam.x = pt.x - (e.clientX - r.left) / cam.z; cam.y = pt.y - (e.clientY - r.top) / cam.z; view(); }, {passive: false});
 function setArm(t){ arm = t; v.querySelectorAll('.pal').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t)); svg.style.cursor = t ? 'crosshair' : ''; }
-v.querySelector('.ctool').addEventListener('click', e => { const b = e.target.closest('.pal'); if (b) setArm(arm === b.dataset.t ? null : b.dataset.t); });
+// a new gate/IO ignites with a chime; selecting one later ignites silently
+function addPart(t, pt){
+  const T = TYPES[t], p = {id: nid++, t, x: Math.round((pt.x - T.w / 2) / G) * G, y: Math.round((pt.y - T.h / 2) / G) * G, lab: (t === 'IN' || t === 'OUT') ? nextLabel(t) : '', v: 0};
+  C.parts.push(p); sel = {k: 'p', id: p.id}; save(); flash(p.id, true);
+}
+function flash(id, sound){ EC.fx.ignite(null, {key: 'c' + id, sound}); render(); const el = gp.querySelector(`[data-p="${id}"]`); if (el) EC.fx.burst(el); }
+const bar = v.querySelector('.ctool');
+bar.addEventListener('click', e => { const b = e.target.closest('.pal'); if (b && EC.fx.clickOk(bar)) setArm(arm === b.dataset.t ? null : b.dataset.t); });
+// press a gate in the bar and drag it straight onto the canvas
+EC.fx.palette(bar, {target: svg, move(){}, drop(t, e){ setArm(null); addPart(t, world(e)); }, cancel(){}});
 function del(){
   if (!sel) return;
   if (sel.k === 'p'){ C.parts = C.parts.filter(p => p.id !== sel.id); C.wires = C.wires.filter(w => w.a !== sel.id && w.b !== sel.id); }

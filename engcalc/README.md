@@ -7,6 +7,10 @@ A touch-screen engineering calculator for students: scientific calculator, funct
 - Parts and cost: `BOM.md`.
 - Code: `js/core.js` (math engine), `js/logic.js` (Boolean simplification), and one file per app.
 
+## Look: space
+
+The whole app floats in deep space: a live 3D starfield (three.js, `js/space.js`) drifts behind glass panels with hairline edges, spaced mono capitals, white starlight ink and one red-orange signal colour. Graphs are drawn as streams of stars, and the **3D** button turns `z = f(x, y)` into a rotatable cloud of stars. Anything you place in space (a resistor, a gate, a K-map on the notes page) **ignites**: a quick flash of light and a soft chime, then it settles. Selecting it again flashes it silently. The speaker button in the header turns the chime off.
+
 ## Screenshots
 
 | | |
@@ -14,7 +18,8 @@ A touch-screen engineering calculator for students: scientific calculator, funct
 | ![Calculator](screenshots/1_calc.png) | ![Function graphs](screenshots/2_graph.png) |
 | ![Equation solver](screenshots/3_solve.png) | ![Logic circuit simulator](screenshots/4_logic.png) |
 | ![Electric circuit solver](screenshots/5_circuits.png) | ![Engineering tools](screenshots/6_tools.png) |
-| ![Notes](screenshots/7_notes.png) | |
+| ![Notes](screenshots/7_notes.png) | ![Machine design](screenshots/8_mech.png) |
+| ![3D graph](screenshots/9_graph3d.png) | |
 
 ## Electric circuit solver ("Circuits" screen)
 
@@ -26,7 +31,7 @@ Draw a DC circuit (resistors, voltage and current sources, dependent sources VCV
 - **Superposition:** each source acting alone (V → short, I → open, dependent sources stay on) and the sum of the contributions.
 - **Series / Parallel:** step-by-step reduction to R<sub>eq</sub>, then back with voltage division and current division.
 
-Drawing: tap a part, then tap the grid (drag before letting go to adjust; double-tap a tool to place several). Drop a part on a wire to insert it there. Pins snap to nearby wires. Wire by dragging from a pin, or tap a pin and then tap where the wire goes (it keeps going from empty grid points). Open terminals are marked red, and a floating bar next to the selection rotates or deletes it. The answer card above the steps (node voltages, each element's voltage and current, V<sub>th</sub>/R<sub>th</sub>, R<sub>eq</sub>) updates live while you draw.
+Drawing: press a part in the bar and drag it straight onto the grid (it follows your finger or mouse at once; let go to place it). Or tap a part, then tap the grid (double-tap a tool to place several). The Logic screen's gates work the same way. Drop a part on a wire to insert it there. Pins snap to nearby wires. Wire by dragging from a pin, or tap a pin and then tap where the wire goes (it keeps going from empty grid points). Open terminals are marked red, and a floating bar next to the selection rotates or deletes it. The answer card above the steps (node voltages, each element's voltage and current, V<sub>th</sub>/R<sub>th</sub>, R<sub>eq</sub>) updates live while you draw.
 
 Every result is checked against a reference MNA solution and against power balance (ΣP = 0). Code: `js/elecsolve.js` (engine, no DOM, also runs in Node) and `js/elec.js` (drawing and UI). The F16 hardware key toggles between the logic and electric circuit screens.
 
@@ -36,12 +41,20 @@ Built-in examples follow the lectures: nodal (3.1 A / −1.4 A), mesh (42 V / 10
 
 A notebook page for a stylus or finger: pen with pressure, highlighter, stroke eraser (or the stylus eraser end), five ink colors and three sizes, undo/redo, grid, lined, dotted or plain paper, multiple pages, and export of a page as PNG. Once a stylus is used, finger touches are ignored (palm rejection). Notes are saved on the device automatically. Code: `js/notes.js`.
 
-**Smart suggestions** (light-bulb button): the page is read as you write (`js/ink.js`, a small CNN in `js/hwnet.js` trained on MNIST + HASYv2 for 0–9 x y + ( ) / f, plus geometric rules for − = . and exponents).
+**Smart suggestions** (light-bulb button) use ready-made engines instead of home-grown ones:
 
-- Write a **truth table** of 0/1 (X = don't care): it offers to draw the **K-map** with the groups next to your table, then the **logic circuit** (AND–OR with NOT gates), and can open the circuit in the Logic simulator.
-- Write an **equation** such as `2x + 3 = 7` or `x² − 5x + 6 = 0`: it gives x with the steps (collect terms, divide, or the quadratic formula) and can write the answer on the page.
-- Write a **function** such as `y = x² − 4x + 3`: it shows how to study it (intercepts, roots, derivative, maxima and minima, end behaviour) and can plot it in Graph.
-- What it read is shown in an editable box. Fix a misread symbol there and the answer updates.
+- **Reading handwriting:** Google's handwriting recognizer (the engine behind Google Input Tools and Gboard handwriting) when the device is online, one request per line with exponents read separately. Offline, the on-device CNN in `js/ink.js` / `js/hwnet.js` (MNIST + HASYv2) reads it instead. Where the two disagree on one symbol, the device's geometric rules for − = . / win. Privacy: when online, the pen strokes of the lines being read (coordinates only, no page image) are sent to Google's recognizer; offline nothing leaves the device.
+- **Working the maths:** [nerdamer](https://nerdamer.com) (exact solve, factor, expand, derivatives, integrals, systems), [mathsteps](https://github.com/socraticorg/mathsteps) by Socratic (step-by-step solving and simplifying) and math.js. Logic uses Quine–McCluskey.
+
+What you can write:
+
+- A **truth table** of 0/1 (X = don't care): it offers to draw the **K-map** with the groups next to your table, then the **logic circuit**, and can open it in the Logic simulator.
+- A **Boolean expression** such as `F = AB' + A'B`: truth table, minimal sum of products, K-map, circuit.
+- An **equation** in one unknown (linear, quadratic, cubic, roots, powers, logs, trig): `x = …` exactly and as a decimal, with the steps and a check by substitution. It can write the answer on the page.
+- Two or three **equations under each other** (`2x + y = 5`, `x − y = 1`): solved as a system (matrix form, determinant, Cramer's rule).
+- A **function** `y = …` / `f(x) = …`: intercept, exact roots, f′, stationary points with the f″ test, f″, end behaviour, antiderivative, and a button to plot it.
+- An **expression**: simplified, expanded and factored; arithmetic is shown step by step; `d/dx(…)` and `∫ … dx` are worked out.
+- What it read is shown in an editable box; fix a misread symbol there and everything updates.
 
 ## Machine Design ("Mech" screen)
 
@@ -63,6 +76,7 @@ Code: `js/mechcalc.js` (engine, no DOM, runs in Node) and `js/mech.js` (screen).
 node tests/mech.test.js   # machine design vs. the lecture answers (163 checks)
 node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin
 node tests/ink.test.js    # handwriting reader on synthetic handwriting + equation/function solvers
+node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
 ```
 
 ## Folders
@@ -70,7 +84,7 @@ node tests/ink.test.js    # handwriting reader on synthetic handwriting + equati
 | Folder | Contents |
 |---|---|
 | `js/` | App code |
-| `vendor/` | math.js (bundled so the device works offline) |
+| `vendor/` | math.js, three.js, nerdamer, mathsteps (bundled so the device works offline; see `vendor/README.md`) |
 | `pi/` | Raspberry Pi kiosk setup script |
 | `assembly/` | Interactive 3D assembly guide |
 | `concept/` | Product concept renders |

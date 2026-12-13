@@ -190,7 +190,7 @@ function readLine(syms, H0){
     if (!sup && prevSup && out.endsWith('^')) out = out.slice(0, -1);
     prevSup = sup;
     out += c; conf = Math.min(conf, p);
-    alts.push({c, p, alt: alt && alt.c, b: q.b});
+    alts.push({c, p, alt: alt && alt.c, b: q.b, sup, ss: q.ss});
   });
   return {kind: 'line', text: tidy(out), raw: out, conf, alts, b: bboxOf(syms.flatMap(q => q.ss)), ss: syms.flatMap(q => q.ss)};
 }

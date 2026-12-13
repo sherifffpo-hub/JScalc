@@ -25,7 +25,7 @@ v.innerHTML = `<div class="ctool">${PAL.map(([t, n, s]) => `<button class="pal" 
 </div>
 <div class="ewrap"><div class="ecv"><svg id="esvg" class="full"><defs><pattern id="egrid" width="${S}" height="${S}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="0" cy="${S}" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="${S}" r="1.3" style="fill:var(--grid2)"/></pattern>
   <marker id="earr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--g2)"/></marker></defs>
-  <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#egrid)"/><g id="ew"></g><g id="ep"></g><g id="eann"></g><g id="eghost" style="opacity:.5;pointer-events:none"></g><path id="etmp" class="ew" style="stroke-dasharray:6 5;stroke:var(--sel)" d=""/></svg>
+  <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#egrid)"/><g id="ew"></g><g id="ep"></g><g id="eann"></g><g id="eghost" style="opacity:.5;pointer-events:none"></g><g class="fxlayer"></g><path id="etmp" class="ew" style="stroke-dasharray:6 5;stroke:var(--sel)" d=""/></svg>
   <div class="ehint" id="ehint"></div><div class="efab row" id="efab" hidden></div></div>
  <aside class="esd"><div id="eprop" class="eprop"></div>
   <div class="tabs" id="etabs" role="tablist">${METHODS.map(([k, n]) => `<button role="tab" data-m="${k}" aria-selected="false">${n}</button>`).join('')}</div>
@@ -89,7 +89,7 @@ function render(){
     const hit = tw ? (() => { const [a, b] = X.rot(22, 44, p.rot || 0); return `<rect class="hit" x="${p.x - Math.abs(a)}" y="${p.y - Math.abs(b)}" width="${2 * Math.abs(a)}" height="${2 * Math.abs(b)}"/>`; })() : `<circle class="hit" cx="${p.x}" cy="${p.y + 8}" r="18"/>`;
     const pins = X.pinsOf(p).map(q => open.has(q.x + ',' + q.y) ? `<circle class="epin open" cx="${q.x}" cy="${q.y}" r="5.5"/>` : `<circle class="epin" cx="${q.x}" cy="${q.y}" r="3"/>`).join('');
     const tag = (meth === 'thevenin' && C.load === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">R<tspan baseline-shift="sub" font-size="9">L</tspan></text>` : (meth === 'superposition' && C.target === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">★</text>` : '';
-    return `<g class="epart ${S0 ? 'sel' : ''} ${(meth === 'thevenin' && C.load === p.id) ? 'load' : ''}" data-p="${p.id}">${hit}${tw ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})">${body(p)}</g>` : ''}${upright(p)}${pins}${tag}</g>`;
+    return `<g class="epart ${S0 ? 'sel' : ''} ${(meth === 'thevenin' && C.load === p.id) ? 'load' : ''}${EC.fx.glowAttr('e' + p.id)}" data-p="${p.id}">${hit}${tw ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})">${body(p)}</g>` : ''}${upright(p)}${pins}${tag}</g>`;
   }).join('');
   props();
   placeFab();
@@ -192,7 +192,7 @@ function hint(){
   if (pend) t = 'Tap where the wire goes — a pin, a wire, or any grid point (the wire continues from there). Tap the last point again to stop.';
   else if (arm === 'W') t = 'Drag from point to point, or tap a start point then tap the end.';
   else if (arm) t = `Tap the grid to place a ${PNAME[arm]}${sticky ? ' (locked: tap the tool again to stop)' : ''}. Drop it on a wire to insert it there; pins snap to nearby wires.`;
-  else if (!C.parts.length) t = 'Pick a part above and tap the grid — or load a lecture example. Double-tap a tool to place several.';
+  else if (!C.parts.length) t = 'Press a part above and drag it into space — or tap it, then tap the grid. Double-tap a tool to place several.';
   else if (openN) t = `${openN} open terminal${openN > 1 ? 's' : ''} (red) — drag from a pin to another pin, or tap a pin then tap where the wire goes.`;
   h.textContent = t; h.hidden = !t;
 }
@@ -310,8 +310,10 @@ function place(gh){
   }
   C.parts.push(p); sel = {k: 'p', id: p.id};
   if (!sticky) setArm(null);
-  save(); render();
+  save(); flash(p.id, true);
 }
+// light up a part: on placing it (with a chime), and silently when it is selected or tapped again
+function flash(id, sound){ EC.fx.ignite(null, {key: 'e' + id, sound}); render(); const el = gp.querySelector(`[data-p="${id}"]`); if (el) EC.fx.burst(el); }
 const tapEnd = (pt) => { const c = connAt(pt); return c ? {x: c.x, y: c.y, conn: true} : (() => { const sg = segAt(pt); return sg ? (sg.h ? {x: g(pt.x), y: sg.a.y, conn: true} : {x: sg.a.x, y: g(pt.y), conn: true}) : {x: g(pt.x), y: g(pt.y), conn: false}; })(); };
 function rubber(pt){
   if (!pend){ tmp.setAttribute('d', ''); return; }
@@ -342,7 +344,7 @@ svg.addEventListener('pointerdown', e => {
     const pins = X.pinsOf(p), att = [];
     C.wires.forEach(w => ['a', 'b'].forEach(k => { if (pins.some(q => q.x === w[k].x && q.y === w[k].y)) att.push({w, k, x: w[k].x, y: w[k].y}); }));
     drag = {k: 'move', p, ox: pt.x - p.x, oy: pt.y - p.y, px: p.x, py: p.y, sx: e.clientX, sy: e.clientY, moved: false, att};
-    render(); return;
+    flash(p.id, false); return;
   }
   if (wire){ const sg = segAt(pt), a = sg ? (sg.h ? {x: g(pt.x), y: sg.a.y} : {x: sg.a.x, y: g(pt.y)}) : {x: g(pt.x), y: g(pt.y)};
     drag = {k: 'wire', a, sx: e.clientX, sy: e.clientY, vf: null, wid: +wire.dataset.w}; return; }
@@ -406,22 +408,15 @@ function setArm(t, st = false){
   v.querySelectorAll('.pal').forEach(b => { b.setAttribute('aria-pressed', b.dataset.t === t); b.classList.toggle('lock', b.dataset.t === t && sticky); });
   svg.style.cursor = t ? 'crosshair' : ''; hint();
 }
-// palette: tap = place one, double-tap = keep placing (locked), drag a button onto the grid = drop it there
-let palTap = {t: null, at: 0}, palDrag = null;
-v.querySelector('.ctool').addEventListener('pointerdown', e => { const b = e.target.closest('.pal'); if (!b || b.dataset.t === 'W') return; palDrag = {t: b.dataset.t, id: e.pointerId, on: false}; });
-document.addEventListener('pointermove', e => {
-  if (!palDrag || e.pointerId !== palDrag.id) return;
-  const r = svg.getBoundingClientRect(), inside = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-  if (inside){ palDrag.on = true; if (arm !== palDrag.t) setArm(palDrag.t); ghost = ghostAt(world(e)); drawGhost(); }
-});
-document.addEventListener('pointerup', e => {
-  if (!palDrag || e.pointerId !== palDrag.id) return;
-  const pd = palDrag; palDrag = null;
-  if (pd.on){ const r = svg.getBoundingClientRect(); if (e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom){ const gh = ghostAt(world(e)); ghost = null; drawGhost(); place(gh); } else setArm(null); palTap.skip = true; }
-});
-v.querySelector('.ctool').addEventListener('click', e => {
-  const b = e.target.closest('.pal'); if (!b) return;
-  if (palTap.skip){ palTap.skip = false; return; }
+// palette: press a part and drag it straight onto the grid; tap = place one, double-tap = keep placing (locked)
+let palTap = {t: null, at: 0};
+const bar = v.querySelector('.ctool');
+EC.fx.palette(bar, {target: svg, skip: t => t === 'W',
+  move(t, e, ins){ if (!ins){ if (ghost){ ghost = null; drawGhost(); } return; } if (arm !== t || sticky) setArm(t); ghost = ghostAt(world(e)); drawGhost(); },
+  drop(t, e){ if (arm !== t) setArm(t); const gh = ghostAt(world(e)); ghost = null; drawGhost(); place(gh); },
+  cancel(){ setArm(null); }});
+bar.addEventListener('click', e => {
+  const b = e.target.closest('.pal'); if (!b || !EC.fx.clickOk(bar)) return;
   const t = b.dataset.t, now = Date.now();
   if (palTap.t === t && now - palTap.at < 400){ setArm(t, true); palTap = {t: null, at: 0}; return; }
   palTap = {t, at: now};
