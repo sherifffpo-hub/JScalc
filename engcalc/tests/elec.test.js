@@ -83,5 +83,72 @@ for (let t = 0; t < 50; t++){
   const Req = R1 + 1 / (1 / R2 + 1 / (R3 + R4));
   near(`sp #${t} Req`, sp.Req, Req);
 }
-console.log(`${n - fail}/${n} circuit checks passed (${circuits} random circuits solved, ${skipped} skipped as unsolvable)`);
+// ---- capacitors / inductors in DC steady state: compare with the same drawing where C → 0 A source (open), L → 0 V source (short)
+let stoN = 0;
+for (let t = 0; t < 300; t++){
+  const cols = 2 + (t % 3), rows = 2 + ((t >> 1) % 2); let nv = 0, ns = 0;
+  const C = grid(cols, rows, (edge, x1, y1, x2, y2) => {
+    const u = rnd();
+    if (u < 0.14 && nv < 2){ nv++; edge(x1, y1, x2, y2, 'V', Math.round(rnd() * 30 - 8) || 5); }
+    else if (u < 0.3 && ns < 3){ ns++; edge(x1, y1, x2, y2, rnd() < 0.5 ? 'C' : 'L', ['10u', '1m', '2', '470n'][Math.floor(rnd() * 4)]); }
+    else edge(x1, y1, x2, y2, 'R', [1, 2, 3, 4, 5, 8, 10][Math.floor(rnd() * 7)]);
+  });
+  const ref = {parts: C.parts.map(p => p.t === 'C' ? Object.assign({}, p, {t: 'I', val: '0'}) : p.t === 'L' ? Object.assign({}, p, {t: 'V', val: '0'}) : p), wires: C.wires};
+  const N = X.build(C), Nr = X.build(ref);
+  if (N.msgs.length || Nr.msgs.length) continue;
+  const R = X.mna(N), Rr = X.mna(Nr); if (!R || !Rr) continue;
+  stoN++;
+  kcl(N, R, `sto#${t} mna`);
+  const st = X.storage(N, R);
+  st.forEach(q => {
+    if (q.s.t === 'C' && isFinite(q.v)) near(`sto#${t} vC ${q.s.lab}`, q.v, Rr.Vd[q.s.id]);
+    if (q.s.t === 'L' && isFinite(q.i)) near(`sto#${t} iL ${q.s.lab}`, q.i, Rr.I[q.s.id]);
+    if (q.s.t === 'C' && isFinite(q.v)) near(`sto#${t} wC ${q.s.lab}`, q.w, 0.5 * q.s.val * q.v * q.v);
+  });
+  const nd = X.nodal(N, {}); if (nd.R) N.el.forEach(e => near(`sto#${t} nodal ${e.lab}`, nd.R.I[e.id], R.I[e.id]));
+  const ms = X.mesh(N, {}); if (ms.R) N.el.forEach(e => near(`sto#${t} mesh ${e.lab}`, ms.R.I[e.id], R.I[e.id]));
+}
+// ---- ideal op-amps: inverting and non-inverting gain against the formulas, nodal steps against MNA
+const mk = () => { const P = [], W = []; let id = 1; return {P, W, p: (t0, x, y, rot, val, lab, ex = {}) => P.push(Object.assign({id: id++, t: t0, x, y, rot, lab: lab || t0 + id, val: String(val)}, ex)), w: (ax, ay, bx, by, vf) => W.push({id: 500 + W.length, a: {x: ax, y: ay}, b: {x: bx, y: by}, vf: !!vf})}; };
+const rv = () => [1, 2, 3, 4.7, 5, 10, 22, 47][Math.floor(rnd() * 8)];
+for (let t = 0; t < 60; t++){
+  const Vs = Math.round(rnd() * 10 - 5) || 1, Ra = rv() * 1000, Rb = rv() * 1000, inv = t % 2 === 0;
+  const {P, W, p, w} = mk();
+  p('OA', 0, 0, 0, '', 'OA1'); p('R', 80, 40, 0, '1k', 'RL'); p('GND', 80, 80, 0, '');
+  if (inv){ p('R', -160, -40, 3, Ra, 'Rin'); p('R', 0, -120, 1, Rb, 'Rf'); p('V', -200, 40, 0, Vs, 'Vs'); p('GND', -200, 80, 0, ''); p('GND', -80, 40, 0, '');
+    w(-120, -40, -80, -40); w(-80, -40, -40, -120, true); w(40, -120, 80, 0); w(-200, -40, -200, 0, true); }
+  else { p('V', -160, 80, 0, Vs, 'Vs'); p('GND', -160, 120, 0, ''); p('R', -160, -40, 1, Ra, 'Rg'); p('R', 0, -120, 1, Rb, 'Rf'); p('GND', -200, 0, 0, '');
+    w(-160, 40, -80, 40); w(-120, -40, -80, -40); w(-200, -40, -200, 0, true); w(-80, -40, -40, -120, true); w(40, -120, 80, 0); }
+  const N = X.build({parts: P, wires: W}); if (N.msgs.length){ n++; fail++; console.log('FAIL op-amp build', N.msgs); continue; }
+  const R = X.mna(N), vo = inv ? -Rb / Ra * Vs : (1 + Rb / Ra) * Vs;
+  near(`opamp#${t} vout`, R.Vd[1], vo);
+  const nd = X.nodal(N, {}); if (nd.R) N.el.forEach(e => near(`opamp#${t} nodal ${e.lab}`, nd.R.I[e.id], R.I[e.id])); else { n++; fail++; console.log('FAIL op-amp nodal', t); }
+  const th = X.thevenin(Object.assign(X.build({parts: P.concat([{id: 90, t: 'T', x: 80, y: 0, lab: 'a'}, {id: 91, t: 'T', x: 80, y: 80, lab: 'b'}]), wires: W})), {});
+  near(`opamp#${t} thevenin Vt`, th.Vt, vo); near(`opamp#${t} thevenin Rt≈0`, th.Rt, 0);
+}
+// ---- first-order transients: RC discharge (switch opens), RL build-up (switch closes), RC with a given v(0)
+for (let t = 0; t < 60; t++){
+  const Vs = Math.round(rnd() * 20) + 1, R1 = rv() * 100, R2 = rv() * 100, Cv = rv() * 1e-6, Lv = rv() * 1e-3, kind = t % 3;
+  const {P, W, p, w} = mk();
+  p('V', 0, 40, 0, Vs, 'Vs'); p('GND', 0, 80, 0, '');
+  if (kind === 0){ p('SW', 40, 0, 3, '', 'S1', {closed: true, tog: true}); p('R', 120, 0, 3, R1, 'R1'); p('C', 160, 40, 0, Cv, 'C1'); p('R', 240, 40, 0, R2, 'R2'); w(160, 0, 240, 0); w(0, 80, 240, 80);
+    const r = X.transient({parts: P, wires: W});
+    near(`rc#${t} v0`, r.x0, Vs * R2 / (R1 + R2)); near(`rc#${t} vinf`, r.xi, 0); near(`rc#${t} tau`, r.tau, R2 * Cv); }
+  else if (kind === 1){ p('SW', 40, 0, 3, '', 'S1', {closed: false, tog: true}); p('R', 120, 0, 3, R1, 'R1'); p('L', 160, 40, 0, Lv, 'L1'); w(0, 80, 160, 80);
+    const r = X.transient({parts: P, wires: W});
+    near(`rl#${t} i0`, r.x0, 0); near(`rl#${t} iinf`, r.xi, Vs / R1); near(`rl#${t} tau`, r.tau, Lv / R1); }
+  else { const v0 = Math.round(rnd() * 10 - 5); p('SW', 40, 0, 3, '', 'S1', {closed: false, tog: true}); p('R', 120, 0, 3, R1, 'R1'); p('C', 160, 40, 0, Cv, 'C1', {ic: String(v0)}); p('R', 240, 40, 0, R2, 'R2'); w(160, 0, 240, 0); w(0, 80, 240, 80);
+    const r = X.transient({parts: P, wires: W}), Rth = R1 * R2 / (R1 + R2);
+    near(`rcic#${t} v0`, r.x0, v0); near(`rcic#${t} vinf`, r.xi, Vs * R2 / (R1 + R2)); near(`rcic#${t} tau`, r.tau, Rth * Cv); }
+}
+// ---- equivalents between a and b: X1 in series with (X2 ∥ X3), for capacitors and inductors
+for (let t = 0; t < 40; t++){
+  const kd = t % 2 ? 'C' : 'L', a = rv(), b = rv(), c = rv(), f = kd === 'C' ? 1e-6 : 1e-3;
+  const {P, W, p, w} = mk();
+  p('T', 0, 0, 0, '', 'a'); p('T', 0, 80, 0, '', 'b'); p(kd, 40, 0, 3, a * f, kd + '1'); p(kd, 80, 40, 0, b * f, kd + '2'); p(kd, 160, 40, 0, c * f, kd + '3'); w(80, 0, 160, 0); w(0, 80, 160, 80);
+  const r = X.equivalent(X.build({parts: P, wires: W}, {all: true}));
+  const exp = kd === 'C' ? 1 / (1 / a + 1 / (b + c)) * f : (a + b * c / (b + c)) * f;
+  near(`eq#${t} ${kd}`, r.eq, exp);
+}
+console.log(`${n - fail}/${n} circuit checks passed (${circuits} random circuits solved, ${skipped} skipped as unsolvable; ${stoN} with C/L, 60 op-amp, 60 transient, 40 C/L-equivalent circuits)`);
 if (fail) process.exit(1);

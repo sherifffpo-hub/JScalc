@@ -29,23 +29,28 @@ Add up to eight named matrices (A–H) with **+ Add matrix**, type each one as `
 | ![Equation solver](screenshots/3_solve.png) | ![Logic circuit simulator](screenshots/4_logic.png) |
 | ![Electric circuit solver](screenshots/5_circuits.png) | ![Engineering tools](screenshots/6_tools.png) |
 | ![Notes](screenshots/7_notes.png) | ![Machine design](screenshots/8_mech.png) |
-| ![3D graph](screenshots/9_graph3d.png) | |
+| ![3D graph](screenshots/9_graph3d.png) | ![RC transient](screenshots/10_transient.png) |
 
 ## Electric circuit solver ("Circuits" screen)
 
-Draw a DC circuit (resistors, voltage and current sources, dependent sources VCVS/CCVS/VCCS/CCCS, ground, terminals a/b) and the device solves it step by step, in the same order as the course lectures:
+Draw a circuit (resistors, voltage and current sources, dependent sources VCVS/CCVS/VCCS/CCCS, **capacitors, inductors, switches, ideal op-amps**, ground, terminals a/b) and the device solves it step by step, in the same order as the course lectures:
 
 - **Nodal:** choose the reference node, KCL at every node, a supernode for sources between two nodes plus its KVL equation, substitution for dependent sources, standard form, solution by determinants (Cramer's rule), and a table of voltages, currents and power.
 - **Mesh:** clockwise mesh currents, KVL for every mesh, a supermesh for a shared current source plus its constraint equation, solved the same way.
 - **Thévenin / Norton:** v<sub>oc</sub>, i<sub>sc</sub> and R<sub>t</sub> (by reduction, by V<sub>t</sub>/I<sub>n</sub>, or with a test source when dependent sources are present), drawings of both equivalents, and maximum power transfer (R<sub>L</sub> = R<sub>t</sub>).
 - **Superposition:** each source acting alone (V → short, I → open, dependent sources stay on) and the sum of the contributions.
-- **Series / Parallel:** step-by-step reduction to R<sub>eq</sub>, then back with voltage division and current division.
+- **Series / Parallel:** step-by-step reduction to R<sub>eq</sub>, then back with voltage division and current division. With no sources and terminals a, b it gives the equivalent **R<sub>eq</sub>, C<sub>eq</sub> or L<sub>eq</sub>** (capacitors: parallel add, series combine like parallel resistors).
+- **Transient (RC / RL):** first-order circuits with a switch that opens or closes at t = 0: x(0<sup>−</sup>) from the DC circuit before the switch (C open, L short), continuity x(0<sup>+</sup>) = x(0<sup>−</sup>), x(∞) and R<sub>th</sub> from the Thévenin equivalent seen by the C or L, τ = R<sub>th</sub>C or L/R<sub>th</sub>, then x(t) = x(∞) + [x(0) − x(∞)]e<sup>−t/τ</sup>, the other quantity (i<sub>C</sub> = C dv/dt, v<sub>L</sub> = L di/dt), a plot, a table at τ … 5τ and the stored energy. A capacitor or inductor can also take a given initial value.
+
+**Capacitors and inductors in DC:** in the DC methods they are in steady state (C = open circuit, L = short circuit); the answer card lists v, i and stored energy (½Cv², ½Li²) for each, and the current through each closed switch. Values take prefixes: `10u` = 10 µF, `5m` = 5 mH. **Op-amps** are ideal (no input current, v<sub>+</sub> = v<sub>−</sub>): Nodal writes no KCL at the output and adds the virtual-short equation; Thévenin and Superposition work with them too.
+
+**Units on every answer:** every voltage, current, resistance, power, energy and time is shown with its unit (12 V, 3 A, 4.7 kΩ, 180 µJ, 30 ms), including the source equations inside the steps.
 
 Drawing: press a part in the bar and drag it straight onto the grid (it follows your finger or mouse at once; let go to place it). Or tap a part, then tap the grid (double-tap a tool to place several). The Logic screen's gates work the same way. Drop a part on a wire to insert it there. Pins snap to nearby wires. Wire by dragging from a pin, or tap a pin and then tap where the wire goes (it keeps going from empty grid points). Open terminals are marked red, and a floating bar next to the selection rotates or deletes it. The answer card above the steps (node voltages, each element's voltage and current, V<sub>th</sub>/R<sub>th</sub>, R<sub>eq</sub>) updates live while you draw.
 
 Every result is checked against a reference MNA solution and against power balance (ΣP = 0). Code: `js/elecsolve.js` (engine, no DOM, also runs in Node) and `js/elec.js` (drawing and UI). The F16 hardware key toggles between the logic and electric circuit screens.
 
-Built-in examples follow the lectures: nodal (3.1 A / −1.4 A), mesh (42 V / 10 V), supermesh (shared 7 A source), Thévenin with a dependent source (v<sub>x</sub>/4), a supernode, a Wheatstone bridge, series/parallel with division, and a lab circuit.
+Built-in examples follow the lectures: nodal (3.1 A / −1.4 A), mesh (42 V / 10 V), supermesh (shared 7 A source), Thévenin with a dependent source (v<sub>x</sub>/4), a supernode, a Wheatstone bridge, series/parallel with division, a lab circuit, DC steady state with L and C, RC discharge, RC charge, RL build-up, inverting and non-inverting op-amp amplifiers, and capacitors in series/parallel.
 
 ## Notes (handwriting)
 
@@ -54,7 +59,7 @@ A notebook page for a stylus or finger: pen with pressure, highlighter, stroke e
 **Smart suggestions** (light-bulb button) use ready-made engines instead of home-grown ones:
 
 - **Reading handwriting:** Google's handwriting recognizer (the engine behind Google Input Tools and Gboard handwriting) when the device is online, one request per line with exponents read separately. Offline, the on-device CNN in `js/ink.js` / `js/hwnet.js` (MNIST + HASYv2) reads it instead. Where the two disagree on one symbol, the device's geometric rules for − = . / win. Privacy: when online, the pen strokes of the lines being read (coordinates only, no page image) are sent to Google's recognizer; offline nothing leaves the device.
-- **Working the maths:** [nerdamer](https://nerdamer.com) (exact solve, factor, expand, derivatives, integrals, systems), [mathsteps](https://github.com/socraticorg/mathsteps) by Socratic (step-by-step solving and simplifying) and math.js. Logic uses Quine–McCluskey.
+- **Working the maths:** [nerdamer](https://nerdamer.com) (exact solve, factor, expand, derivatives, integrals, systems), [mathsteps](https://github.com/socraticorg/mathsteps) by Socratic (step-by-step solving and simplifying) and math.js. Logic uses Quine–McCluskey. Electrical unknowns get their unit: solving `12 = I·4` gives **I = 3 A**; V → V, I → A, R → Ω, P → W (also with subscripts like V1, I_x, R_th).
 
 What you can write:
 

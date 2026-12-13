@@ -104,6 +104,10 @@ const pretty = s => String(s).replace(/(\w+|\([^()]*\))\^\(1\/2\)/g, '√$1').re
 R.pretty = pretty;
 const vars = t => { const s = new Set(); try{ t.split('=').forEach(side => M().parse(toMath(side)).traverse((n, path, parent) => { if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && !['pi', 'e', 'i'].includes(n.name)) s.add(n.name); })); }catch(e){} return [...s].sort(); };
 R.vars = vars;
+// electrical symbols carry their unit in the answer: V/v → V, I/i₁ → A, R → Ω, P → W
+const UNIT = n => /^[Vv](_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'V' : /^(I(_?[A-Za-z0-9]{1,4})?|i_?[A-Za-z0-9]{1,4})$/.test(n) ? 'A' : /^R(_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'Ω' : /^P(_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'W' : '';
+R.unitOf = UNIT;
+const withU = (n, a) => { const u = UNIT(n); if (!u) return ''; const d = typeof a === 'number' ? a : decimal(a); return d !== '' && d != null && isFinite(+d) ? ' ' + u : ''; };
 const num = v => { const x = +(+v).toPrecision(8); return Object.is(x, -0) ? '0' : String(x); };
 function decimal(ex){
   try{ const t = NER()(ex).evaluate().text('decimals'); let x = Number(t);
@@ -186,15 +190,15 @@ function solveOne(t, v){
     }
   }
   const shown = real.length ? real : ans.filter(a => !cplx.includes(a));
-  shown.forEach(a => { const d = decimal(a); steps.push(`<b>${v} = ${pretty(a)}</b>${d && d !== a && !/[a-z]/i.test(d) && d !== num(a) ? ` ≈ ${d}` : ''}`); });
+  shown.forEach(a => { const d = decimal(a); steps.push(`<b>${v} = ${pretty(a)}${withU(v, a)}</b>${d && d !== a && !/[a-z]/i.test(d) && d !== num(a) ? ` ≈ ${d}${withU(v, a)}` : ''}`); });
   if (periodic) steps.push(`Periodic: add any multiple of the period (n = 0, ±1, ±2, …): ${list(sol.toString()).map(pretty).join(', ').replace(/_n/g, 'n')}`);
   if (!shown.length && cplx.length) steps.push(`No real solution. Complex: ${cplx.map(a => `${v} = ${pretty(a)}`).join(', ')}`);
   // check by substitution
   const chk = shown.slice(0, 3).map(a => { try{ const x = decimal(a), L = M().evaluate(toMath(t.split('=')[0]), {[v]: +x}), Rr = M().evaluate(toMath(t.split('=')[1]), {[v]: +x}); return Math.abs(L - Rr) < 1e-6 * (1 + Math.abs(L)); }catch(e){ return null; } });
   if (chk.length && chk.every(c => c === true)) steps.push(`Check: substituting back makes both sides equal ✓`);
   return {kind: 'equation', v, ans: shown, periodic, complex: !shown.length ? cplx : [],
-    head: shown.length ? shown.map(a => `<b>${v} = ${pretty(a)}</b>`).join(' or ') + (shown.length === 1 && decimal(shown[0]) && /[a-z^/]/i.test(shown[0]) ? ` ≈ ${decimal(shown[0])}` : '') : cplx.length ? '<b>no real solution</b>' : '<b>no solution found</b>', steps,
-    write: shown.map(a => `${v} = ${a.length > 14 && decimal(a) ? decimal(a) : a.replace(/\*/g, '')}`)};
+    head: shown.length ? shown.map(a => `<b>${v} = ${pretty(a)}${withU(v, a)}</b>`).join(' or ') + (shown.length === 1 && decimal(shown[0]) && /[a-z^/]/i.test(shown[0]) ? ` ≈ ${decimal(shown[0])}${withU(v, shown[0])}` : '') : cplx.length ? '<b>no real solution</b>' : '<b>no solution found</b>', steps,
+    write: shown.map(a => `${v} = ${a.length > 14 && decimal(a) ? decimal(a) : a.replace(/\*/g, '')}${withU(v, a)}`)};
 }
 function solveFor(t, vs){ // one equation in several letters: solve for the most natural one
   const v = vs.includes('y') ? 'y' : vs.includes('x') ? 'x' : vs[vs.length - 1];
@@ -217,7 +221,7 @@ R.system = texts => {
     const D = M().det(A);
     steps.push(`Matrix form A·X = B: A = [${A.map(r => r.map(num).join(', ')).join('; ')}], B = [${b.map(num).join(', ')}]`);
     steps.push(`det A = ${num(D)}${Math.abs(D) < 1e-12 ? ' = 0 ⇒ no unique solution' : ''}`);
-    if (Math.abs(D) > 1e-12) vs.forEach((v, k) => { const Ak = A.map((r, i) => r.map((q, j) => j === k ? b[i] : q)), Dk = M().det(Ak); sol[v] = Dk / D; steps.push(`Cramer: ${v} = det A<sub>${v}</sub> / det A = ${num(Dk)} / ${num(D)} = <b>${EC.ink.frac(Dk / D)}</b>`); });
+    if (Math.abs(D) > 1e-12) vs.forEach((v, k) => { const Ak = A.map((r, i) => r.map((q, j) => j === k ? b[i] : q)), Dk = M().det(Ak); sol[v] = Dk / D; steps.push(`Cramer: ${v} = det A<sub>${v}</sub> / det A = ${num(Dk)} / ${num(D)} = <b>${EC.ink.frac(Dk / D)}${withU(v, Dk / D)}</b>`); });
   }
   if (!Object.keys(sol).length){
     const r = quiet(() => NER().solveEquations(eqs).toString());
@@ -225,8 +229,8 @@ R.system = texts => {
     steps.push(Object.keys(sol).length ? 'Solved by substitution (nerdamer).' : 'No solution found.');
   }
   const keys = Object.keys(sol);
-  return {kind: 'system', vs, sol, head: keys.length ? keys.map(k => `<b>${k} = ${typeof sol[k] === 'number' ? EC.ink.frac(sol[k]) : pretty(sol[k])}</b>`).join(', ') : '<b>no unique solution</b>', steps,
-    write: keys.map(k => `${k} = ${typeof sol[k] === 'number' ? EC.ink.frac(sol[k]) : sol[k]}`)};
+  return {kind: 'system', vs, sol, head: keys.length ? keys.map(k => `<b>${k} = ${typeof sol[k] === 'number' ? EC.ink.frac(sol[k]) : pretty(sol[k])}${withU(k, sol[k])}</b>`).join(', ') : '<b>no unique solution</b>', steps,
+    write: keys.map(k => `${k} = ${typeof sol[k] === 'number' ? EC.ink.frac(sol[k]) : sol[k]}${withU(k, sol[k])}`)};
 };
 
 /* ---------------- functions and expressions ---------------- */
