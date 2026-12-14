@@ -148,6 +148,8 @@ node tests/mech.test.js   # machine design vs. the lecture answers (163 checks)
 node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin; 340 diode/Zener/BJT/MOSFET/pot/NTC/meter circuits vs. hand formulas
 node tests/ink.test.js    # handwriting reader on synthetic handwriting + equation/function solvers
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
+python3 tests/ui_test.py  # the whole site in a real browser (Playwright): every screen on a laptop, iPhone 13, Pixel 7, iPhone SE and a phone held sideways;
+                          # answers, undo/redo, library, themes, contrast, keyboard, nothing hidden under the bottom bar (BASE_URL=… to test the live site)
 ```
 
 ## Folders

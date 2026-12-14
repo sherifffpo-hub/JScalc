@@ -528,6 +528,26 @@ svg .pin.on{filter:drop-shadow(0 0 4px rgba(255,90,60,.9))}
  .inp{min-height:44px}
 }
 
+/* ----- phone held sideways: little height, so a compact header, icon-only dock and smaller minimums keep the answers arrow on screen ----- */
+@media (max-height:500px) and (pointer:coarse) and (orientation:landscape){
+ header{min-height:0;padding-top:4px;padding-bottom:4px}
+ header .chip{min-height:36px}
+ #dock button{font-size:0!important;min-height:44px;padding:2px 0;gap:0}
+ #dock button svg{width:22px;height:22px}
+ #dock button[aria-current=page]::after{margin-top:2px}
+ .cbar{gap:4px;padding:4px 8px}
+ .cbar .ctool .pal{min-height:42px}
+ .ewrap .ecv,.cwrap #csvg{min-height:60px}
+ #csvg{min-height:60px}
+ .eprop{max-height:28vh}
+ /* answers open: they take the whole height (drawing and parts bar step aside); the arrow brings the drawing back */
+ .view:has(.ewrap:not(.shut)) .cbar,.view:has(.cwrap:not(.shut)) .cbar{display:none}
+ .ewrap:not(.shut) .ecv,.cwrap:not(.shut) #csvg{display:none}
+ .split i{display:none}
+ #toast{top:calc(4px + env(safe-area-inset-top));bottom:auto;left:auto;right:calc(8px + env(safe-area-inset-right));transform:translateY(-12px)}
+ #toast.show{transform:none}
+ .ewrap:not(.shut) .esd,.cwrap:not(.shut) .tt{flex:1 1 0!important;min-height:0}
+}
 /* ----- web interface guidelines pass: focus, hover, touch, motion, native controls ----- */
 .skip{position:fixed;left:8px;top:-60px;z-index:100;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:600}
 .skip:focus{top:8px}
@@ -578,27 +598,27 @@ select.inp option{background-color:var(--bg);color:var(--ink)}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/core.js?v=20261214d"></script>
+<script src="js/core.js?v=20261214e"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261214d"></script>
-<script src="js/logic.js?v=20261214d"></script>
-<script src="js/keyboard.js?v=20261214d"></script>
-<script src="js/calc.js?v=20261214d"></script>
-<script src="js/graph.js?v=20261214d"></script>
-<script src="js/solve.js?v=20261214d"></script>
+<script src="js/space.js?v=20261214e"></script>
+<script src="js/logic.js?v=20261214e"></script>
+<script src="js/keyboard.js?v=20261214e"></script>
+<script src="js/calc.js?v=20261214e"></script>
+<script src="js/graph.js?v=20261214e"></script>
+<script src="js/solve.js?v=20261214e"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/circuit.js?v=20261214d"></script>
-<script src="js/elecsolve.js?v=20261214d"></script>
-<script src="js/elec.js?v=20261214d"></script>
-<script src="js/complib.js?v=20261214d"></script>
-<script src="js/hwnet.js?v=20261214d"></script>
-<script src="js/ink.js?v=20261214d"></script>
-<script src="js/reco.js?v=20261214d"></script>
-<script src="js/notes.js?v=20261214d"></script>
-<script src="js/mechcalc.js?v=20261214d"></script>
-<script src="js/mech.js?v=20261214d"></script>
-<script src="js/tools.js?v=20261214d"></script>
-<script src="js/app.js?v=20261214d"></script>
+<script src="js/circuit.js?v=20261214e"></script>
+<script src="js/elecsolve.js?v=20261214e"></script>
+<script src="js/elec.js?v=20261214e"></script>
+<script src="js/complib.js?v=20261214e"></script>
+<script src="js/hwnet.js?v=20261214e"></script>
+<script src="js/ink.js?v=20261214e"></script>
+<script src="js/reco.js?v=20261214e"></script>
+<script src="js/notes.js?v=20261214e"></script>
+<script src="js/mechcalc.js?v=20261214e"></script>
+<script src="js/mech.js?v=20261214e"></script>
+<script src="js/tools.js?v=20261214e"></script>
+<script src="js/app.js?v=20261214e"></script>
 </body>
 </html>
