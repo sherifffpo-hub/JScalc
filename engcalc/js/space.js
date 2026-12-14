@@ -64,12 +64,21 @@ function palette(bar, o){
   bar.addEventListener('contextmenu', e => { if (e.target.closest('.pal')) e.preventDefault(); });
   bar.addEventListener('pointerdown', e => {
     const b = e.target.closest('.pal'); if (!b || e.button > 0 || (o.skip && o.skip(b.dataset.t))) return;
+    // phone: the bar scrolls sideways under the finger; a part starts to fly only when it is pulled down (or up) out of the bar
+    const swipe = e.pointerType !== 'mouse' && bar.scrollWidth > bar.clientWidth + 2;
+    d = {t: b.dataset.t, id: e.pointerId, sx: e.clientX, sy: e.clientY, on: false, wait: swipe, b};
+    if (swipe) return;
     e.preventDefault(); try{ b.setPointerCapture(e.pointerId); }catch(err){}
-    d = {t: b.dataset.t, id: e.pointerId, sx: e.clientX, sy: e.clientY, on: false};
     fly.innerHTML = b.innerHTML; at(e); fly.hidden = false; fly.classList.remove('over');
   });
   document.addEventListener('pointermove', e => {
     if (!d || e.pointerId !== d.id) return;
+    if (d.wait){
+      const dx = e.clientX - d.sx, dy = e.clientY - d.sy; if (Math.hypot(dx, dy) < 8) return;
+      if (Math.abs(dy) < Math.abs(dx) * 1.2){ d = null; return; } // sideways: the browser scrolls the bar
+      d.wait = false; try{ d.b.setPointerCapture(e.pointerId); }catch(err){}
+      fly.innerHTML = d.b.innerHTML; fly.hidden = false; fly.classList.remove('over');
+    }
     at(e);
     if (!d.on && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 5) d.on = true;
     if (d.on){ const ins = inside(e); fly.classList.toggle('over', ins); o.move && o.move(d.t, e, ins); }
@@ -77,7 +86,7 @@ function palette(bar, o){
   const end = e => {
     if (!d || e.pointerId !== d.id) return;
     const dd = d; d = null; fly.hidden = true;
-    if (!dd.on) return; // a plain tap: the bar's click handler arms the tool
+    if (!dd.on || dd.wait) return; // a plain tap: the bar's click handler arms the tool
     bar._noClick = Date.now();
     if (e.type === 'pointerup' && inside(e)) o.drop(dd.t, e); else o.cancel && o.cancel();
   };
@@ -85,7 +94,21 @@ function palette(bar, o){
 }
 const clickOk = bar => Date.now() - (bar._noClick || 0) > 450;
 
-EC.fx = {chime, ignite, burst, phase, glowAttr, palette, clickOk, get muted(){ return muted; }, set muted(v){ muted = !!v; store.set('mute', muted); }};
+/* ---------- phone: drag the handle between the drawing and the results to give either one more room ---------- */
+function split(wrap, top, key){
+  const h = document.createElement('div'); h.className = 'split'; h.setAttribute('role', 'separator'); h.title = 'Drag to resize · double-tap to switch';
+  h.innerHTML = '<i></i>'; top.after(h);
+  const set = f => { f = Math.min(Math.max(f, .2), .88); wrap.style.setProperty('--split', (f * 100).toFixed(1) + '%'); return f; };
+  let f = set(store.get('split.' + key, .58)), d = null, tap = 0;
+  h.addEventListener('pointerdown', e => { e.preventDefault(); d = {y: e.clientY, f}; try{ h.setPointerCapture(e.pointerId); }catch(err){} h.classList.add('on'); });
+  h.addEventListener('pointermove', e => { if (!d) return; const r = wrap.getBoundingClientRect(); f = set(d.f + (e.clientY - d.y) / r.height); });
+  const end = () => { if (!d) return; const moved = Math.abs(f - d.f) > .01; d = null; h.classList.remove('on');
+    if (!moved){ const now = Date.now(); if (now - tap < 350){ f = set(f > .7 ? .45 : .82); tap = 0; } else tap = now; }
+    store.set('split.' + key, f); window.dispatchEvent(new Event('resize')); };
+  h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+  return h;
+}
+EC.fx = {split, chime, ignite, burst, phase, glowAttr, palette, clickOk, get muted(){ return muted; }, set muted(v){ muted = !!v; store.set('mute', muted); }};
 
 /* ---------- starfield ---------- */
 function stars(){

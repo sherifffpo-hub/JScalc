@@ -13,6 +13,17 @@ The whole app floats in deep space: a live 3D starfield (three.js, `js/space.js`
 
 **Day and night.** The sun/moon button in the header switches between a night look (black space, starlight ink) and a day look (warm paper, dark ink, the same red-orange signal colour). Night is the default; your choice is remembered.
 
+## Phone and laptop use, Undo
+
+- **Undo / Redo** buttons on the Circuits and Logic screens (also Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z). Every change is one step: placing, moving, wiring, deleting, editing a value, loading an example, clearing. Typing a value counts as one step.
+- **Undo after destructive actions:** Clear all, Delete, loading an example, deleting a function on the Graph screen, deleting or clearing a Notes page, and loading a Machine Design example. Each shows a short message with an **Undo** button, so you don't have to start over. Clear all no longer asks for a second tap.
+- **On a phone:**
+  - The parts bar is one row: swipe it sideways to see more parts, and pull a part down onto the grid to place it (or tap it, then tap the grid).
+  - The buttons (Undo, Redo, Library, Fit, Clear, examples) have their own row.
+  - A handle between the drawing and the results resizes them. Drag it, or double-tap it to give the drawing or the results most of the screen.
+  - Machine Design shows its inputs and results in one column.
+  - Buttons and fields are larger for fingers.
+
 ## Matrices ("Solve → Matrices")
 
 Add up to eight named matrices (A–H) with **+ Add matrix**, type each one as `[1,2;3,4]` and see a live preview; ✕ removes it. Then pick **which** matrix each operation works on:

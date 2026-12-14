@@ -9,6 +9,29 @@ EC.store = {
   get(k, d){ try{ const v = localStorage.getItem('ec.' + k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('ec.' + k, JSON.stringify(v)); }catch(e){} }
 };
+/* Undo / redo for any JSON state: commit() after every change records the step (typing merges into one step). */
+EC.hist = (get, set, onChange) => {
+  let last = JSON.stringify(get()), lastT = 0, merging = false;
+  const U = [], Rd = [], tell = () => onChange && onChange(h);
+  const h = {
+    commit(merge){ const s = JSON.stringify(get()); if (s === last) return; const now = Date.now();
+      if (!(merge && merging && now - lastT < 1500)){ U.push(last); if (U.length > 150) U.shift(); }
+      merging = !!merge; lastT = now; last = s; Rd.length = 0; tell(); },
+    undo(){ if (!U.length) return false; Rd.push(last); last = U.pop(); merging = false; set(JSON.parse(last)); tell(); return true; },
+    redo(){ if (!Rd.length) return false; U.push(last); last = Rd.pop(); merging = false; set(JSON.parse(last)); tell(); return true; },
+    get canUndo(){ return U.length > 0; }, get canRedo(){ return Rd.length > 0; }
+  };
+  return h;
+};
+/* Small message at the bottom with an optional action ("Cleared · Undo"). */
+EC.toast = (msg, label, fn, ms = 5000) => {
+  let t = document.getElementById('toast');
+  if (!t){ t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  clearTimeout(t._tm); t.innerHTML = '';
+  const s = document.createElement('span'); s.textContent = msg; t.appendChild(s);
+  if (label && fn){ const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', () => { t.classList.remove('show'); fn(); }); t.appendChild(b); }
+  t.classList.add('show'); t._tm = setTimeout(() => t.classList.remove('show'), ms);
+};
 EC.angle = EC.store.get('angle', 'rad');
 
 /* ---------- math instances ---------- */

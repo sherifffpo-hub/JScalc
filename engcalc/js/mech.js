@@ -181,7 +181,7 @@ $('#mitems').addEventListener('click', e => { const b = e.target.closest('[data-
 let tm;
 $('#mform').addEventListener('input', e => { if (e.target.id === 'mex') return; clearTimeout(tm); tm = setTimeout(solve, 120); });
 $('#mform').addEventListener('change', e => {
-  if (e.target.id === 'mex'){ const it = item(), k = e.target.value; if (k === '') return; cur.vals[it.id] = Object.assign({}, it.ex[k][1]); renderForm(); return; }
+  if (e.target.id === 'mex'){ const it = item(), k = e.target.value; if (k === '') return; const old = read(); cur.vals[it.id] = Object.assign({}, it.ex[k][1]); renderForm(); EC.toast('Example loaded', 'Undo', () => { if (item() !== it) return; cur.vals[it.id] = old; renderForm(); }); return; }
   solve();
 });
 EC.mech = {show: () => {}, P, solveWith: (top, id, vals) => { cur.top = top; cur.item[top] = id; cur.vals[id] = vals; renderForm(); return $('#msum').textContent; }};

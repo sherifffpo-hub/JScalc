@@ -190,10 +190,12 @@ $('#nprev').addEventListener('click', () => go(D.cur - 1));
 $('#nnext').addEventListener('click', () => go(D.cur + 1));
 $('#nadd').addEventListener('click', () => { D.pages.splice(D.cur + 1, 0, {s: []}); hist = hist.map(a => a.pg > D.cur ? Object.assign({}, a, {pg: a.pg + 1}) : a); go(D.cur + 1); });
 const confirmBtn = (b, label, fn) => { let t = 0; b.addEventListener('click', () => { if (Date.now() - t < 2500){ t = 0; b.classList.remove('arm'); b.title = label; fn(); } else { t = Date.now(); b.classList.add('arm'); b.title = 'Tap again to confirm'; setTimeout(() => { b.classList.remove('arm'); b.title = label; }, 2500); } }); };
-confirmBtn($('#nclr'), 'Clear page', () => { if (!page().s.length && !(page().o || []).length) return; hist.push({t: 'clr', pg: D.cur, old: page().s.slice(), oldO: (page().o || []).slice()}); redo = []; page().s = []; page().o = []; page().dis = []; save(); redraw(); ui(); scheduleSug(); });
+confirmBtn($('#nclr'), 'Clear page', () => { if (!page().s.length && !(page().o || []).length) return; hist.push({t: 'clr', pg: D.cur, old: page().s.slice(), oldO: (page().o || []).slice()}); redo = []; page().s = []; page().o = []; page().dis = []; save(); redraw(); ui(); scheduleSug(); EC.toast('Page cleared', 'Undo', () => $('#nundo').click()); });
 confirmBtn($('#ndelp'), 'Delete page', () => {
-  if (D.pages.length === 1){ page().s = []; } else D.pages.splice(D.cur, 1);
+  const idx = D.cur, only = D.pages.length === 1, old = JSON.stringify(page()), oh = hist, or = redo;
+  if (only){ page().s = []; page().o = []; } else D.pages.splice(D.cur, 1);
   hist = []; redo = []; D.cur = Math.min(D.cur, D.pages.length - 1); save(); redraw(); ui();
+  EC.toast('Page deleted', 'Undo', () => { if (only) D.pages[0] = JSON.parse(old); else D.pages.splice(idx, 0, JSON.parse(old)); D.cur = idx; hist = oh; redo = or; save(); redraw(); ui(); scheduleSug(); });
 });
 $('#nexp').addEventListener('click', () => {
   const c = document.createElement('canvas'), x = c.getContext('2d'), s = 2;

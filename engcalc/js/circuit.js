@@ -20,20 +20,25 @@ const icon = t => {
     XNOR: '<path d="M2 6h8M2 14h8M8 2c10 0 14 4 17 8-3 4-7 8-17 8 3-4 3-12 0-16zM4 2c3 4 3 12 0 16M29 10h5"/><circle cx="27" cy="10" r="2"/>'}[t];
   return `<svg viewBox="0 0 36 20">${s}</svg>`;
 };
-v.innerHTML = `<div class="ctool">${Object.keys(TYPES).map(t => `<button class="pal" data-t="${t}" aria-pressed="false">${icon(t)}${t}</button>`).join('')}
- <span class="sep"></span>
- <button class="btn sm" id="cdel">Delete</button><button class="btn sm" id="cfit">Fit</button><button class="btn sm" id="cclr">Clear all</button>
+v.innerHTML = `<div class="cbar"><div class="ctool">${Object.keys(TYPES).map(t => `<button class="pal" data-t="${t}" aria-pressed="false">${icon(t)}${t}</button>`).join('')}
+ </div><div class="cact">
+ <button class="btn sm ub" id="cundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="credo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="cdel">Delete</button><button class="btn sm" id="cfit">Fit</button><button class="btn sm" id="cclr">Clear all</button>
  <select class="inp" id="cpre" style="width:auto;min-width:170px;flex:none;min-height:38px;font-size:14px"><option value="">Examples…</option><option value="pg">Parity Generator 4-bit</option><option value="pgc">Parity Generator + Checker</option><option value="ha">Half Adder</option><option value="fa">Full Adder</option><option value="mux">MUX 2×1</option></select>
  <button class="btn sm" id="ctt" aria-pressed="true">Truth table</button>
  <span class="clab" id="clab" hidden><input class="inp" id="clabi" data-mk maxlength="6" aria-label="Label"></span>
-</div>
+</div></div>
 <div class="cwrap"><svg id="csvg" class="full" style="position:relative;width:100%;height:100%"><defs><pattern id="cgrid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" style="fill:none;stroke:var(--grid);stroke-width:1"/></pattern></defs><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#cgrid)"/><g id="cw"></g><g id="cp"></g><path id="ctmp" class="wire" style="stroke-dasharray:6 5" d=""/></svg>
  <aside class="tt" id="tt"><div class="exprs" id="texp"></div><div class="scroll" style="flex:1" id="ttab"></div></aside></div>`;
+EC.fx.split(v.querySelector('.cwrap'), $('#csvg'), 'logic');
 const svg = $('#csvg'), gw = $('#cw'), gp = $('#cp'), tmp = $('#ctmp');
 let C = EC.store.get('circuit', null) || preset('pgc');
 let sel = null, arm = null, cam = {x: -20, y: -20, z: 1}, val = {}, nid = 1;
 C.parts.forEach(p => nid = Math.max(nid, p.id + 1)); C.wires.forEach(w => nid = Math.max(nid, w.id + 1));
-const save = () => EC.store.set('circuit', C);
+const reId = () => { nid = 1; C.parts.forEach(p => nid = Math.max(nid, p.id + 1)); C.wires.forEach(w => nid = Math.max(nid, w.id + 1)); };
+// every change is saved and recorded for Undo / Redo
+// input switch positions are not undo steps (they are what you test with); undo keeps them as they are
+const H = EC.hist(() => ({parts: C.parts.map(({v, ...q}) => q), wires: C.wires}), st => { const vs = {}; C.parts.forEach(q => { vs[q.id] = q.v; }); st.parts.forEach(q => { if (vs[q.id] != null) q.v = vs[q.id]; }); C = st; reId(); sel = null; EC.store.set('circuit', C); render(); }, h => { $('#cundo').disabled = !h.canUndo; $('#credo').disabled = !h.canRedo; });
+const save = merge => { EC.store.set('circuit', C); H.commit(merge); };
 const part = id => C.parts.find(p => p.id === id);
 function pins(p){
   const T = TYPES[p.t], o = [];
@@ -208,16 +213,22 @@ function del(){
   if (!sel) return;
   if (sel.k === 'p'){ C.parts = C.parts.filter(p => p.id !== sel.id); C.wires = C.wires.filter(w => w.a !== sel.id && w.b !== sel.id); }
   else C.wires = C.wires.filter(w => w.id !== sel.id);
-  sel = null; save(); render();
+  sel = null; save(); render(); EC.toast('Deleted', 'Undo', () => H.undo(), 3500);
 }
 $('#cdel').addEventListener('click', del);
-document.addEventListener('keydown', e => { if ((e.key === 'Delete' || e.key === 'Backspace') && v.classList.contains('act') && !e.target.matches('input,textarea')) del(); });
+$('#cundo').addEventListener('click', () => H.undo());
+$('#credo').addEventListener('click', () => H.redo());
+document.addEventListener('keydown', e => {
+  if (!v.classList.contains('act') || e.target.matches('input,textarea,select')) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') del();
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')){ e.preventDefault(); e.shiftKey ? H.redo() : H.undo(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')){ e.preventDefault(); H.redo(); }
+});
 $('#cfit').addEventListener('click', fit);
-let clrArm = 0;
-$('#cclr').addEventListener('click', e => { if (Date.now() - clrArm < 2500){ C = {parts: [], wires: []}; sel = null; save(); render(); e.target.textContent = 'Clear all'; } else { clrArm = Date.now(); e.target.textContent = 'Tap again to confirm'; setTimeout(() => { e.target.textContent = 'Clear all'; }, 2500); } });
-$('#cpre').addEventListener('change', e => { if (!e.target.value) return; C = preset(e.target.value); C.parts.forEach(p => nid = Math.max(nid, p.id + 1)); C.wires.forEach(w => nid = Math.max(nid, w.id + 1)); sel = null; save(); render(); fit(); e.target.value = ''; });
+$('#cclr').addEventListener('click', () => { if (!C.parts.length && !C.wires.length) return; C = {parts: [], wires: []}; sel = null; save(); render(); EC.toast('Circuit cleared', 'Undo', () => H.undo()); });
+$('#cpre').addEventListener('change', e => { if (!e.target.value) return; const had = C.parts.length; C = preset(e.target.value); reId(); sel = null; save(); render(); fit(); e.target.value = ''; if (had) EC.toast('Example loaded', 'Undo', () => H.undo()); });
 $('#ctt').addEventListener('click', e => { ttOn = !ttOn; e.currentTarget.setAttribute('aria-pressed', ttOn); $('#tt').classList.toggle('hide', !ttOn); if (ttOn) table(); requestAnimationFrame(view); });
-$('#clabi').addEventListener('input', e => { const p = sel && part(sel.id); if (!p) return; const s = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 6); if (s) { p.lab = s; save(); render(); } });
+$('#clabi').addEventListener('input', e => { const p = sel && part(sel.id); if (!p) return; const s = e.target.value.replace(/[^A-Za-z0-9_]/g, '').slice(0, 6); if (s) { p.lab = s; save(true); render(); } });
 const ro = new ResizeObserver(view); ro.observe(svg);
 
 // ---------- presets ----------

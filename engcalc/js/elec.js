@@ -31,12 +31,12 @@ const PAL = [
 const METHODS = [['nodal', 'Nodal'], ['mesh', 'Mesh'], ['thevenin', 'Thévenin'], ['superposition', 'Superposition'], ['seriesParallel', 'Series/Parallel'], ['transient', 'Transient (RC/RL)']];
 const DEPT = {E: 'VCVS  v = k·vx', H: 'CCVS  v = k·ix', G: 'VCCS  i = k·vx', F: 'CCCS  i = k·ix'};
 
-v.innerHTML = `<div class="ctool">${PAL.map(([t, n, s]) => `<button class="pal" data-t="${t}" aria-pressed="false" title="${n}"><svg viewBox="0 0 36 20">${s}</svg>${n}</button>`).join('')}
- <span class="sep"></span>
- <button class="btn sm" id="elib" title="Search every component: description, formula, place it">Library</button><button class="btn sm" id="eundo">Undo</button><button class="btn sm" id="efit">Fit</button><button class="btn sm" id="eclr">Clear all</button>
+v.innerHTML = `<div class="cbar"><div class="ctool">${PAL.map(([t, n, s]) => `<button class="pal" data-t="${t}" aria-pressed="false" title="${n}"><svg viewBox="0 0 36 20">${s}</svg>${n}</button>`).join('')}
+ </div><div class="cact">
+ <button class="btn sm ub" id="eundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="eredo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="elib" title="Search every component: description, formula, place it">Library</button><button class="btn sm" id="efit">Fit</button><button class="btn sm" id="eclr">Clear all</button>
  <select class="inp" id="epre" style="width:auto;min-width:180px;flex:none;min-height:38px;font-size:14px"><option value="">Lecture examples…</option>
   <option value="sp">Series/Parallel + division</option><option value="nodal">Nodal: 3.1 A / −1.4 A</option><option value="supernode">Supernode (10 V between two nodes)</option><option value="mesh">Mesh: 42 V / 10 V</option><option value="smesh">Supermesh: shared 7 A source</option><option value="thev">Thévenin with a dependent source (vx/4)</option><option value="bridge">Wheatstone bridge</option><option value="lab">Lab circuit (9 V + 3.7 V)</option><option value="dclc">DC steady state: L short, C open (energy)</option><option value="rc">RC: switch opens, C discharges</option><option value="rcc">RC: switch closes, C charges</option><option value="rl">RL: switch closes, current builds up</option><option value="opinv">Op-amp: inverting amplifier</option><option value="opnon">Op-amp: non-inverting amplifier</option><option value="capeq">Capacitors in series/parallel (Ceq)</option><option value="diode">Diode + resistor</option><option value="zener">Zener regulator (5.1 V)</option><option value="led">LED with series resistor</option><option value="bjt">NPN common emitter (β = 100)</option><option value="nmos">NMOS with drain resistor</option><option value="ntc">Thermistor (NTC) divider + voltmeter</option><option value="pot">Potentiometer divider</option><option value="meters">Ammeter, voltmeter &amp; fuse</option></select>
-</div>
+</div></div>
 <div class="ewrap"><div class="ecv"><svg id="esvg" class="full"><defs><pattern id="egrid" width="${S}" height="${S}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="0" cy="${S}" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="${S}" r="1.3" style="fill:var(--grid2)"/></pattern>
   <marker id="earr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--g2)"/></marker></defs>
   <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#egrid)"/><g id="ew"></g><g id="ep"></g><g id="eann"></g><g id="eghost" style="opacity:.5;pointer-events:none"></g><g class="fxlayer"></g><path id="etmp" class="ew" style="stroke-dasharray:6 5;stroke:var(--sel)" d=""/></svg>
@@ -46,15 +46,17 @@ v.innerHTML = `<div class="ctool">${PAL.map(([t, n, s]) => `<button class="pal" 
   <div class="eopt"><label><input type="checkbox" id="esym"> Show symbols (R<sub>1</sub>, V<sub>1</sub>…) instead of numbers</label></div>
   <div class="scroll eout" id="eout"></div></aside></div>`;
 
+EC.fx.split(v.querySelector('.ewrap'), v.querySelector('.ecv'), 'elec');
 const svg = $('#esvg'), gw = $('#ew'), gp = $('#ep'), ga = $('#eann'), tmp = $('#etmp');
 let meth = EC.store.get('elec.m', 'nodal'), sym = EC.store.get('elec.sym', false);
 let C = EC.store.get('elec', null) || preset('nodal');
 let sel = null, arm = null, cam = {x: -60, y: -60, z: 1}, nid = 1;
-const undo = [];
 const reId = () => { nid = 1; C.parts.forEach(p => nid = Math.max(nid, p.id + 1)); C.wires.forEach(w => nid = Math.max(nid, w.id + 1)); };
 reId();
-const save = () => EC.store.set('elec', C);
-const snap = () => { undo.push(JSON.stringify(C)); if (undo.length > 60) undo.shift(); };
+// every change is saved and recorded for Undo / Redo (typing in a field merges into one step)
+const H = EC.hist(() => ({parts: C.parts, wires: C.wires, load: C.load || null, target: C.target || null}), st => { C = st; reId(); sel = null; EC.store.set('elec', C); delete $('#eprop').dataset.pid; render(); }, h => { $('#eundo').disabled = !h.canUndo; $('#eredo').disabled = !h.canRedo; });
+const save = merge => { EC.store.set('elec', C); H.commit(merge); };
+const snap = () => {}; // kept for the call sites: the step is recorded when the change is saved
 const part = id => C.parts.find(p => p.id === id);
 const g = x => Math.round(x / S) * S;
 const TWO = X.TWO;
@@ -366,9 +368,9 @@ const onField = e => {
     C.parts.forEach(q => { if (q.ctl === p.lab) q.ctl = val; });
   }
   if (e.type === 'input' && e.target.tagName === 'SELECT') return;
-  if (e.target.type === 'range'){ p[f] = val; save(); const lab = e.target.parentElement.firstChild; if (lab) lab.textContent = `Wiper ${val}% `; gp.innerHTML = ''; render(); return; }
+  if (e.target.type === 'range'){ p[f] = val; save(true); const lab = e.target.parentElement.firstChild; if (lab) lab.textContent = `Wiper ${val}% `; gp.innerHTML = ''; render(); return; }
   p[f] = val;
-  save(); if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') { delete $('#eprop').dataset.pid; render(); } else { const keep = document.activeElement; gp.innerHTML = ''; render(); keep && keep.focus && keep.focus(); }
+  save(e.type === 'input'); if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox') { delete $('#eprop').dataset.pid; render(); } else { const keep = document.activeElement; gp.innerHTML = ''; render(); keep && keep.focus && keep.focus(); }
 };
 $('#eprop').addEventListener('input', onField); $('#eprop').addEventListener('change', onField);
 $('#eprop').addEventListener('focusin', e => { if (e.target.dataset.f) snap(); });
@@ -605,18 +607,19 @@ function del(){
   if (!sel) return; snap();
   if (sel.k === 'p'){ C.parts = C.parts.filter(p => p.id !== sel.id); if (C.load === sel.id) C.load = null; if (C.target === sel.id) C.target = null; }
   else C.wires = C.wires.filter(w => w.id !== sel.id);
-  sel = null; save(); render();
+  sel = null; save(); render(); EC.toast('Deleted', 'Undo', () => H.undo(), 3500);
 }
-$('#eundo').addEventListener('click', () => { if (!undo.length) return; C = JSON.parse(undo.pop()); reId(); sel = null; save(); render(); });
+$('#eundo').addEventListener('click', () => H.undo());
+$('#eredo').addEventListener('click', () => H.redo());
 $('#efit').addEventListener('click', fit);
-let clrArm = 0;
-$('#eclr').addEventListener('click', e => { if (Date.now() - clrArm < 2500){ snap(); C = {parts: [], wires: []}; sel = null; save(); render(); e.target.textContent = 'Clear all'; } else { clrArm = Date.now(); e.target.textContent = 'Tap again to confirm'; setTimeout(() => { e.target.textContent = 'Clear all'; }, 2500); } });
-$('#epre').addEventListener('change', e => { if (!e.target.value) return; snap(); C = preset(e.target.value); reId(); sel = null; save(); setMeth(meth); fit(); e.target.value = ''; });
+$('#eclr').addEventListener('click', () => { if (!C.parts.length && !C.wires.length) return; C = {parts: [], wires: []}; sel = null; save(); render(); EC.toast('Drawing cleared', 'Undo', () => H.undo()); });
+$('#epre').addEventListener('change', e => { if (!e.target.value) return; const had = C.parts.length; C = preset(e.target.value); reId(); sel = null; save(); setMeth(meth); fit(); e.target.value = ''; if (had) EC.toast('Example loaded', 'Undo', () => H.undo()); });
 document.addEventListener('keydown', e => {
   if (!v.classList.contains('act') || e.target.matches('input,textarea,select')) return;
   if (e.key === 'Delete' || e.key === 'Backspace') del();
   else if (e.key === 'r' || e.key === 'R') rotate();
-  else if ((e.ctrlKey || e.metaKey) && e.key === 'z'){ e.preventDefault(); $('#eundo').click(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')){ e.preventDefault(); e.shiftKey ? H.redo() : H.undo(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')){ e.preventDefault(); H.redo(); }
   else if (e.key === 'Escape'){ pend = null; tmp.setAttribute('d', ''); setArm(null); sel = null; render(); }
 });
 function setMeth(m){

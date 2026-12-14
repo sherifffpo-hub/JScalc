@@ -9,6 +9,7 @@ EC.go = app => {
   $$('.view').forEach(s => s.classList.toggle('act', s.id === 'v-' + app));
   $('#title').textContent = TITLES[app];
   EC.kb.hide();
+  const tst = document.getElementById('toast'); if (tst) tst.classList.remove('show');
   if (location.hash !== '#' + app) history.replaceState(null, '', '#' + app);
   if (app === 'graph') EC.graph.refresh();
   if (app === 'circuit') EC.circuit.show();

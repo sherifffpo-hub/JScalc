@@ -183,7 +183,8 @@ $('#flist').addEventListener('input', e => { const i = e.target.dataset.i; if (i
 $('#flist').addEventListener('click', e => {
   const t = e.target.closest('[data-t]'), d = e.target.closest('[data-d]');
   if (t){ F[+t.dataset.t].on = !F[+t.dataset.t].on; t.classList.toggle('off'); marks = []; draw(); save(); if (on3) build3(); }
-  if (d){ F.splice(+d.dataset.d, 1); compile(); list(); marks = []; draw(); save(); if (on3) build3(); }
+  if (d){ const k = +d.dataset.d, old = F.splice(k, 1)[0]; compile(); list(); marks = []; draw(); save(); if (on3) build3();
+    if (old && old.src) EC.toast('Function removed', 'Undo', () => { F.splice(k, 0, old); compile(); list(); marks = []; draw(); save(); if (on3) build3(); }); }
 });
 $('#gadd').addEventListener('click', () => { if (F.length >= 6) return; F.push({src: '', on: true}); compile(); list(); save(); const ins = document.querySelectorAll('#flist .inp'); ins[ins.length - 1].focus(); });
 $('#gder').addEventListener('click', e => { deriv = !deriv; e.currentTarget.setAttribute('aria-pressed', deriv); draw(); });
