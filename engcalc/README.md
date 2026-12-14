@@ -20,7 +20,7 @@ The whole app floats in deep space: a live 3D starfield (three.js, `js/space.js`
 - **On a phone:**
   - The parts bar is one row: swipe it sideways to see more parts, and pull a part down onto the grid to place it (or tap it, then tap the grid).
   - The buttons (Undo, Redo, Library, Fit, Clear, examples) have their own row.
-  - A handle between the drawing and the results resizes them. Drag it, or double-tap it to give the drawing or the results most of the screen.
+  - An arrow bar under the drawing shows or hides the answers and steps (the truth table on the Logic screen). Tap it once to show them and again to hide them; while they are shown, drag the bar to share the screen. When they are hidden the drawing takes the whole screen, and the selected part's settings stay visible under the bar.
   - Machine Design shows its inputs and results in one column.
   - Buttons and fields are larger for fingers.
 

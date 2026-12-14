@@ -46,7 +46,7 @@ v.innerHTML = `<div class="cbar"><div class="ctool">${PAL.map(([t, n, s]) => `<b
   <div class="eopt"><label><input type="checkbox" id="esym"> Show symbols (R<sub>1</sub>, V<sub>1</sub>…) instead of numbers</label></div>
   <div class="scroll eout" id="eout"></div></aside></div>`;
 
-EC.fx.split(v.querySelector('.ewrap'), v.querySelector('.ecv'), 'elec');
+const SPL = EC.fx.split(v.querySelector('.ewrap'), v.querySelector('.ecv'), 'elec', 'answers & steps');
 const svg = $('#esvg'), gw = $('#ew'), gp = $('#ep'), ga = $('#eann'), tmp = $('#etmp');
 let meth = EC.store.get('elec.m', 'nodal'), sym = EC.store.get('elec.sym', false);
 let C = EC.store.get('elec', null) || preset('nodal');

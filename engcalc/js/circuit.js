@@ -29,7 +29,7 @@ v.innerHTML = `<div class="cbar"><div class="ctool">${Object.keys(TYPES).map(t =
 </div></div>
 <div class="cwrap"><svg id="csvg" class="full" style="position:relative;width:100%;height:100%"><defs><pattern id="cgrid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" style="fill:none;stroke:var(--grid);stroke-width:1"/></pattern></defs><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#cgrid)"/><g id="cw"></g><g id="cp"></g><path id="ctmp" class="wire" style="stroke-dasharray:6 5" d=""/></svg>
  <aside class="tt" id="tt"><div class="exprs" id="texp"></div><div class="scroll" style="flex:1" id="ttab"></div></aside></div>`;
-EC.fx.split(v.querySelector('.cwrap'), $('#csvg'), 'logic');
+EC.fx.split(v.querySelector('.cwrap'), $('#csvg'), 'logic', 'truth table');
 const svg = $('#csvg'), gw = $('#cw'), gp = $('#cp'), tmp = $('#ctmp');
 let C = EC.store.get('circuit', null) || preset('pgc');
 let sel = null, arm = null, cam = {x: -20, y: -20, z: 1}, val = {}, nid = 1;

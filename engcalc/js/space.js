@@ -94,19 +94,27 @@ function palette(bar, o){
 }
 const clickOk = bar => Date.now() - (bar._noClick || 0) > 450;
 
-/* ---------- phone: drag the handle between the drawing and the results to give either one more room ---------- */
-function split(wrap, top, key){
-  const h = document.createElement('div'); h.className = 'split'; h.setAttribute('role', 'separator'); h.title = 'Drag to resize · double-tap to switch';
-  h.innerHTML = '<i></i>'; top.after(h);
-  const set = f => { f = Math.min(Math.max(f, .2), .88); wrap.style.setProperty('--split', (f * 100).toFixed(1) + '%'); return f; };
-  let f = set(store.get('split.' + key, .58)), d = null, tap = 0;
-  h.addEventListener('pointerdown', e => { e.preventDefault(); d = {y: e.clientY, f}; try{ h.setPointerCapture(e.pointerId); }catch(err){} h.classList.add('on'); });
-  h.addEventListener('pointermove', e => { if (!d) return; const r = wrap.getBoundingClientRect(); f = set(d.f + (e.clientY - d.y) / r.height); });
-  const end = () => { if (!d) return; const moved = Math.abs(f - d.f) > .01; d = null; h.classList.remove('on');
-    if (!moved){ const now = Date.now(); if (now - tap < 350){ f = set(f > .7 ? .45 : .82); tap = 0; } else tap = now; }
-    store.set('split.' + key, f); window.dispatchEvent(new Event('resize')); };
+/* ---------- phone: an arrow bar between the drawing and the results. Tap it to show / hide the results;
+   while they are shown, drag it up or down to share the screen. ---------- */
+function split(wrap, top, key, label){
+  const h = document.createElement('div'); h.className = 'split'; h.setAttribute('role', 'button'); h.tabIndex = 0;
+  top.after(h);
+  const set = f => { f = Math.min(Math.max(f, .2), .85); wrap.style.setProperty('--split', (f * 100).toFixed(1) + '%'); return f; };
+  let f = set(store.get('split.' + key, .5)), open = store.get('split.open.' + key, false), d = null;
+  const show = () => {
+    wrap.classList.toggle('shut', !open); h.setAttribute('aria-expanded', open);
+    h.innerHTML = `<svg viewBox="0 0 24 24" class="sparr"><path d="${open ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'}"/></svg><span>${open ? 'Hide ' + label : 'Show ' + label}</span>${open ? '<i title="Drag to resize"></i>' : ''}`;
+    store.set('split.open.' + key, open); window.dispatchEvent(new Event('resize'));
+  };
+  show();
+  h.addEventListener('pointerdown', e => { e.preventDefault(); d = {y: e.clientY, f, moved: false}; try{ h.setPointerCapture(e.pointerId); }catch(err){} h.classList.add('on'); });
+  h.addEventListener('pointermove', e => { if (!d || !open) return; if (Math.abs(e.clientY - d.y) > 6) d.moved = true; if (!d.moved) return; const r = wrap.getBoundingClientRect(); f = set(d.f + (e.clientY - d.y) / r.height); });
+  const end = e => { if (!d) return; const moved = d.moved; d = null; h.classList.remove('on');
+    if (moved){ store.set('split.' + key, f); window.dispatchEvent(new Event('resize')); }
+    else if (e.type === 'pointerup'){ open = !open; show(); } };
   h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
-  return h;
+  h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open = !open; show(); } });
+  return {open: () => { if (!open){ open = true; show(); } }};
 }
 EC.fx = {split, chime, ignite, burst, phase, glowAttr, palette, clickOk, get muted(){ return muted; }, set muted(v){ muted = !!v; store.set('mute', muted); }};
 

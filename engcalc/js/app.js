@@ -3,6 +3,8 @@
 'use strict';
 const {$, $$} = EC;
 const TITLES = {calc: 'Calculator', graph: 'Function Graphs', solve: 'Equation Solver', circuit: 'Logic Circuit Simulator', elec: 'Electric Circuit Solver', notes: 'Notes', mech: 'Machine Design', tools: 'Engineering Tools'};
+// the page itself never scrolls (focus changes could shift it and uncover the hidden keyboard sheet)
+{ const mn = document.querySelector('main'); if (mn) mn.addEventListener('scroll', () => { if (mn.scrollTop) mn.scrollTop = 0; }); }
 EC.go = app => {
   if (!TITLES[app]) app = 'calc';
   $$('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.app === app ? 'page' : 'false'));
