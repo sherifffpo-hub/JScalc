@@ -14,7 +14,7 @@ EC.go = app => {
   if (!TITLES[app]) app = 'calc';
   $$('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.app === app ? 'page' : 'false'));
   $$('.view').forEach(s => s.classList.toggle('act', s.id === 'v-' + app));
-  $('#title').textContent = TITLES[app];
+  $('#title').textContent = TITLES[app]; $('#title').title = TITLES[app];
   EC.kb.hide();
   const tst = document.getElementById('toast'); if (tst) tst.classList.remove('show');
   if (location.hash !== '#' + app) history.replaceState(null, '', '#' + app);
