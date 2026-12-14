@@ -2,10 +2,12 @@
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#040507" id="themecolor">
 <title>JScalc</title>
 <script>try{if(JSON.parse(localStorage.getItem("ec.theme"))==="light")document.documentElement.dataset.theme="light"}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a fine instrument for engineers and makers — calm, exact, expensive-feeling.
@@ -26,7 +28,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+@media (pointer:fine){html,body{overscroll-behavior:none}}
 button{font:inherit;color:inherit;cursor:pointer}
 input,select,textarea{font:inherit;color:inherit}
 #app{position:fixed;inset:0;display:grid;grid-template-columns:76px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
@@ -522,9 +525,29 @@ svg .pin.on{filter:drop-shadow(0 0 4px rgba(255,90,60,.9))}
  .tabs button{min-height:42px}
  .inp{min-height:44px}
 }
+
+/* ----- web interface guidelines pass: focus, hover, touch, motion, native controls ----- */
+.skip{position:fixed;left:8px;top:-60px;z-index:100;background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:600}
+.skip:focus{top:8px}
+:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.inp:focus-visible{outline-offset:0}
+button,[role=button],.pal,select,summary,a{touch-action:manipulation}
+[role=button]{cursor:pointer}
+.scroll,.eout,.cll,.cld,.clw,.tt,.mwrap,.gside{overscroll-behavior:contain}
+select.inp option{background-color:var(--bg);color:var(--ink)}
+@media (hover:hover) and (pointer:fine){
+ .btn:not(:disabled):hover,.chip:hover,.tabs button:hover,.ctool .pal:hover,.nb:not(:disabled):hover,#dock button:hover,.clc:hover,.split:hover{border-color:var(--sel);filter:brightness(1.18)}
+ .btn.pri:hover{filter:brightness(1.08)}
+ .h .q:hover,.h .a:hover,.empty code:hover{text-decoration:underline;text-underline-offset:3px}
+}
+.btn:active,.tabs button:active,.ctool .pal:active,.nb:active{filter:brightness(.9)}
+/* iOS zooms into inputs smaller than 16px: keep them at 16px on touch screens */
+@media (pointer:coarse){.inp,.mform .inp,.fr .inp,.eprop .inp,select.inp{font-size:16px!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to main content</a>
 <canvas id="space" aria-hidden="true"></canvas>
 <div id="app">
  <nav id="dock" aria-label="Apps">
@@ -538,7 +561,7 @@ svg .pin.on{filter:drop-shadow(0 0 4px rgba(255,90,60,.9))}
   <button data-app="mech"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Mech</button>
   <button data-app="tools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.8-.7-.7-2.8z"/></svg>Tools</button>
  </nav>
- <main>
+ <main id="main" tabindex="-1">
   <header><h1 id="title">Calculator</h1><button class="chip" id="theme" title="Day / night" aria-label="Day or night mode"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><button class="chip" id="sndb" aria-pressed="true" title="Sound when placing" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button class="chip" id="angle" title="Angle mode">RAD</button></header>
   <section class="view act" id="v-calc"></section>
   <section class="view" id="v-graph"></section>
@@ -553,27 +576,27 @@ svg .pin.on{filter:drop-shadow(0 0 4px rgba(255,90,60,.9))}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/core.js?v=20261214b"></script>
+<script src="js/core.js?v=20261214c"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261214b"></script>
-<script src="js/logic.js?v=20261214b"></script>
-<script src="js/keyboard.js?v=20261214b"></script>
-<script src="js/calc.js?v=20261214b"></script>
-<script src="js/graph.js?v=20261214b"></script>
-<script src="js/solve.js?v=20261214b"></script>
+<script src="js/space.js?v=20261214c"></script>
+<script src="js/logic.js?v=20261214c"></script>
+<script src="js/keyboard.js?v=20261214c"></script>
+<script src="js/calc.js?v=20261214c"></script>
+<script src="js/graph.js?v=20261214c"></script>
+<script src="js/solve.js?v=20261214c"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/circuit.js?v=20261214b"></script>
-<script src="js/elecsolve.js?v=20261214b"></script>
-<script src="js/elec.js?v=20261214b"></script>
-<script src="js/complib.js?v=20261214b"></script>
-<script src="js/hwnet.js?v=20261214b"></script>
-<script src="js/ink.js?v=20261214b"></script>
-<script src="js/reco.js?v=20261214b"></script>
-<script src="js/notes.js?v=20261214b"></script>
-<script src="js/mechcalc.js?v=20261214b"></script>
-<script src="js/mech.js?v=20261214b"></script>
-<script src="js/tools.js?v=20261214b"></script>
-<script src="js/app.js?v=20261214b"></script>
+<script src="js/circuit.js?v=20261214c"></script>
+<script src="js/elecsolve.js?v=20261214c"></script>
+<script src="js/elec.js?v=20261214c"></script>
+<script src="js/complib.js?v=20261214c"></script>
+<script src="js/hwnet.js?v=20261214c"></script>
+<script src="js/ink.js?v=20261214c"></script>
+<script src="js/reco.js?v=20261214c"></script>
+<script src="js/notes.js?v=20261214c"></script>
+<script src="js/mechcalc.js?v=20261214c"></script>
+<script src="js/mech.js?v=20261214c"></script>
+<script src="js/tools.js?v=20261214c"></script>
+<script src="js/app.js?v=20261214c"></script>
 </body>
 </html>

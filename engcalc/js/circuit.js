@@ -22,14 +22,14 @@ const icon = t => {
 };
 v.innerHTML = `<div class="cbar"><div class="ctool">${Object.keys(TYPES).map(t => `<button class="pal" data-t="${t}" aria-pressed="false">${icon(t)}${t}</button>`).join('')}
  </div><div class="cact">
- <button class="btn sm ub" id="cundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="credo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="cdel">Delete</button><button class="btn sm" id="cfit">Fit</button><button class="btn sm" id="cclr">Clear all</button>
- <select class="inp" id="cpre" style="width:auto;min-width:170px;flex:none;min-height:38px;font-size:14px"><option value="">Examples…</option><option value="pg">Parity Generator 4-bit</option><option value="pgc">Parity Generator + Checker</option><option value="ha">Half Adder</option><option value="fa">Full Adder</option><option value="mux">MUX 2×1</option></select>
- <button class="btn sm" id="ctt" aria-pressed="true">Truth table</button>
- <span class="clab" id="clab" hidden><input class="inp" id="clabi" data-mk maxlength="6" aria-label="Label"></span>
+ <button class="btn sm ub" id="cundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="credo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="cdel">Delete</button><button class="btn sm" id="cfit">Fit</button><button class="btn sm" id="cclr">Clear All</button>
+ <select class="inp" id="cpre" aria-label="Load an example circuit" style="width:auto;min-width:170px;flex:none;min-height:38px;font-size:14px"><option value="">Examples…</option><option value="pg">Parity Generator 4-bit</option><option value="pgc">Parity Generator + Checker</option><option value="ha">Half Adder</option><option value="fa">Full Adder</option><option value="mux">MUX 2×1</option></select>
+ <button class="btn sm" id="ctt" aria-pressed="true">Truth Table</button>
+ <span class="clab" id="clab" hidden><input class="inp" id="clabi" data-mk maxlength="6" aria-label="Label" autocomplete="off" spellcheck="false"></span>
 </div></div>
 <div class="cwrap"><svg id="csvg" class="full" style="position:relative;width:100%;height:100%"><defs><pattern id="cgrid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" style="fill:none;stroke:var(--grid);stroke-width:1"/></pattern></defs><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#cgrid)"/><g id="cw"></g><g id="cp"></g><path id="ctmp" class="wire" style="stroke-dasharray:6 5" d=""/></svg>
  <aside class="tt" id="tt"><div class="exprs" id="texp"></div><div class="scroll" style="flex:1" id="ttab"></div></aside></div>`;
-EC.fx.split(v.querySelector('.cwrap'), $('#csvg'), 'logic', 'truth table');
+EC.fx.split(v.querySelector('.cwrap'), $('#csvg'), 'logic', 'Truth Table');
 const svg = $('#csvg'), gw = $('#cw'), gp = $('#cp'), tmp = $('#ctmp');
 let C = EC.store.get('circuit', null) || preset('pgc');
 let sel = null, arm = null, cam = {x: -20, y: -20, z: 1}, val = {}, nid = 1;

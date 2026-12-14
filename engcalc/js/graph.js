@@ -7,7 +7,7 @@ const v = $('#v-graph');
 v.innerHTML = `<div class="gwrap">
  <aside class="gside">
   <div class="flist scroll" id="flist"></div>
-  <div class="row" style="padding:0 10px 10px"><button class="btn sm" id="gadd">+ Function</button><button class="btn sm" id="gder" aria-pressed="false">Plot derivative f′</button></div>
+  <div class="row" style="padding:0 10px 10px"><button class="btn sm" id="gadd">+ Function</button><button class="btn sm" id="gder" aria-pressed="false">Plot Derivative f′</button></div>
   <div class="gout scroll" id="gout"></div>
  </aside>
  <div class="cv" id="gcv"><canvas id="gcan"></canvas><canvas id="g3c" hidden></canvas><div class="g3i" id="g3i" hidden></div>

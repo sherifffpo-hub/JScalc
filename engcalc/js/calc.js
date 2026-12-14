@@ -26,10 +26,10 @@ function extras(r){
 }
 function render(){
   if (!H.length){
-    hist.innerHTML = `<div class="empty">${EX.map(e => `<code data-ex="${esc(e)}">${esc(e)}</code>`).join('')}</div>`;
+    hist.innerHTML = `<div class="empty">${EX.map(e => `<code data-ex="${esc(e)}" role="button" tabindex="0">${esc(e)}</code>`).join('')}</div>`;
     return;
   }
-  hist.innerHTML = H.map((h, i) => `<div class="h ${h.err ? 'e' : ''}"><div class="q" data-q="${i}">${esc(h.q)}</div><div class="a" data-a="${i}">${h.err ? esc(h.err) : (/^[a-z] = |^no real/.test(h.a) ? '' : '= ') + esc(h.a)}</div>${h.x && h.x.length ? `<div class="x">${h.x.map(([k, val]) => `<span>${k ? esc(k) + ' ' : '= '}<b>${esc(val)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
+  hist.innerHTML = H.map((h, i) => `<div class="h ${h.err ? 'e' : ''}"><div class="q" data-q="${i}" role="button" tabindex="0" title="Edit this again">${esc(h.q)}</div><div class="a" data-a="${i}" role="button" tabindex="0" title="Insert this answer">${h.err ? esc(h.err) : (/^[a-z] = |^no real/.test(h.a) ? '' : '= ') + esc(h.a)}</div>${h.x && h.x.length ? `<div class="x">${h.x.map(([k, val]) => `<span>${k ? esc(k) + ' ' : '= '}<b>${esc(val)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
   hist.scrollTop = hist.scrollHeight;
 }
 function run(){
@@ -72,6 +72,7 @@ hist.addEventListener('click', e => {
   else if (q){ inp.value = H[+q.dataset.q].q; inp.dispatchEvent(new Event('input')); inp.focus(); }
   else if (a && !H[+a.dataset.a].err){ const s = inp.selectionStart ?? inp.value.length; const t = '(' + H[+a.dataset.a].a.replace(/−/g, '-') + ')'; inp.value = inp.value.slice(0, s) + t + inp.value.slice(s); inp.focus(); }
 });
+hist.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')){ e.preventDefault(); e.target.click(); } });
 EC.kb.build($('#ckb'), {target: () => inp});
 EC.calc = {
   insert(t){ inp.value += t; inp.dispatchEvent(new Event('input')); },

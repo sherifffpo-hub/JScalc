@@ -28,6 +28,7 @@ const PAGES = {
     ...'zxcvbnm'.split('').map(c => K(c)), K('_'), K('␣',' '), A('↵','enter','eq')]}
 };
 
+const SAY = {bs: 'Backspace', clear: 'Clear all', left: 'Cursor left', right: 'Cursor right', enter: 'Enter', '÷': 'Divide', '×': 'Multiply', '−': 'Minus', '+': 'Plus', '^': 'Power', '√': 'Square root', 'π': 'Pi', '(': 'Open bracket', ')': 'Close bracket', ',': 'Comma', '.': 'Decimal point', '=': 'Equals', '∫': 'Integral', '∠': 'Magnitude', '␣': 'Space', '[': 'Open square bracket', ']': 'Close square bracket', ';': 'Semicolon', 'x²': 'Square', 'x⁻¹': 'Reciprocal', '|x|': 'Absolute value', 'R∥R': 'Parallel resistance', 'Aᵀ': 'Transpose'};
 const kb = EC.kb = {target: null};
 function act(t, k){
   if (!t) return;
@@ -45,7 +46,7 @@ kb.build = (el, opt = {}) => {
   const draw = () => {
     const P = PAGES[page];
     el.innerHTML = `<div class="pages">${Object.keys(PAGES).map(p => `<button data-p="${p}" aria-selected="${p === page}">${p}</button>`).join('')}${opt.sheet ? '<button data-p="__sys" title="System keyboard">⌨</button><button data-p="__hide">✕</button>' : ''}</div>
-    <div class="grid" style="grid-template-columns:repeat(${P.cols},minmax(0,1fr))">${P.keys.map((k, i) => `<button class="k ${k.c || ''}" data-i="${i}">${EC.esc(k.l)}</button>`).join('')}</div>`;
+    <div class="grid" style="grid-template-columns:repeat(${P.cols},minmax(0,1fr))">${P.keys.map((k, i) => `<button class="k ${k.c || ''}" data-i="${i}"${SAY[k.a || k.l] ? ` aria-label="${SAY[k.a || k.l]}"` : ''}>${EC.esc(k.l)}</button>`).join('')}</div>`;
   };
   el.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); });
   el.addEventListener('click', e => {

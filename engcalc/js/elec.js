@@ -33,8 +33,8 @@ const DEPT = {E: 'VCVS  v = k·vx', H: 'CCVS  v = k·ix', G: 'VCCS  i = k·vx', 
 
 v.innerHTML = `<div class="cbar"><div class="ctool">${PAL.map(([t, n, s]) => `<button class="pal" data-t="${t}" aria-pressed="false" title="${n}"><svg viewBox="0 0 36 20">${s}</svg>${n}</button>`).join('')}
  </div><div class="cact">
- <button class="btn sm ub" id="eundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="eredo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="elib" title="Search every component: description, formula, place it">Library</button><button class="btn sm" id="efit">Fit</button><button class="btn sm" id="eclr">Clear all</button>
- <select class="inp" id="epre" style="width:auto;min-width:180px;flex:none;min-height:38px;font-size:14px"><option value="">Lecture examples…</option>
+ <button class="btn sm ub" id="eundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="eredo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="elib" title="Search every component: description, formula, place it">Library</button><button class="btn sm" id="efit">Fit</button><button class="btn sm" id="eclr">Clear All</button>
+ <select class="inp" id="epre" aria-label="Load a lecture example" style="width:auto;min-width:180px;flex:none;min-height:38px;font-size:14px"><option value="">Lecture Examples…</option>
   <option value="sp">Series/Parallel + division</option><option value="nodal">Nodal: 3.1 A / −1.4 A</option><option value="supernode">Supernode (10 V between two nodes)</option><option value="mesh">Mesh: 42 V / 10 V</option><option value="smesh">Supermesh: shared 7 A source</option><option value="thev">Thévenin with a dependent source (vx/4)</option><option value="bridge">Wheatstone bridge</option><option value="lab">Lab circuit (9 V + 3.7 V)</option><option value="dclc">DC steady state: L short, C open (energy)</option><option value="rc">RC: switch opens, C discharges</option><option value="rcc">RC: switch closes, C charges</option><option value="rl">RL: switch closes, current builds up</option><option value="opinv">Op-amp: inverting amplifier</option><option value="opnon">Op-amp: non-inverting amplifier</option><option value="capeq">Capacitors in series/parallel (Ceq)</option><option value="diode">Diode + resistor</option><option value="zener">Zener regulator (5.1 V)</option><option value="led">LED with series resistor</option><option value="bjt">NPN common emitter (β = 100)</option><option value="nmos">NMOS with drain resistor</option><option value="ntc">Thermistor (NTC) divider + voltmeter</option><option value="pot">Potentiometer divider</option><option value="meters">Ammeter, voltmeter &amp; fuse</option></select>
 </div></div>
 <div class="ewrap"><div class="ecv"><svg id="esvg" class="full"><defs><pattern id="egrid" width="${S}" height="${S}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="0" cy="${S}" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="${S}" r="1.3" style="fill:var(--grid2)"/></pattern>
@@ -46,7 +46,7 @@ v.innerHTML = `<div class="cbar"><div class="ctool">${PAL.map(([t, n, s]) => `<b
   <div class="eopt"><label><input type="checkbox" id="esym"> Show symbols (R<sub>1</sub>, V<sub>1</sub>…) instead of numbers</label></div>
   <div class="scroll eout" id="eout"></div></aside></div>`;
 
-const SPL = EC.fx.split(v.querySelector('.ewrap'), v.querySelector('.ecv'), 'elec', 'answers & steps');
+const SPL = EC.fx.split(v.querySelector('.ewrap'), v.querySelector('.ecv'), 'elec', 'Answers & Steps');
 const svg = $('#esvg'), gw = $('#ew'), gp = $('#ep'), ga = $('#eann'), tmp = $('#etmp');
 let meth = EC.store.get('elec.m', 'nodal'), sym = EC.store.get('elec.sym', false);
 let C = EC.store.get('elec', null) || preset('nodal');
@@ -285,7 +285,7 @@ function answers(res){
     const st2 = st.filter(q => !(q.s.t === 'AM' || q.s.t === 'VM' || q.s.t === 'FU'));
     if (st2.length) rows.push([`${meth === 'transient' ? 'Before t = 0 — ' : ''}capacitors, inductors &amp; switches (DC steady state: C open, L short)`, st2.map(q => `<span class="${q.s.id === sid ? 'on' : ''}">${X.sub(q.s.lab)}${q.s.t === 'SW' ? ` (${q.s.closed ? 'closed' : 'open'})` : ''}: ` +
       (q.s.t === 'C' ? `v = <b>${uu(q.v, 'V')}</b>, i = <b>0 A</b>, w = <b>${uu(q.w, 'J')}</b>` : q.s.t === 'L' ? `i = <b>${uu(q.i, 'A')}</b>, v = <b>0 V</b>, w = <b>${uu(q.w, 'J')}</b>` : q.s.closed ? `i = <b>${uu(q.i, 'A')}</b>, v = <b>0 V</b>` : `v = <b>${uu(q.v, 'V')}</b>, i = <b>0 A</b>`) + '</span>')]);
-  } else if (meth !== 'transient') rows.push(['', ['<span class="err">The circuit as drawn has no unique solution yet (floating part or open loop).</span>']]);
+  } else if (meth !== 'transient') rows.push(['', ['<span class="err">The circuit as drawn has no unique solution yet (a floating part or an open loop). Connect every red pin to the circuit and add a ground.</span>']]);
   return rows.length ? card() : '';
 }
 function meshValues(res, N){
@@ -580,7 +580,7 @@ function placeFab(){
   const r = svg.getBoundingClientRect(), q = p ? {x: p.x, y: p.y} : {x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2};
   const sx = (q.x - cam.x) * cam.z, sy = (q.y - cam.y) * cam.z;
   fab.hidden = false;
-  fab.innerHTML = (p && TW3(p.t) ? '<button class="btn sm" data-a="rot" title="Rotate (R)">⟳</button>' : '') + '<button class="btn sm" data-a="del" title="Delete">✕</button>';
+  fab.innerHTML = (p && TW3(p.t) ? '<button class="btn sm" data-a="rot" title="Rotate (R)" aria-label="Rotate">⟳</button>' : '') + '<button class="btn sm" data-a="del" title="Delete" aria-label="Delete">✕</button>';
   fab.style.left = Math.min(Math.max(sx + 30, 4), r.width - 90) + 'px'; fab.style.top = Math.min(Math.max(sy - 62, 4), r.height - 44) + 'px';
 }
 fab.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'del') del(); if (b.dataset.a === 'rot') rotate(); });

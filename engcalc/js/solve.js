@@ -8,7 +8,7 @@ v.innerHTML = `<div class="tabs" role="tablist">${TABS.map(([k, l], i) => `<butt
 const body = $('#sbody');
 const S = EC.store.get('solve', {eq: 'x^3 - 6x^2 + 11x - 6 = 0', a: -100, b: 100, sys: '2x + 3y - z = 5\nx - y + 2z = 3\n3x + y + z = 10', f: 'x^2 * sin(x)', x0: 1, ia: 0, ib: 3.14159265, A: '[4, -2; 1, 1]', B: '[2; 3]'});
 const save = () => EC.store.set('solve', S);
-const inp = (id, val, ph = '', mk = true) => `<input class="inp" id="${id}" ${mk ? 'data-mk' : ''} value="${esc(val)}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false">`;
+const inp = (id, val, ph = '', mk = true) => `<input class="inp" id="${id}" ${mk ? 'data-mk' : ''} value="${esc(val)}" placeholder="${esc(ph && !/…$/.test(ph) ? 'e.g. ' + ph + '…' : ph)}" autocomplete="off" spellcheck="false">`;
 const C = n => { const s = fmt.num(N.clean(+(+n).toPrecision(12))); return s; };
 const cplx = r => r.im === 0 ? C(r.re) : `${C(r.re)} ${r.im < 0 ? '−' : '+'} ${C(Math.abs(r.im))}i`;
 

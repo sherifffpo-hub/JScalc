@@ -26,7 +26,7 @@ EC.hist = (get, set, onChange) => {
 /* Small message at the bottom with an optional action ("Cleared · Undo"). */
 EC.toast = (msg, label, fn, ms = 5000) => {
   let t = document.getElementById('toast');
-  if (!t){ t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  if (!t){ t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
   clearTimeout(t._tm); t.innerHTML = '';
   const s = document.createElement('span'); s.textContent = msg; t.appendChild(s);
   if (label && fn){ const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', () => { t.classList.remove('show'); fn(); }); t.appendChild(b); }

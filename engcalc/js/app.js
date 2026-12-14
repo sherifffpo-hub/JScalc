@@ -5,6 +5,11 @@ const {$, $$} = EC;
 const TITLES = {calc: 'Calculator', graph: 'Function Graphs', solve: 'Equation Solver', circuit: 'Logic Circuit Simulator', elec: 'Electric Circuit Solver', notes: 'Notes', mech: 'Machine Design', tools: 'Engineering Tools'};
 // the page itself never scrolls (focus changes could shift it and uncover the hidden keyboard sheet)
 { const mn = document.querySelector('main'); if (mn) mn.addEventListener('scroll', () => { if (mn.scrollTop) mn.scrollTop = 0; }); }
+// icon-only buttons get a spoken name from their tooltip; their icons are hidden from screen readers
+document.querySelectorAll('button[title]:not([aria-label])').forEach(b => { if (!/[A-Za-z0-9]{2,}/.test(b.textContent)) b.setAttribute('aria-label', b.title.replace(/\s*\([^)]*\)\s*$/, '')); });
+document.querySelectorAll('button svg, .pal svg').forEach(s => s.setAttribute('aria-hidden', 'true'));
+// skip link: focus the work area without touching the #app route in the URL
+{ const sk = document.querySelector('.skip'); if (sk) sk.addEventListener('click', e => { e.preventDefault(); document.getElementById('main').focus(); }); }
 EC.go = app => {
   if (!TITLES[app]) app = 'calc';
   $$('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.app === app ? 'page' : 'false'));
@@ -27,7 +32,7 @@ setAng();
 // day / night: the choice is remembered; night (deep space) is the default
 const root = document.documentElement;
 EC.theme = () => root.dataset.theme === 'light' ? 'light' : 'dark';
-const applyTheme = t => { root.dataset.theme = t; $('#theme').setAttribute('aria-pressed', String(t === 'light')); EC.fx.theme && EC.fx.theme(t); document.dispatchEvent(new CustomEvent('ec-theme', {detail: t})); EC.graph && EC.graph.refresh(); };
+const applyTheme = t => { root.dataset.theme = t; const tc = document.getElementById('themecolor'); if (tc) tc.content = t === 'light' ? '#f3f2ed' : '#040507'; $('#theme').setAttribute('aria-pressed', String(t === 'light')); EC.fx.theme && EC.fx.theme(t); document.dispatchEvent(new CustomEvent('ec-theme', {detail: t})); EC.graph && EC.graph.refresh(); };
 applyTheme(EC.store.get('theme', 'dark') === 'light' ? 'light' : 'dark');
 $('#theme').addEventListener('click', () => { const t = EC.theme() === 'light' ? 'dark' : 'light'; EC.store.set('theme', t); applyTheme(t); });
 const snd = $('#sndb');

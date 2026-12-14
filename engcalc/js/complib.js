@@ -620,7 +620,7 @@ const TYPE = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'voltage source',
 const box = document.createElement('div');
 box.id = 'clib'; box.className = 'clib'; box.hidden = true;
 box.innerHTML = `<div class="clw" role="dialog" aria-label="Component library">
- <div class="clh"><b>Component Library</b><span class="mut" id="clcount"></span><input class="inp" id="clq" placeholder="Search ${ALL.length} components…" autocomplete="off" spellcheck="false"><button class="btn sm" id="clx" aria-label="Close">✕</button></div>
+ <div class="clh"><b>Component Library</b><span class="mut" id="clcount"></span><input class="inp" id="clq" aria-label="Search components" placeholder="Search ${ALL.length} components…" autocomplete="off" spellcheck="false"><button class="btn sm" id="clx" aria-label="Close library">✕</button></div>
  <div class="clcats" id="clcats"></div>
  <div class="clb"><div class="cll" id="cll"></div><div class="cld" id="cld"></div></div>
 </div>`;
@@ -640,8 +640,8 @@ function detail(){
   let s = `<h3>${esc(it.name)}</h3><p class="mut" style="margin:0 0 6px">${esc(it.cat)}</p><p>${esc(it.desc)}</p>`;
   if (it.place){
     const pr = it.place.props, info = Object.entries(pr).filter(([k]) => k !== 'lab0' && k !== 'look').map(([k, v]) => `${k} = ${esc(v)}`).join(', ');
-    s += `<p class="mut">In the solver: ${TYPE[it.place.t] || it.place.t}${info ? ' — ' + info : ''}. Change any value in the part's panel after placing.</p><button class="btn pri" id="clplace">Place in circuit</button>`;
-  } else if (it.logic) s += `<button class="btn pri" id="cllogic">Open the Logic simulator</button>`;
+    s += `<p class="mut">In the solver: ${TYPE[it.place.t] || it.place.t}${info ? ' — ' + info : ''}. Change any value in the part's panel after placing.</p><button class="btn pri" id="clplace">Place in Circuit</button>`;
+  } else if (it.logic) s += `<button class="btn pri" id="cllogic">Open Logic Simulator</button>`;
   else s += `<p class="mut">Reference card — this part is not simulated in the DC circuit solver${it.calc ? '; use the calculator below' : ''}.</p>`;
   if (it.calc){
     const c = CALC[it.calc];
