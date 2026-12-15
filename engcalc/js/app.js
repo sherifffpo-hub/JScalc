@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const {$, $$} = EC;
-const TITLES = {calc: 'Calculator', graph: 'Function Graphs', solve: 'Equation Solver', circuit: 'Logic Circuit Simulator', elec: 'Electric Circuit Solver', notes: 'Notes', mech: 'Machine Design', tools: 'Engineering Tools', dev: 'Developer Tools', lab: 'Lab (MATLAB-style)'};
+const TITLES = {home: 'Home', tasks: 'Tasks', courses: 'Courses', focus: 'Focus', stats: 'Stats', room: 'Study room', projects: 'Projects', hub: 'Tools', me: 'Me', calc: 'Calculator', graph: 'Function Graphs', solve: 'Equation Solver', circuit: 'Logic Circuit Simulator', elec: 'Electric Circuit Solver', notes: 'Notes', mech: 'Machine Design', tools: 'Engineering Tools', dev: 'Developer Tools', lab: 'Lab (MATLAB-style)'};
 // the page itself never scrolls (focus changes could shift it and uncover the hidden keyboard sheet)
 { const mn = document.querySelector('main'); if (mn) mn.addEventListener('scroll', () => { if (mn.scrollTop) mn.scrollTop = 0; }); }
 // icon-only buttons get a spoken name from their tooltip; their icons are hidden from screen readers
@@ -10,9 +10,13 @@ document.querySelectorAll('button[title]:not([aria-label])').forEach(b => { if (
 document.querySelectorAll('button svg, .pal svg').forEach(s => s.setAttribute('aria-hidden', 'true'));
 // skip link: focus the work area without touching the #app route in the URL
 { const sk = document.querySelector('.skip'); if (sk) sk.addEventListener('click', e => { e.preventDefault(); document.getElementById('main').focus(); }); }
+// study screens light up their own dock button; the engineering apps light up "Tools"
+const STUDY = new Set(['home', 'tasks', 'courses', 'focus', 'stats', 'room', 'projects', 'hub', 'me']);
 EC.go = app => {
-  if (!TITLES[app]) app = 'calc';
-  $$('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.app === app ? 'page' : 'false'));
+  if (!TITLES[app]) app = 'home';
+  const dk = STUDY.has(app) ? app : 'hub';
+  $$('#dock button').forEach(b => b.setAttribute('aria-current', b.dataset.app === dk ? 'page' : 'false'));
+  document.body.classList.toggle('study', STUDY.has(app));
   $$('.view').forEach(s => s.classList.toggle('act', s.id === 'v-' + app));
   $('#title').textContent = TITLES[app]; $('#title').title = TITLES[app];
   EC.kb.hide();
@@ -23,9 +27,14 @@ EC.go = app => {
   if (app === 'elec') EC.elec.show();
   if (app === 'notes') EC.notes.show();
   if (app === 'lab' && EC.lab) EC.lab.show();
+  if (EC.study && EC.study.render) EC.study.render(app);
+  if (app === 'room') EC.social.drawRoom();
+  if (app === 'projects') EC.social.drawProjects();
+  if (app === 'hub') EC.social.drawHub();
   if (app === 'calc') setTimeout(() => $('#cinp').focus({preventScroll: true}), 0);
 };
 $('#dock').addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (b) EC.go(b.dataset.app); });
+$('#mebtn').addEventListener('click', () => EC.go('me'));
 const ang = $('#angle');
 const setAng = () => { ang.textContent = EC.angle.toUpperCase(); ang.classList.toggle('on', EC.angle === 'deg'); };
 ang.addEventListener('click', () => { EC.angle = EC.angle === 'rad' ? 'deg' : 'rad'; EC.store.set('angle', EC.angle); setAng(); EC.graph.refresh(); });
@@ -46,5 +55,5 @@ setSnd();
 const HWKEYS = {F13: 'calc', F14: 'graph', F15: 'solve', F16: 'circuit', F17: 'tools'};
 document.addEventListener('keydown', e => { let a = HWKEYS[e.code]; if (!a) return; e.preventDefault(); if (a === 'circuit' && document.querySelector('#v-circuit.act')) a = 'elec'; EC.go(a); });
 window.addEventListener('hashchange', () => EC.go(location.hash.slice(1)));
-EC.go(location.hash.slice(1) || 'calc');
+EC.go(location.hash.slice(1) || 'home');
 })();

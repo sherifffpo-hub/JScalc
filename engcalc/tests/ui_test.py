@@ -22,8 +22,12 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APPS = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev', 'lab']
-TITLES = {'calc': 'Calculator', 'graph': 'Function Graphs', 'solve': 'Equation Solver',
+STUDY = ['home', 'tasks', 'courses', 'focus', 'stats', 'room', 'projects', 'hub', 'me']
+ENG = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev', 'lab']
+APPS = STUDY + ENG
+TITLES = {'home': 'Home', 'tasks': 'Tasks', 'courses': 'Courses', 'focus': 'Focus', 'stats': 'Stats',
+          'room': 'Study room', 'projects': 'Projects', 'hub': 'Tools', 'me': 'Me',
+          'calc': 'Calculator', 'graph': 'Function Graphs', 'solve': 'Equation Solver',
           'circuit': 'Logic Circuit Simulator', 'elec': 'Electric Circuit Solver',
           'notes': 'Notes', 'mech': 'Machine Design', 'tools': 'Engineering Tools',
           'dev': 'Developer Tools', 'lab': 'Lab (MATLAB-style)'}
@@ -55,7 +59,8 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 def open_page(browser, base, **ctx):
     """Fresh context, cleared storage, error collectors attached."""
-    c = browser.new_context(**ctx)
+    fresh = ctx.get('_fresh', False)
+    c = browser.new_context(**{k: v for k, v in ctx.items() if k != '_fresh'})
     pg = c.new_page()
     errs, bad = [], []
     host = urlparse(base).netloc
@@ -64,14 +69,23 @@ def open_page(browser, base, **ctx):
     pg.on('response', lambda r: urlparse(r.url).netloc == host and r.status >= 400 and bad.append(f'{r.status} {r.url}'))
     pg.goto(base)
     pg.wait_for_load_state('networkidle')
-    pg.evaluate('localStorage.clear()')
+    pg.evaluate('''localStorage.clear(); if (%s) { localStorage.setItem('ec.accounts', JSON.stringify([{uid: 't1', name: 'Tester', avatar: {}}]));
+      localStorage.setItem('ec.uid', JSON.stringify('t1')); }''' % ('false' if fresh else 'true'))
     pg.reload()
     pg.wait_for_load_state('networkidle')
     return c, pg, errs, bad
 
 
 def go(pg, app):
-    pg.click(f'#dock [data-app="{app}"]')
+    """Open a screen the way a person does: the dock, the Tools hub for the engineering apps, the header for Me."""
+    pg.evaluate("document.querySelectorAll('.sovl:not(#onb) [data-close]').forEach(b => b.click())")  # close a level-up
+    if app == 'me':
+        pg.click('#mebtn')
+    elif app in ENG:
+        pg.click('#dock [data-app="hub"]')
+        pg.click(f'#v-hub [data-app="{app}"]')
+    else:
+        pg.click(f'#dock [data-app="{app}"]')
     pg.wait_for_timeout(350)
 
 
@@ -107,7 +121,8 @@ def desktop(browser, base):
         check(f'{a}: view shown', pg.locator(f'#v-{a}.act').count() == 1)
         check(f'{a}: title', pg.text_content('#title') == TITLES[a], pg.text_content('#title'))
         check(f'{a}: hash', pg.evaluate('location.hash') == '#' + a, pg.evaluate('location.hash'))
-        check(f'{a}: dock marks current', pg.get_attribute(f'#dock [data-app="{a}"]', 'aria-current') == 'page')
+        if a != 'me':
+            check(f'{a}: dock marks current', pg.get_attribute(f'#dock [data-app="{a if a in STUDY else "hub"}"]', 'aria-current') == 'page')
 
     # calculator: units, live preview, history
     go(pg, 'calc')
@@ -358,6 +373,137 @@ def desktop(browser, base):
     c.close()
 
 
+def study(browser, base):
+    print('Study system (fresh device)')
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1280, 'height': 800}, _fresh=True)
+    pg.on('dialog', lambda d: d.accept())
+    check('study: sign-up shows on first visit', pg.locator('#onb').count() == 1)
+    check('study: default route is home', pg.evaluate('location.hash') == '#home', pg.evaluate('location.hash'))
+    opts = pg.locator('#onbc [data-k]').count()
+    check('study: character editor has many options', opts >= 80, str(opts))
+    pg.click('#onbc [data-k=skin] >> nth=6')
+    pg.click('#onbc [data-k=hairStyle][data-v=curly]')
+    pg.click('#onbgo')
+    check('study: name is required', pg.locator('#onb').count() == 1)
+    pg.fill('#onbn', 'Sara <b>')
+    pg.click('#onbgo')
+    pg.wait_for_timeout(300)
+    check('study: account created', pg.locator('#onb').count() == 0 and pg.evaluate('EC.auth.current().name') == 'Sara <b>')
+    check('study: name is escaped', pg.locator('.pc-name b').count() == 0 and 'Sara <b>' in pg.text_content('.pc-name'))
+    look = pg.evaluate('EC.auth.current().avatar')
+    check('study: character saved', look.get('hairStyle') == 'curly', str(look))
+    check('study: header shows the face', pg.locator('#mebtn svg').count() == 1)
+    xp = lambda: pg.evaluate('EC.studyCore.computeXP(EC.study.data(), Date.now()).total')
+    # tasks and XP by difficulty
+    go(pg, 'tasks')
+    for t, d in (('Lab report', 'hard'), ('Read ch. 3', 'easy')):
+        pg.fill('#tktitle', t)
+        pg.click(f'[data-diff={d}]')
+        pg.click('#tadd')
+        pg.wait_for_timeout(120)
+    check('study: two tasks listed', pg.locator('#tlist .trow').count() == 2)
+    x0 = xp()
+    pg.click('#tlist .trow:has-text("Lab report") [data-tdone]')
+    pg.wait_for_timeout(150)
+    check('study: hard task gives 60 XP', xp() - x0 == 60, str(xp() - x0))
+    check('study: +XP toast', '+60 XP' in (pg.text_content('#xptoast') or ''))
+    # courses, timetable, lectures, exam
+    go(pg, 'courses')
+    pg.fill('#crcode', 'MATH201')
+    pg.fill('#cname', 'Calculus')
+    pg.click('#cadd')
+    pg.wait_for_timeout(150)
+    pg.select_option('#scs', index=1)
+    pg.select_option('#sday', str(pg.evaluate('new Date().getDay()')))
+    pg.click('#sadd')
+    pg.wait_for_timeout(150)
+    check('study: class in timetable', pg.locator('.tts').count() == 1)
+    pg.click('.cbtn')
+    pg.fill('#lfrom', '1')
+    pg.fill('#lto', '4')
+    pg.click('#lmany')
+    pg.wait_for_timeout(150)
+    check('study: lectures added', pg.locator('.lrow').count() == 4)
+    x0 = xp()
+    pg.click('[data-lcyc] >> nth=0')
+    pg.wait_for_timeout(150)
+    check('study: lecture studied +10 XP', xp() - x0 == 10, str(xp() - x0))
+    pg.fill('[data-exam$="__mid"] [data-ef=score]', '15')
+    pg.press('[data-exam$="__mid"] [data-ef=score]', 'Tab')
+    pg.wait_for_timeout(200)
+    check('study: level-up shown', pg.locator('.sovl.lvup').count() == 1)
+    check('study: grade shown', pg.text_content('.gbox b').strip() not in ('', '–'), pg.text_content('.gbox'))
+    # attendance from home
+    go(pg, 'home')
+    x0 = xp()
+    pg.click('[data-att][data-st=present]')
+    pg.wait_for_timeout(150)
+    check('study: present +20 XP', xp() - x0 == 20, str(xp() - x0))
+    pg.click('[data-att][data-st=present]')
+    pg.wait_for_timeout(150)
+    check('study: tapping again clears attendance', xp() == x0, str(xp() - x0))
+    # focus timer survives a reload and logs on end
+    go(pg, 'focus')
+    pg.click('[data-fmode=pomo25]')
+    pg.click('#fstart')
+    pg.evaluate("(() => { const s = EC.db.getVal('timer'); s.startedAt -= 6e5; s.phaseStart -= 6e5; EC.db.setVal('timer', s); })()")
+    pg.reload()
+    pg.wait_for_load_state('networkidle')
+    go(pg, 'focus')
+    check('study: timer kept after reload', pg.locator('.ring').count() == 1)
+    pg.click('#fend')
+    pg.wait_for_timeout(300)
+    check('study: session logged', pg.evaluate("EC.db.all('studylog').some(g => g.minutes >= 10 && g.focus)"))
+    pg.click('.sovl.done [data-close]')
+    # swipe to delete with undo
+    go(pg, 'tasks')
+    pg.click('[data-ttab=all]')
+    n0 = pg.locator('#tlist .trow').count()
+    pg.click('#tlist .trow >> nth=0 >> [data-del]')
+    pg.wait_for_timeout(150)
+    check('study: delete removes task', pg.locator('#tlist .trow').count() == n0 - 1)
+    pg.click('#toast button')
+    pg.wait_for_timeout(150)
+    check('study: undo restores task', pg.locator('#tlist .trow').count() == n0)
+    # study room: pause sleeps, leave walks away
+    go(pg, 'room')
+    pg.click('#rmnew')
+    pg.wait_for_timeout(200)
+    check('study: room seats me studying', pg.locator('.seat.me svg.av-study').count() == 1)
+    pg.click('#rmpau')
+    pg.wait_for_timeout(200)
+    check('study: pause = laptop closed, asleep', pg.locator('.seat.me svg.av-sleep').count() == 1)
+    pg.click('#rmres')
+    pg.click('#rmleave')
+    pg.wait_for_timeout(200)
+    check('study: leaving walks away', pg.locator('.seat.leaving svg.av-walk').count() == 1)
+    pg.wait_for_timeout(1800)
+    check('study: room closed after leaving', pg.locator('#rmnew').count() == 1)
+    # projects: chat, files, saved
+    go(pg, 'projects')
+    pg.fill('#pname', 'Robot arm')
+    pg.click('#pnew')
+    pg.fill('#chtx', 'hello <img src=x onerror=alert(1)>')
+    pg.press('#chtx', 'Enter')
+    pg.wait_for_selector('.msg .mt', timeout=3000)
+    check('study: chat message shown escaped', pg.locator('.msg .mt').count() == 1 and pg.locator('.msg img').count() == 0, str([pg.locator('.msg .mt').count(), pg.locator('.msg img').count(), pg.evaluate('EC.shared.all("projects").length')]))
+    check('study: chat box cleared', pg.input_value('#chtx') == '')
+    pg.click('[data-ptab=files]')
+    pg.set_input_files('#fup', files=[{'name': 'a.txt', 'mimeType': 'text/plain', 'buffer': b'hi'}])
+    pg.wait_for_timeout(500)
+    check('study: file uploaded', pg.locator('.flist .trow').count() == 1)
+    pg.click('[data-ptab=saved]')
+    pg.fill('#svt', 'Datasheet')
+    pg.fill('#svu', 'javascript:alert(1)')
+    pg.click('#svadd')
+    pg.wait_for_timeout(200)
+    href = pg.get_attribute('.sitem a', 'href') or ''
+    check('study: saved link cannot run script', not href.lower().startswith('javascript'), href)
+    check('study: no page errors', not errs, str(errs[:3]))
+    check('study: no missing files', not bad, str(bad[:3]))
+    c.close()
+
+
 def phone(browser, base, device):
     print(device['name'])
     c, pg, errs, bad = open_page(browser, base, **device['ctx'])
@@ -428,6 +574,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         desktop(b, base)
+        study(b, base)
         for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE'):
             phone(b, base, {'name': dev, 'ctx': p.devices[dev]})
         land = dict(p.devices['iPhone 13 landscape'])

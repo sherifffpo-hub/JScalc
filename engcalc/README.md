@@ -1,11 +1,43 @@
 # JScalc
 
-A touch-screen engineering calculator for students: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion, resistor color codes, developer tools and a MATLAB-style Lab.
+A study system for engineering students: your own character with XP, levels and ranks, a daily to-do list, courses with timetable, attendance, syllabus, spaced review, exams and grades, a focus timer, study stats, a shared study room and team projects. The engineering tools sit under **Tools**: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion, resistor color codes, developer tools and a MATLAB-style Lab.
 
 - Try it on any device: open `index.html` in a browser.
 - Run it on the device (Raspberry Pi): see `HARDWARE.md`, then run `pi/setup.sh`.
 - Parts and cost: `BOM.md`.
 - Code: `js/core.js` (math engine), `js/logic.js` (Boolean simplification), and one file per app.
+
+## Study system
+
+The site opens on **Home**. The bottom bar (left bar on a laptop) is: Home · Tasks · Courses · Focus · Stats · Room · Projects · Tools.
+The round button at the top left is **Me** (your character, settings, accounts).
+
+- **Character.** The first visit asks for a name and a character: gender, 10 skin tones, 13 hair styles (hijab and bald included), 15 hair colours, eyes and eye colour, eyebrows, mouth, facial hair, glasses, headphones/cap/earrings/freckles, 5 kinds of clothes and their colours. 🎲 makes a random one. Change it any time under Me.
+- **XP and levels.** Level *L* needs round(80·L^1.35) XP; ranks E (level 1) · D (10) · C (20) · B (35) · A (50) · S (70). XP is recomputed from your data, so editing or deleting something fixes the total by itself, and it never goes below 0. A **+N XP** pop-up shows each change and a LEVEL UP screen shows each new level.
+
+| Action | XP |
+|---|---|
+| Study | +1 per minute (at most 480 per entry) |
+| Class attended / absent | +20 / −10 |
+| Lecture Studied / Revised | +10 / +10 |
+| Spaced review (+1, +3, +7 days after studying) | +5 each |
+| Exam to-do done | +5 |
+| Exam passed / failed (under half) | +2 × score / −2 × full mark |
+| Task Easy / Medium / Hard done on time | +15 / +30 / +60 |
+| Task done late / missed | +⅓ / −½ (no penalty if ticked "No penalty") |
+
+- **Home.** Your character card (level bar, rank, INT, streak, today's minutes), today's quests (classes with Present / Absent / Cancelled, today's tasks, due reviews, exams in the next 3 days, the daily-minutes goal), a quick "add task", and **What to study first** (a priority from absences not made up, days since you last studied it, a near exam and how ready you are).
+- **Tasks.** Title, Easy / Medium / Hard, course, due date and time, "No penalty". Tabs Today · Upcoming · Missed · Done · All. A missed task you really did can be fixed with "✓ I did it on time". Swipe left (or ×) to delete, with Undo for 5 s.
+- **Courses.** Add courses (code, name, colour, university or extra) and the weekly timetable (day, time, lecture/lab/tutorial, room). A course page shows the letter grade so far, syllabus %, attendance and absences allowed (weekly classes × 14 × limit %, warns one before the limit), hours studied, the **Exam boss** for the next exam (its HP is 1 − readiness; readiness = 0.75 × lectures + 0.25 × exam to-do), midterm (20 marks, 25 %), final (40, 40 %) and coursework (sharing the coursework %), each with date, time, marks, weight, score and its own to-do list, the score you need in the final for your target letter, and the syllabus: tap a lecture to cycle Not started → Studied → Revised; review reminders follow; "+ Several" adds lectures 1–N; ▶ starts a focus session on that lecture.
+- **Focus.** Pomodoro 25/5 × 4, Pomodoro 50/10 × 3, Deep 120, Free (stops by itself after 4 h) and Custom. Only work time counts. The timer is saved as timestamps, so it keeps going through a reload or a locked phone; the screen stays awake, a bell rings between phases and the tab title shows the time left. Under 1 minute nothing is logged. When a session ends it offers to mark the lecture Studied. The study log can be added to by hand, edited and swiped away.
+- **Stats.** Today, this week, streak, total hours, sessions, average session; minutes per day (14 days) and per week (8 weeks), XP per day, time by course, a grades table, exam results with the 50 % line, syllabus bars and the ranks.
+- **Study room.** Create a room or join with its code. Everyone sits at one table with their character studying on a laptop; pausing the timer closes the laptop and the character naps (zZ); leaving picks the laptop up and walks away. "Show demo friends" fills the table to show how it looks.
+- **Projects.** One space per team project: chat, files sorted into folders (upload or drop, open, delete), saved notes and links (pin the important ones), and members with an invite code.
+- **Me.** Character, name, daily goal, absence limit, grade scale, switching between accounts on the device, export / import of your data.
+
+**Today the data stays on the device** (localStorage and IndexedDB), and the study room and projects reach the other tabs and accounts of the same browser. Putting them online for friends on other devices only means replacing `js/cloud.js`: the full plan (Firebase Auth + Firestore + Storage + Realtime Database, data model and security rules, or Supabase) is in `BACKEND.md`.
+
+Code: `js/study-core.js` (the engine, no DOM, tested in Node), `js/cloud.js` (accounts and storage), `js/avatar.js` (characters), `js/study.js` (Home, Tasks, Courses, Focus, Stats, Me), `js/social.js` (Study room, Projects, Tools).
 
 ## Look: space
 
@@ -183,13 +215,15 @@ Code: `js/ml.js` (lexer, parser, interpreter, display), `js/ml-num.js` (numerics
 ```
 node tests/mech.test.js   # machine design vs. the lecture answers (163 checks)
 node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin; 340 diode/Zener/BJT/MOSFET/pot/NTC/meter circuits vs. hand formulas
+node tests/study.test.js  # study engine: XP rules, levels and ranks, tasks, spaced review, readiness, grades, attendance, streak, focus timer (85 checks)
 node tests/ink.test.js    # handwriting reader on synthetic handwriting + equation/function solvers
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
 node tests/dev.test.js    # developer tools: programmer, IEEE 754 (2000 random half floats), CRC check values, MD5/SHA vs. Node crypto, timers/UART/I²C;
                           # exported C/JS/Python checked against math.js, logic exported to C (gcc), Verilog (iverilog) and VHDL (ghdl), SPICE vs. ngspice when installed
 node tests/ml.test.js     # Lab: language, numerics, strings, symbolic, control, figures and the worker host (430+ checks); 216 expressions compared with GNU Octave when installed
 python3 tests/ui_test.py  # the whole site in a real browser (Playwright): every screen on a laptop, iPhone 13, Pixel 7, iPhone SE and a phone held sideways;
-                          # answers, undo/redo, library, themes, contrast, keyboard, nothing hidden under the bottom bar (BASE_URL=… to test the live site)
+                          # answers, undo/redo, library, themes, contrast, keyboard, nothing hidden under the bottom bar (BASE_URL=… to test the live site);
+                          # study system on a fresh device: sign-up and character, task XP, courses, attendance, timer after a reload, undo, room, projects
 ```
 
 ## Folders
