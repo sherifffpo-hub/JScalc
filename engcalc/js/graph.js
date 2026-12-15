@@ -7,7 +7,7 @@ const v = $('#v-graph');
 v.innerHTML = `<div class="gwrap">
  <aside class="gside">
   <div class="flist scroll" id="flist"></div>
-  <div class="row" style="padding:0 10px 10px"><button class="btn sm" id="gadd">+ Function</button><button class="btn sm" id="gder" aria-pressed="false">Plot Derivative f′</button></div>
+  <div class="row" style="padding:0 10px 10px"><button class="btn sm" id="gadd">+ Function</button><button class="btn sm" id="gder" aria-pressed="false">Plot Derivative f′</button><button class="btn sm" id="gcode" title="Export the functions as Python, C, MATLAB or JavaScript">Code</button></div>
   <div class="gout scroll" id="gout"></div>
  </aside>
  <div class="cv" id="gcv"><canvas id="gcan"></canvas><canvas id="g3c" hidden></canvas><div class="g3i" id="g3i" hidden></div>
@@ -187,6 +187,8 @@ $('#flist').addEventListener('click', e => {
     if (old && old.src) EC.toast('Function removed', 'Undo', () => { F.splice(k, 0, old); compile(); list(); marks = []; draw(); save(); if (on3) build3(); }); }
 });
 $('#gadd').addEventListener('click', () => { if (F.length >= 6) return; F.push({src: '', on: true}); compile(); list(); save(); const ins = document.querySelectorAll('#flist .inp'); ins[ins.length - 1].focus(); });
+$('#gcode').addEventListener('click', () => { const on = F.filter(f => f.on && f.src.trim()); if (!on.length){ EC.toast('Type a function first'); return; }
+  EC.exprCodeView(on.map((f, i) => ({expr: clean(f.src), name: 'y' + (F.indexOf(f) + 1)})), {title: 'Functions → code'}); });
 $('#gder').addEventListener('click', e => { deriv = !deriv; e.currentTarget.setAttribute('aria-pressed', deriv); draw(); });
 $('#gana').addEventListener('click', analyse);
 // a function of x and y can only be seen in 3D: say so next to the list

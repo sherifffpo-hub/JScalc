@@ -22,10 +22,11 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APPS = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools']
+APPS = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev']
 TITLES = {'calc': 'Calculator', 'graph': 'Function Graphs', 'solve': 'Equation Solver',
           'circuit': 'Logic Circuit Simulator', 'elec': 'Electric Circuit Solver',
-          'notes': 'Notes', 'mech': 'Machine Design', 'tools': 'Engineering Tools'}
+          'notes': 'Notes', 'mech': 'Machine Design', 'tools': 'Engineering Tools',
+          'dev': 'Developer Tools'}
 
 passed, failed = 0, []
 
@@ -185,6 +186,89 @@ def desktop(browser, base):
         pg.wait_for_timeout(400)
     check('logic: truth table rows', pg.locator('#ttab tr').count() > 2, str(pg.locator('#ttab tr').count()))
 
+    # logic -> code export window
+    pg.click('#ccode')
+    pg.wait_for_timeout(200)
+    check('logic export: window opens', pg.is_visible('#codebox'))
+    check('logic export: Verilog module', 'module circuit' in pg.inner_text('#cvpre'), pg.inner_text('#cvpre')[:80])
+    pg.click('#cvtabs [data-l=vhdl]')
+    check('logic export: VHDL entity', 'entity circuit is' in pg.inner_text('#cvpre'))
+    pg.click('#cvtabs [data-l=c]')
+    pg.click('#cvopt [data-v=min]')
+    check('logic export: minimised C', 'Minimised' in pg.inner_text('#cvpre') and 'int main' in pg.inner_text('#cvpre'))
+    pg.keyboard.press('Escape')
+    pg.wait_for_timeout(100)
+    check('logic export: Escape closes, focus back on Code', pg.is_hidden('#codebox') and pg.evaluate('document.activeElement.id') == 'ccode')
+
+    # circuits -> SPICE
+    go(pg, 'elec')
+    pg.select_option('#epre', 'nodal')
+    pg.wait_for_timeout(300)
+    pg.click('#espice')
+    pg.wait_for_timeout(200)
+    net = pg.inner_text('#cvpre')
+    check('spice export: netlist', net.startswith('* ') and '.op' in net and net.rstrip().endswith('.end') and 'R1 ' in net, net[:120])
+    pg.click('#cvx')
+
+    # K-map, solver and graph -> code
+    go(pg, 'tools')
+    pg.click('[data-tab=kmap]')
+    pg.click('[data-n="3"]')
+    pg.click('td[data-m="1"]')
+    pg.click('#kcode')
+    pg.wait_for_timeout(150)
+    check('kmap export: module', 'module kmap' in pg.inner_text('#cvpre'))
+    pg.click('#cvx')
+    go(pg, 'solve')
+    pg.click('#scode')
+    pg.wait_for_timeout(150)
+    pg.click('#cvtabs [data-l=python]')
+    check('solve export: Newton in Python', 'def solve' in pg.inner_text('#cvpre'), pg.inner_text('#cvpre')[:80])
+    pg.click('#cvx')
+    go(pg, 'graph')
+    pg.click('#gcode')
+    pg.wait_for_timeout(150)
+    pg.click('#cvtabs [data-l=c]')
+    check('graph export: C functions', 'double y1(' in pg.inner_text('#cvpre'), pg.inner_text('#cvpre')[:120])
+    pg.click('#cvx')
+
+    # developer tools
+    go(pg, 'dev')
+    pg.click('#v-dev [data-tab=prog]')
+    pg.fill('#dpx', '0xFF + 1 << 4')
+    pg.wait_for_timeout(100)
+    check('dev: C precedence (0xFF + 1) << 4 = 4096', '4096' in pg.inner_text('#dpo'), pg.inner_text('#dpo')[:60])
+    pg.click('#v-dev [data-pw="8"]')
+    check('dev: 8-bit grid has 8 bits', pg.locator('#dpb .bitc').count() == 8)
+    pg.click('#v-dev [data-pw="32"]')
+    pg.fill('#dpx', '0')
+    pg.click('.bitc[data-bit="4"]')
+    check('dev: tapping a bit writes it back', pg.input_value('#dpx') == '0x10', pg.input_value('#dpx'))
+    pg.click('#v-dev [data-tab=float]')
+    pg.fill('#dfx', '0.1')
+    pg.wait_for_timeout(100)
+    check('dev: 0.1 as float is 0x3DCCCCCD', '0x3DCCCCCD' in pg.inner_text('#dfo'))
+    check('dev: float strip has 32 bits', pg.locator('#dfs .fb').count() == 32)
+    pg.click('#v-dev [data-tab=hash]')
+    pg.fill('#dht', '123456789')
+    pg.wait_for_timeout(100)
+    check('dev: CRC-32 check value', '0xCBF43926' in pg.inner_text('#dho'))
+    pg.click('#v-dev [data-tab=emb]')
+    for k in ('adc', 'div', 'tim', 'uart', 'led', 'i2c'):
+        pg.click(f'#v-dev [data-emb={k}]')
+        pg.wait_for_timeout(100)
+        out = pg.inner_text('#debody .card:nth-child(2) .res')
+        check(f'dev embedded {k}: result', out.strip() != '' and 'rror:' not in out, out[:80])
+    pg.click('#v-dev [data-emb=tim]')
+    pg.select_option('#etk', 'stm16')
+    pg.fill('#etc', '72M')
+    pg.fill('#etf', '20k')
+    pg.wait_for_timeout(100)
+    check('dev timer: STM32 ARR 3599', 'TIMx->ARR  = 3599' in pg.inner_text('#etcode'))
+    pg.click('#v-dev [data-tab=code]')
+    pg.click('#v-dev [data-cl=c]')
+    check('dev code: C output', '#include <math.h>' in pg.inner_text('#dco2'))
+
     # machine design: an example fills results
     go(pg, 'mech')
     opts = pg.eval_on_selector_all('#mex option', 'o => o.map(x => x.value).filter(Boolean)')
@@ -256,7 +340,18 @@ def phone(browser, base, device):
     dock = pg.evaluate("""() => [...document.querySelectorAll('#dock button')].filter(b => b.offsetWidth)
         .map(b => ({t: b.textContent.trim(), w: b.offsetWidth, over: b.scrollWidth > b.clientWidth + 1}))""")
     check(f'{device["name"]}: dock labels fit', not [d for d in dock if d['over']], str(dock))
-    check(f'{device["name"]}: dock targets >= 40px', min(d['w'] for d in dock) >= 40, str([d['w'] for d in dock]))
+    # nine screens share the bar: a 320px phone gets ~35px columns (the full bar height stays a 44px+ target)
+    need = 40 if w >= 375 else 32
+    check(f'{device["name"]}: dock targets >= {need}px wide', min(d['w'] for d in dock) >= need, str([d['w'] for d in dock]))
+    dh = pg.evaluate("Math.min(...[...document.querySelectorAll('#dock button')].filter(b => b.offsetWidth).map(b => b.offsetHeight))")
+    check(f'{device["name"]}: dock targets >= 44px tall', dh >= 44 or w > pg.evaluate('innerHeight'), str(dh))
+
+    # developer tools on a phone: the bit grid and the programmer fit the width
+    go(pg, 'dev')
+    tap(pg.locator('#v-dev [data-tab=prog]'))
+    pg.wait_for_timeout(200)
+    check(f'{device["name"]}: dev bit grid fits', pg.evaluate("(() => { const b = document.querySelector('#dpb'); return b.scrollWidth <= b.clientWidth + 1; })()"))
+    check(f'{device["name"]}: dev no sideways scroll', pg.evaluate('document.documentElement.scrollWidth') <= w + 1)
 
     # circuits: swipeable parts bar and the answers arrow
     go(pg, 'elec')

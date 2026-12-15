@@ -59,12 +59,15 @@ function kmap(){
   }
   h += '</table>';
   body.innerHTML = `<div class="sgrid"><div class="card"><h3>Karnaugh map</h3>
-  <div class="row" style="margin-bottom:10px">Variables ${[2, 3, 4].map(k => `<button class="btn sm" data-n="${k}" aria-pressed="${n === k}">${k}</button>`).join('')}<button class="btn sm" id="kclr">Clear</button></div>
+  <div class="row" style="margin-bottom:10px">Variables ${[2, 3, 4].map(k => `<button class="btn sm" data-n="${k}" aria-pressed="${n === k}">${k}</button>`).join('')}<button class="btn sm" id="kclr">Clear</button><button class="btn sm" id="kcode" title="Export as Verilog, VHDL or C">Code</button></div>
   ${h}</div>
   <div class="card"><h3>Simplification</h3><div class="res"><b>F = ${esc(sop.expr)}</b>\n\nPOS: F = ${esc(pos)}\n\nΣm(${ones.join(', ') || '—'})${dcs.length ? ` + d(${dcs.join(', ')})` : ''}\n\n${sop.primes.map((p, i) => `<span style="color:${PC[i % PC.length]}">■</span> ${esc(EC.logic.term(p, names))}`).join('\n')}</div></div></div>`;
   body.querySelectorAll('[data-m]').forEach(td => td.addEventListener('click', () => { const m = +td.dataset.m; T.kc[m] = (T.kc[m] + 1) % 3; save(); kmap(); }));
   body.querySelectorAll('[data-n]').forEach(b => b.addEventListener('click', () => { T.kn = +b.dataset.n; T.kc = []; save(); kmap(); }));
   $('#kclr').addEventListener('click', () => { T.kc = []; save(); kmap(); });
+  $('#kcode').addEventListener('click', () => EC.codeView({id: 'kmap', title: 'K-map → code', note: `F = ${sop.expr}`,
+    langs: [{key: 'verilog', label: 'Verilog', file: 'kmap.v'}, {key: 'vhdl', label: 'VHDL', file: 'kmap.vhd'}, {key: 'c', label: 'C', file: 'kmap.c'}],
+    render: L => EC.dev.logicCode({ins: names, inIds: [], outs: [{lab: 'F', src: null}], gates: []}, L, 'min', [sop.primes], {name: 'kmap'})}));
 }
 
 /* ---- value table ---- */

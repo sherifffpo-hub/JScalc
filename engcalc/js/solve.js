@@ -17,25 +17,32 @@ eq(){
   body.innerHTML = `<div class="sgrid"><div class="card"><h3>Solve an equation in one variable</h3>
   <label class="field">Equation ${inp('seq', S.eq, 'x^2 - 4 = 0')}</label>
   <div class="row" style="margin-top:8px"><label class="field" style="flex:1">From ${inp('sa', S.a)}</label><label class="field" style="flex:1">To ${inp('sb', S.b)}</label></div>
-  <div class="row" style="margin-top:10px"><button class="btn pri" id="sgo">Solve</button><button class="btn" id="splot">Plot it</button></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="sgo">Solve</button><button class="btn" id="splot">Plot it</button><button class="btn" id="scode" title="Export as Python, C, MATLAB or JavaScript">Code</button></div></div>
   <div class="card"><h3>Result</h3><div class="res" id="sout">—</div></div></div>`;
+  let seed = null;
   const go = () => {
+    seed = null;
     S.eq = $('#seq').value; S.a = $('#sa').value; S.b = $('#sb').value; save();
     const out = $('#sout');
     try{
       const ex = N.eqToExpr(S.eq), pc = N.polyCoeffs(ex, 'x');
       if (pc && pc.length > 1){
         const rs = N.polyRoots(pc), deg = pc.length - 1;
+        const re = rs.find(r => typeof r === 'number' || (r && Math.abs(r.im || 0) < 1e-12)); if (re != null) seed = typeof re === 'number' ? re : re.re;
         out.innerHTML = `<b>Polynomial of degree ${deg}</b>\n` + rs.map((r, i) => `x${sub(i + 1)} = ${cplx(r)}`).join('\n');
         return;
       }
       const a = +EC.evaluate(S.a), b = +EC.evaluate(S.b), f = N.fn(ex, 'x', EC.M());
       const rs = N.roots(f, a, b, 40000);
+      seed = rs.length ? rs[0] : (a + b) / 2;
       out.innerHTML = rs.length ? `<b>${rs.length} real root(s) between ${C(a)} and ${C(b)}</b>\n` + rs.slice(0, 40).map((r, i) => `x${sub(i + 1)} = ${C(r)}    (f = ${fmt.num(+f(r).toPrecision(3))})`).join('\n') : 'No real roots in this range. Try widening “From” and “To”.';
     }catch(e){ out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
   $('#sgo').addEventListener('click', go);
   $('#seq').addEventListener('change', go);
+  $('#scode').addEventListener('click', () => { const s = $('#seq').value.trim(); if (!s) return; const e = /(?<![=<>!])=(?!=)/.test(s) ? s : s + ' = 0';
+    // start Newton a little off the root found here, so the exported code really iterates
+    EC.exprCodeView([{expr: e, name: 'f'}], {title: 'Equation → code', x0: seed != null && isFinite(seed) ? +(seed + 0.1 * Math.max(1, Math.abs(seed))).toPrecision(6) : 1}); });
   $('#splot').addEventListener('click', () => { const s = $('#seq').value, p = s.split(/(?<![=<>!])=(?!=)/); if (p.length === 2){ EC.graph.plot(p[0].trim()); EC.graph.plot(p[1].trim()); } else EC.graph.plot(s); EC.go('graph'); });
   go();
 },

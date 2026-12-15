@@ -141,6 +141,27 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 
 Code: `js/mechcalc.js` (engine, no DOM, runs in Node) and `js/mech.js` (screen).
 
+## Developer tools ("Dev" screen)
+
+- **Programmer calculator:** 8/16/32/64-bit, signed or unsigned, C operator precedence (`~ ! ** * / % + - << >> >>> & ^ |`), `0x`, `0b`, `0o` and `'A'` literals, and `rol`, `ror`, `popcnt`, `clz`, `ctz`, `bswap`, `rev`, `parity`, `bit`, `set`, `clr`, `tog`. Results in hex, decimal (signed and unsigned), octal, binary, bytes in both byte orders and ASCII. A bit grid you can tap to flip bits, plus warnings when a literal is too wide or the arithmetic overflows.
+- **IEEE 754:** half, single and double precision. A coloured sign/exponent/fraction strip you can tap, the class (normal, subnormal, zero, ∞, NaN), the exact stored decimal, the exact error against what you typed, ULP, next up/down and the format limits. Also **Q format** (Qm.n / UQm.n) both ways, with rounding and saturation.
+- **Encode:** Base64 and Base64URL, URL encoding, hex bytes ⇄ text, HTML escaping, Unicode code points (UTF-8, UTF-16, escapes), a hex dump and an ASCII table.
+- **Checksums:** 12 CRCs, each with its check value (CRC-8, MAXIM, AUTOSAR, MODBUS, ARC, CCITT-FALSE, XMODEM, KERMIT, USB, CRC-32, CRC-32C, MPEG-2), Adler-32, Fletcher-16, 8-bit sum, XOR, LRC, the internet checksum (RFC 1071), MD5, SHA-1 and SHA-256. Input is text or hex bytes. There is also a custom CRC with any polynomial, init, RefIn/RefOut and XorOut.
+- **Embedded:**
+  - **ADC/DAC:** LSB, codes and SNR.
+  - **Divider for an ADC input:** picks E12/E24/E96 values and checks source impedance and over-voltage clamp current.
+  - **Timer / PWM:** AVR Timer0/1/2, STM32 16- and 32-bit, PIC Timer2. Gives the prescaler, TOP/ARR, compare value, error, resolution and ready-to-paste register code.
+  - **UART baud:** UBRR, BRR, SPBRG and TH1, with the error and a table of common baud rates.
+  - **LED resistor**, and **I²C pull-up** range (NXP UM10204).
+- **Expression → code:** functions and equations become Python, C, MATLAB/Octave or JavaScript. An equation also gets a Newton solver (`fzero` in MATLAB).
+
+**Export buttons on the other screens:**
+- **Logic → Code:** Verilog with a testbench, VHDL, or C with a truth-table `main()`. Either gate by gate or as a minimised sum of products.
+- **K-map → Code**, **Solve → Code** and **Graph → Code** work the same way.
+- **Circuits → SPICE:** an ngspice/LTspice netlist, including dependent sources, op-amps, diodes, BJTs and MOSFETs.
+
+Code: `js/devcalc.js` (engine, no DOM, runs in Node) and `js/dev.js` (screen and export window). The tests compile the exported code with gcc, iverilog and ghdl, and run the netlists in ngspice.
+
 ## Tests
 
 ```
@@ -148,6 +169,8 @@ node tests/mech.test.js   # machine design vs. the lecture answers (163 checks)
 node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin; 340 diode/Zener/BJT/MOSFET/pot/NTC/meter circuits vs. hand formulas
 node tests/ink.test.js    # handwriting reader on synthetic handwriting + equation/function solvers
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
+node tests/dev.test.js    # developer tools: programmer, IEEE 754 (2000 random half floats), CRC check values, MD5/SHA vs. Node crypto, timers/UART/I²C;
+                          # exported C/JS/Python checked against math.js, logic exported to C (gcc), Verilog (iverilog) and VHDL (ghdl), SPICE vs. ngspice when installed
 python3 tests/ui_test.py  # the whole site in a real browser (Playwright): every screen on a laptop, iPhone 13, Pixel 7, iPhone SE and a phone held sideways;
                           # answers, undo/redo, library, themes, contrast, keyboard, nothing hidden under the bottom bar (BASE_URL=… to test the live site)
 ```
