@@ -22,11 +22,11 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APPS = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev']
+APPS = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev', 'lab']
 TITLES = {'calc': 'Calculator', 'graph': 'Function Graphs', 'solve': 'Equation Solver',
           'circuit': 'Logic Circuit Simulator', 'elec': 'Electric Circuit Solver',
           'notes': 'Notes', 'mech': 'Machine Design', 'tools': 'Engineering Tools',
-          'dev': 'Developer Tools'}
+          'dev': 'Developer Tools', 'lab': 'Lab (MATLAB-style)'}
 
 passed, failed = 0, []
 
@@ -269,6 +269,50 @@ def desktop(browser, base):
     pg.click('#v-dev [data-cl=c]')
     check('dev code: C output', '#include <math.h>' in pg.inner_text('#dco2'))
 
+    # lab: MATLAB-style code runs in a worker; output, workspace and figures come back
+    go(pg, 'lab')
+    def lab_ready():
+        pg.wait_for_function("document.querySelector('#lstat').textContent.startsWith('Ready')", timeout=20000)
+    pg.click('#lcmd')
+    pg.keyboard.type('A = magic(3); d = det(A)')
+    pg.keyboard.press('Enter')
+    lab_ready()
+    check('lab: command runs', 'd = -360' in pg.inner_text('#lout'), pg.inner_text('#lout')[-120:])
+    pg.keyboard.type('x = linspace(0, 2*pi); plot(x, sin(x)); title("sine")')
+    pg.keyboard.press('Enter')
+    lab_ready()
+    pg.wait_for_timeout(300)
+    check('lab: figure drawn', pg.locator('#lcv').is_visible() and pg.evaluate("document.querySelector('#lcv').width") > 100)
+    check('lab: figure tab', pg.locator('#lfigbar [data-fig="1"]').count() == 1)
+    pg.click('#v-lab [data-side=ws]')
+    ws = pg.inner_text('#lws')
+    check('lab: workspace lists variables', 'A' in ws and 'd' in ws and '3×3' in ws, ws[:120])
+    pg.click('#v-lab [data-side=fig]')
+    pg.keyboard.press('Escape')
+    pg.click('#lcmd')
+    pg.keyboard.type('nosuchfn(1)')
+    pg.keyboard.press('Enter')
+    lab_ready()
+    check('lab: errors shown in red', pg.locator('#lout .err').count() >= 1)
+    pg.select_option('#lex', 'Symbolic math')
+    lab_ready()
+    check('lab: symbolic example', '3*x^2 - 12*x + 11' in pg.inner_text('#lout'), pg.inner_text('#lout')[-200:])
+    pg.select_option('#lex', 'Control: step & Bode')
+    lab_ready()
+    check('lab: control example', 'Continuous-time transfer function.' in pg.inner_text('#lout'))
+    check('lab: two figures', pg.locator('#lfigbar [data-fig]').count() >= 2)
+    pg.click('#lcmd')
+    pg.keyboard.type('k = 0; while true, k = k + 1; end')
+    pg.keyboard.press('Enter')
+    pg.wait_for_timeout(800)
+    check('lab: endless loop keeps the page alive', pg.evaluate('1 + 1') == 2 and pg.is_enabled('#lstop'))
+    pg.click('#lstop')
+    pg.wait_for_timeout(300)
+    check('lab: stop', 'terminated' in pg.inner_text('#lout') and pg.text_content('#lstat').startswith('Ready'))
+    pg.click('#lrun')
+    lab_ready()
+    check('lab: editor file runs', 'm = ' in pg.inner_text('#lout'), pg.inner_text('#lout')[-120:])
+
     # machine design: an example fills results
     go(pg, 'mech')
     opts = pg.eval_on_selector_all('#mex option', 'o => o.map(x => x.value).filter(Boolean)')
@@ -340,8 +384,8 @@ def phone(browser, base, device):
     dock = pg.evaluate("""() => [...document.querySelectorAll('#dock button')].filter(b => b.offsetWidth)
         .map(b => ({t: b.textContent.trim(), w: b.offsetWidth, over: b.scrollWidth > b.clientWidth + 1}))""")
     check(f'{device["name"]}: dock labels fit', not [d for d in dock if d['over']], str(dock))
-    # nine screens share the bar: a 320px phone gets ~35px columns (the full bar height stays a 44px+ target)
-    need = 40 if w >= 375 else 32
+    # ten screens share the bar: a 390px phone gets ~38px columns, a 320px one ~31px (the full bar height stays a 44px+ target)
+    need = 36 if w >= 375 else 30
     check(f'{device["name"]}: dock targets >= {need}px wide', min(d['w'] for d in dock) >= need, str([d['w'] for d in dock]))
     dh = pg.evaluate("Math.min(...[...document.querySelectorAll('#dock button')].filter(b => b.offsetWidth).map(b => b.offsetHeight))")
     check(f'{device["name"]}: dock targets >= 44px tall', dh >= 44 or w > pg.evaluate('innerHeight'), str(dh))

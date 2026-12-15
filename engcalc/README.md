@@ -1,6 +1,6 @@
 # JScalc
 
-A touch-screen engineering calculator for students: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion and resistor color codes.
+A touch-screen engineering calculator for students: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion, resistor color codes, developer tools and a MATLAB-style Lab.
 
 - Try it on any device: open `index.html` in a browser.
 - Run it on the device (Raspberry Pi): see `HARDWARE.md`, then run `pi/setup.sh`.
@@ -162,6 +162,22 @@ Code: `js/mechcalc.js` (engine, no DOM, runs in Node) and `js/mech.js` (screen).
 
 Code: `js/devcalc.js` (engine, no DOM, runs in Node) and `js/dev.js` (screen and export window). The tests compile the exported code with gcc, iverilog and ghdl, and run the netlists in ngspice.
 
+## Lab ("Lab" screen, MATLAB-style)
+
+A MATLAB-like workspace that runs on the device, offline. It is **not MATLAB** and does not include all of it (MATLAB has thousands of functions, 100+ toolboxes, Simulink and App Designer). It covers the parts engineering students use most, with MATLAB's syntax and display.
+
+- **Screen:** editor with several `.m` files (syntax colours, line numbers, `%%` sections, Tab/Shift+Tab indent, Ctrl+/ comment), Command Window (history with ↑/↓, Tab completion, red errors), Figures (subplots, PNG export, drag to rotate 3-D plots, cursor read-out) and Workspace (name, value, size, class). On a phone these are four tabs. Keys: F5 run file, Ctrl+Enter run section, F9 run selection. Open/Download `.m` files. 12 examples.
+- **Engine:** code runs in a Web Worker, so an endless loop never freezes the page and **Stop** ends it. Code that calls `input()` runs on the page with a prompt, and the workspace moves with it.
+- **Language:** matrices and column-major indexing, `end`, ranges, logical indexing, deletion and growth, implicit expansion, complex numbers, integer types with saturation, `if/elseif/else`, `for`, `while`, `switch` (cell cases), `try/catch` with identifiers, `break/continue/return`, function files with local functions (private to the file, handles to them work), nested and anonymous functions with captured variables, `varargin/varargout`, `nargin/nargout`, `global`, `persistent`, scripts, command syntax (`hold on`), cells, structs and struct arrays, dynamic fields, char arrays and `"string"` arrays.
+- **Numerics:** elementary and special functions (`gamma`, `erf`, `erfinv`, `beta`, `legendre`…), linear algebra (`\`, `inv`, `det`, `lu`, `qr`, `chol`, `eig`, `svd`, `rank`, `null`, `orth`, `pinv`, `norm`, `cond`, `expm`, `logm`, `sqrtm`, `rref`, `kron`), polynomials (`roots`, `poly`, `polyfit`, `polyval`, `conv`, `deconv`, `residue`), interpolation (`interp1` all methods, `spline`, `pchip`, `interp2`), integration (`integral`, `integral2/3`, `quad`, `trapz`, `cumtrapz`), solvers (`fzero`, `fminbnd`, `fminsearch`, `fsolve`, `lsqcurvefit`, `lsqnonlin`), ODEs (`ode45`, `ode23` with events and `deval`), FFT (`fft`, `ifft`, `fft2`, `fftshift`), filters (`filter`, `conv2`, `butter`, `freqz`), statistics, sets, sorting, `accumarray`, `histcounts`, and MATLAB's random generator (Mersenne Twister: `rng default; rand` gives 0.8147 like MATLAB).
+- **Text and data:** `sprintf/fprintf` with format recycling, `num2str`, `mat2str`, `regexp/regexprep`, `strsplit/strjoin/split/join`, `cellfun/arrayfun/structfun`, `struct`, `fieldnames`, `eval`, `feval`, `who/whos`, `tic/toc`, `error/MException/warning/assert`, `help`.
+- **Plots:** `plot`, `plot3`, `semilogx/y`, `loglog`, `polarplot`, `fplot`, `fimplicit`, `scatter/scatter3`, `bar/barh` (grouped, stacked), `histogram`, `stem`, `stairs`, `area`, `fill/patch`, `pie`, `errorbar`, `quiver`, `xline/yline`, `surf`, `mesh`, `surfc`, `pcolor`, `fsurf`, `contour`, `contourf`, `contour3`, `imagesc`, `peaks`, `text`; `subplot`, `tiledlayout`, `hold`, `legend`, `grid`, `axis`, `xlim/ylim`, `view`, `colormap` (parula, jet, turbo, hot, viridis…), `colorbar`, `shading`, `figure/close/clf`, `saveas`.
+- **Symbolic (Symbolic Math Toolbox subset, on nerdamer):** `syms`, `diff`, `int` (definite and indefinite), `solve` (equations and systems), `simplify`, `expand`, `factor`, `subs`, `limit`, `taylor`, `laplace`, `ilaplace`, `partfrac`, `symsum`, `vpa`, `latex`, `pretty`, symbolic matrices (`det`, `inv`, `eig`), `matlabFunction`, `sym2poly`/`poly2sym`. No `dsolve`.
+- **Control (Control System Toolbox subset):** `tf`, `zpk`, `ss`, `pid`, `series`, `parallel`, `feedback`, `minreal`, `pole`, `zero`, `dcgain`, `damp`, `c2d`, `step`, `impulse`, `lsim`, `stepinfo`, `bode`, `margin`, `allmargin`, `nyquist`, `nichols`, `pzmap`, `rlocus`.
+- **Not included:** Simulink, App Designer/GUIs, `classdef`, other toolboxes, file and network I/O, `dsolve`, N-D arrays.
+
+Code: `js/ml.js` (lexer, parser, interpreter, display), `js/ml-num.js` (numerics), `js/ml-more.js` (text, cells, structs, strings, errors, workspace), `js/ml-plot.js` (figure model), `js/ml-sym.js` (symbolic), `js/ml-ctrl.js` (control), `js/ml-host.js` and `js/ml-worker.js` (running), `js/lab-fig.js` (figure drawing) and `js/lab.js` (screen). The engine has no DOM and runs in Node; the tests compare 216 expressions with GNU Octave.
+
 ## Tests
 
 ```
@@ -171,6 +187,7 @@ node tests/ink.test.js    # handwriting reader on synthetic handwriting + equati
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
 node tests/dev.test.js    # developer tools: programmer, IEEE 754 (2000 random half floats), CRC check values, MD5/SHA vs. Node crypto, timers/UART/I²C;
                           # exported C/JS/Python checked against math.js, logic exported to C (gcc), Verilog (iverilog) and VHDL (ghdl), SPICE vs. ngspice when installed
+node tests/ml.test.js     # Lab: language, numerics, strings, symbolic, control, figures and the worker host (430+ checks); 216 expressions compared with GNU Octave when installed
 python3 tests/ui_test.py  # the whole site in a real browser (Playwright): every screen on a laptop, iPhone 13, Pixel 7, iPhone SE and a phone held sideways;
                           # answers, undo/redo, library, themes, contrast, keyboard, nothing hidden under the bottom bar (BASE_URL=… to test the live site)
 ```
