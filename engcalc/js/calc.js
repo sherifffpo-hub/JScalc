@@ -39,6 +39,11 @@ function run(){
     const r = EC.evaluate(q);
     if (r !== undefined && typeof r !== 'function') EC.scope.set('ans', r);
     item = {q, a: fmt.any(r), x: extras(r)};
+    // an exact answer (a fraction, or √ and π) is the answer; the decimal goes under it
+    if (typeof r === 'number' && isFinite(r)){
+      const ex = fmt.sym(r) || fmt.frac(r);
+      if (ex && ex.includes('/')){ item.v = fmt.num(r); item.a = ex; item.x = [['≈', fmt.num(r)]].concat(item.x.filter(([k, val]) => val !== ex && !(k === '' && val.includes('/')))); }
+    }
   }catch(e){
     item = {q, err: e.message.replace(/\(char \d+\)/, '')};
     // an equation in one unknown typed straight in ("2x + 1 = 7"): solve it instead of failing
@@ -60,7 +65,7 @@ inp.addEventListener('input', () => {
   pt = setTimeout(() => {
     const q = inp.value.trim();
     if (!q || /^\s*[A-Za-z_]\w*\s*(\([^()]*\))?\s*=(?!=)/.test(q)){ prev.textContent = ''; return; }
-    try{ const r = EC.evaluate(q); prev.textContent = r === undefined || typeof r === 'function' ? '' : '= ' + fmt.any(r); }catch(e){ prev.textContent = ''; }
+    try{ const r = EC.evaluate(q); const ex = typeof r === 'number' && isFinite(r) ? fmt.sym(r) || fmt.frac(r) : null; prev.textContent = r === undefined || typeof r === 'function' ? '' : ex && ex.includes('/') ? `= ${ex}   ≈ ${fmt.num(r)}` : '= ' + fmt.any(r); }catch(e){ prev.textContent = ''; }
   }, 160);
 });
 inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); run(); } });
@@ -70,7 +75,7 @@ hist.addEventListener('click', e => {
   const ex = e.target.closest('[data-ex]'), q = e.target.closest('[data-q]'), a = e.target.closest('[data-a]');
   if (ex){ inp.value = ex.dataset.ex; inp.dispatchEvent(new Event('input')); inp.focus(); }
   else if (q){ inp.value = H[+q.dataset.q].q; inp.dispatchEvent(new Event('input')); inp.focus(); }
-  else if (a && !H[+a.dataset.a].err){ const s = inp.selectionStart ?? inp.value.length; const t = '(' + H[+a.dataset.a].a.replace(/−/g, '-') + ')'; inp.value = inp.value.slice(0, s) + t + inp.value.slice(s); inp.focus(); }
+  else if (a && !H[+a.dataset.a].err){ const s = inp.selectionStart ?? inp.value.length; const t = '(' + (H[+a.dataset.a].v || H[+a.dataset.a].a).replace(/−/g, '-') + ')'; inp.value = inp.value.slice(0, s) + t + inp.value.slice(s); inp.focus(); }
 });
 hist.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')){ e.preventDefault(); e.target.click(); } });
 EC.kb.build($('#ckb'), {target: () => inp});

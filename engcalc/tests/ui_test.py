@@ -144,6 +144,21 @@ def desktop(browser, base):
     pg.fill('#cinp', '')
     pg.locator('#hist .q').first.click()
     check('calc: history item reuses input', '5 kohm' in pg.input_value('#cinp'), pg.input_value('#cinp'))
+    # a division is shown as a stacked fraction: top, a line, bottom; the decimal stays next to it
+    pg.fill('#cinp', '3/4+1/6')
+    pg.press('#cinp', 'Enter')
+    pg.wait_for_timeout(300)
+    last = pg.locator('#hist .it').last if pg.locator('#hist .it').count() else pg.locator('#hist > *').last
+    fr = pg.evaluate("(() => { const f = [...document.querySelectorAll('#hist .a .frc')].pop(); if (!f) return null; const n = f.querySelector('.fn').getBoundingClientRect(), d = f.querySelector('.fd').getBoundingClientRect(); return {n: f.querySelector('.fn').textContent, d: f.querySelector('.fd').textContent, below: d.top >= n.bottom - 1, line: getComputedStyle(f.querySelector('.fn')).borderBottomStyle}; })()")
+    check('calc: answer 11/12 is a stacked fraction', fr and fr['n'] == '11' and fr['d'] == '12' and fr['below'] and fr['line'] == 'solid', str(fr))
+    check('calc: decimal kept next to the fraction', '0.91666' in pg.inner_text('#hist'), pg.inner_text('#hist')[-80:])
+    pg.fill('#cinp', '19.6 m / s * 2')
+    pg.wait_for_timeout(250)
+    check('calc: units like m/s stay on one line', pg.locator('#cprev .frc').count() == 0, pg.inner_html('#cprev')[:200])
+    pg.fill('#cinp', 'sqrt(3)/2')
+    pg.wait_for_timeout(250)
+    check('calc: preview shows √3 over 2', pg.evaluate("(() => { const f = document.querySelector('#cprev .frc'); return f ? f.querySelector('.fn').textContent + '|' + f.querySelector('.fd').textContent : ''; })()") == '√3|2', pg.inner_html('#cprev')[:200])
+    pg.fill('#cinp', '')
 
     # solver: default cubic has roots 1, 2, 3
     go(pg, 'solve')
@@ -780,6 +795,62 @@ def phone(browser, base, device):
     c.close()
 
 
+def timetable(browser, base):
+    """Study life → Courses → Import timetable: paste, exam table, a picture read with the on-device OCR."""
+    # import a whole timetable: pasted portal rows, an exam table, and a picture read on the device
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1280, 'height': 800})
+    go(pg, 'courses')
+    pg.fill('#crcode', 'MATH201')
+    pg.fill('#cname', 'Calculus')
+    pg.click('#cadd')
+    pg.wait_for_timeout(150)
+    pg.click('#timp')
+    check('import: dialog opens', pg.locator('.tiovl').count() == 1)
+    pg.fill('#tipaste', 'Saturday\tFrom 08:00 to 09:30\tK102 O\tENG_201\tLecture\tO\nSunday\tFrom 11:00 to 12:30\tG202 A\tmath201\tTutorial\tB1\nMonday, 9 Nov, 2026\tENG_201\tEnglish For Research Purposes\t15:00 \\\t16:30\nSaturday, 2 Jan, 2027\tMATH201\tCalculus\t08:45 \\\t11:45')
+    pg.click('#tiread')
+    pg.wait_for_timeout(200)
+    check('import: classes and exams listed', pg.locator('.tir').count() == 4, str(pg.locator('.tir').count()))
+    check('import: new course with its name', pg.input_value('[data-tiname="ENG_201"]') == 'English For Research Purposes')
+    check('import: course matched to the one already added (math201 → MATH201)', pg.locator('[data-tiname="MATH201"]').count() == 0 and pg.locator('[data-tiname="math201"]').count() == 0)
+    kinds = pg.eval_on_selector_all('[data-ti^=e] [data-f=kind]', 'els => els.map(e => e.value)')
+    check('import: short exam is a midterm, long one a final', kinds == ['mid', 'final'], str(kinds))
+    pg.locator('[data-ti^=s] [data-f=room]').first.fill('K102 Hall')
+    pg.locator('[data-ti^=s] [data-f=room]').first.dispatch_event('change')
+    pg.click('#tiadd')
+    pg.wait_for_timeout(300)
+    check('import: dialog closes', pg.locator('.tiovl').count() == 0)
+    cs = pg.evaluate("EC.db.all('courses').map(c => c.code + ':' + c.name).sort()")
+    check('import: courses', cs == ['ENG_201:English For Research Purposes', 'MATH201:Calculus'], str(cs))
+    ex = pg.evaluate("EC.db.all('exams').filter(e => e.date).map(e => e.id.split('__')[1] + ' ' + e.date + ' ' + e.time + '-' + e.end).sort()")
+    check('import: exam dates set', ex == ['final 2027-01-02 08:45-11:45', 'mid 2026-11-09 15:00-16:30'], str(ex))
+    check('import: classes in the timetable', pg.locator('.tts').count() == 2 and 'K102 Hall' in pg.text_content('.tt7'), str(pg.locator('.tts').count()))
+    pg.click('#timp')
+    pg.fill('#tipaste', 'Saturday From 08:00 to 09:30 K102 O ENG_201 Lecture O')
+    pg.click('#tiread')
+    pg.wait_for_timeout(200)
+    check('import: a class already added is not ticked', pg.locator('.tir.off').count() == 1 and 'already added' in pg.text_content('#tiprev'))
+    # a picture of an exam table, drawn here, read by the on-device OCR
+    png = pg.evaluate("""(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 150; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 150); g.fillStyle = '#111'; g.font = '22px Arial';
+      g.fillText('Exam Day', 10, 30); g.fillText('Course ID', 250, 30); g.fillText('Course Name', 380, 30); g.fillText('Start', 700, 30); g.fillText('End', 800, 30);
+      [['Tuesday, 10 Nov, 2026', 'PHY101', 'Physics I', '09:00', '10:30'], ['Thursday, 7 Jan, 2027', 'PHY101', 'Physics I', '12:15', '15:15']].forEach((r, i) => { const y = 75 + i * 40; g.fillText(r[0], 10, y); g.fillText(r[1], 250, y); g.fillText(r[2], 380, y); g.fillText(r[3], 700, y); g.fillText(r[4], 800, y); });
+      return c.toDataURL('image/png').split(',')[1]; })()""")
+    import base64
+    pg.set_input_files('#tiimg', files=[{'name': 'exams.png', 'mimeType': 'image/png', 'buffer': base64.b64decode(png)}])
+    try:
+        pg.wait_for_function("/Found|Nothing|Could not/.test(document.querySelector('#tistat').textContent)", timeout=120000)
+    except Exception:
+        pass
+    ex = pg.evaluate("EC.studyImport.state ? EC.studyImport.state.exams.map(e => e.code + ' ' + e.kind + ' ' + e.date + ' ' + e.from + '-' + e.to) : []")
+    check('import: picture read by OCR', ex == ['PHY101 mid 2026-11-10 09:00-10:30', 'PHY101 final 2027-01-07 12:15-15:15'], pg.text_content('#tistat') + ' ' + str(ex))
+    check('import: text read from the picture can be fixed', pg.locator('.tiraw').count() == 1)
+    pg.keyboard.press('Escape')
+    check('import: Escape closes', pg.locator('.tiovl').count() == 0)
+    check('import: no page errors', not errs, str(errs[:3]))
+    check('import: no missing files', not bad, str(bad[:3]))
+    c.close()
+
+
 def main():
     base = os.environ.get('BASE_URL')
     httpd = None
@@ -791,6 +862,7 @@ def main():
         b = p.chromium.launch(headless=True)
         desktop(b, base)
         study(b, base)
+        timetable(b, base)
         for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE'):
             phone(b, base, {'name': dev, 'ctx': p.devices[dev]})
         land = dict(p.devices['iPhone 13 landscape'])

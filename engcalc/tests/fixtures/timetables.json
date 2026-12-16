@@ -1,0 +1,832 @@
+{
+"finals": "J & Semester: 91 Fall 2026\n\nExam Day Course ID Course Name Start Time End Time\nMonday, 28 Dec, 2026 ENG_201 English For Research Purposes 08:45\\ 11:45\nWednesday, 30 Dec, 2026 MTH106 Linear Algebra 08:45\\ 11:45\nSaturday, 2 Jan, 2027 MTH102 Calculus Il 08:45 \\ 11:45\nSaturday, 9 Jan, 2027 Cs215 Fundamentals of Database Systems 12:15\\ 15:15\nThursday, 14 Jan, 2027 CS102x Fundamentals Of Computing li 08:45\\ 12:45\nSunday, 17 Jan, 2027 cs121 Digital Logic Design 08:45\\ 11:45\n",
+"mids_rooms": "=\nSunday, 8 Nov, 2026 LIT200 Shekespearean Studies 11:00\\B145 0 12:30\nMonday, 9 Nov, 2026 LN203 ‘Second Language Aquisition 13:00 \\ N307 O 14:30\nTuesday, 10 Nov, 2026 TR200 Media Translation 13:00\\N3120 14:30\nWednesday, 11 Nov, 2026 AR200 Arabic Writing Skills II 11:00\\G3150 12:30\nThursday, 12 Nov, 2026 ENG_201 English For Research Purposes 09:00\\ A135 0 10:30\nThursday, 12 Nov, 2026 DSN202L Introduction to Colour Psychology (Languages) 15:00\\ A132 0 16:30\n",
+"mids": "A & Semester: 91 Fall 2026\nExam Day Course ID Course Name Start Time End Time\nSaturday, 7 Nov, 2026 csi21 Digital Logic Design 09:00\\ 10:30\nSunday, 8 Nov, 2026 cs215 Fundamentals of Database Systems, 15:00\\ 16:30\nMonday, 9 Nov, 2026 ENG_201 English For Research Purposes 15:00\\ 16:30\nTuesday, 10 Nov, 2026 MTH102 Calculus II 09:00\\ 10:30\nWednesday, 11 Nov, 2026 Cs102x Fundamentals Of Computing li 13:00\\ 14:30\nThursday, 12 Nov, 2026 MTH106 Linear Algebra 11:00\\ 12:30\n",
+"weekly": "wi Weekly Schedule For Semester: 91 - Fall 2026\nSaturday From 08:00 to 09:30 K1020 ENG _201 Lecture o\nSaturday From 09:30 to 11:00 K209 0 cs215 Lecture A\nSaturday From 14:00 to 15:30 K001 0 MTH102 Tutorial At\nSunday From 08:00 to 09:30 K3120 ENG _201 Lecture o\nSunday From 11:00 to 12:30 G202 A MTH106 Tutorial B1\nMonday From 08:00 to 09:30 K3120 MTH106 Lecture A\nMonday From 09:30 to 11:00 K003 0 cs215 Lab At\nMonday From 11:00 to 12:30 K206 0 cs215 Lecture A\nTuesday From 09:30 to 11:00 C1140 csi21 Lab A\nTuesday From 12:30 to 14:00 K206 0 ENG _201 Lecture o\nTuesday From 15:30 to 17:00 K2030 CS102x Lecture A\nWednesday From 08:00 to 09:30 K106 0 csi121 Lecture A\nWednesday From 09:30 to 11:00 K203 0 MTH106 Lecture A\nWednesday From 11:00 to 12:30 K4100 Cs102x Lab At\nWednesday From 14:00 to 15:30 K206 0 CS102x Work_Shop At\nThursday From 08:00 to 09:30 K1050 MTH102 Lecture A\nThursday From 09:30 to 11:00 K3120 MTH102 Lecture A\nThursday From 11:00 to 12:30 K206 0 csi121 Lecture A\nThursday From 15:30 to 17:00 K1030 CS102x Lecture A\n",
+"calendar": {
+"width": 1179,
+"blocks": [
+{
+"x0": 852,
+"y0": 28,
+"x1": 995,
+"y1": 52,
+"w": 144,
+"h": 25,
+"text": "Gym :\n"
+},
+{
+"x0": 70,
+"y0": 136,
+"x1": 212,
+"y1": 211,
+"w": 143,
+"h": 76,
+"text": "ENG_201 - Lecture\n(0) | K312\n\n8 - 9:30am\n\nK3120\n"
+},
+{
+"x0": 226,
+"y0": 136,
+"x1": 368,
+"y1": 211,
+"w": 143,
+"h": 76,
+"text": "MTH106 - Lecture\n(A) | K312\n\n8 - 9:30am\n\nK3120\n"
+},
+{
+"x0": 538,
+"y0": 136,
+"x1": 681,
+"y1": 211,
+"w": 144,
+"h": 76,
+"text": "CS121 - Lecture (A) |\nK106\n\n8 - 9:30am\n\nK106 O\n"
+},
+{
+"x0": 1008,
+"y0": 136,
+"x1": 1150,
+"y1": 211,
+"w": 143,
+"h": 76,
+"text": "ENG_201 - Lecture\n(0) | K102\n\n8 - 9:30am\n\nK102 0\n"
+},
+{
+"x0": 695,
+"y0": 137,
+"x1": 835,
+"y1": 210,
+"w": 141,
+"h": 74,
+"text": "MTH102 ~ Lecture (A\n| K312\n\n8 - 9:30am\n\nK3120\n"
+},
+{
+"x0": 226,
+"y0": 213,
+"x1": 368,
+"y1": 287,
+"w": 143,
+"h": 75,
+"text": "CS215 - Lab (A1) |\nK003\n\n9:30 - 11am\n\nKO03 O\n"
+},
+{
+"x0": 382,
+"y0": 213,
+"x1": 524,
+"y1": 287,
+"w": 143,
+"h": 75,
+"text": "CS121 - Lab (A) |\nC114\n\n9:30 - 11am\nC1140\n"
+},
+{
+"x0": 538,
+"y0": 213,
+"x1": 681,
+"y1": 288,
+"w": 144,
+"h": 76,
+"text": "MTH106 ~ Lecture\n(A) | K203\n\n9:30 - 11am\n\nK203 0\n"
+},
+{
+"x0": 1008,
+"y0": 213,
+"x1": 1150,
+"y1": 287,
+"w": 143,
+"h": 75,
+"text": "CS215 ~ Lecture (A) |\nK209\n\n9:30 - 11am\n\nK209 O\n"
+},
+{
+"x0": 695,
+"y0": 215,
+"x1": 835,
+"y1": 287,
+"w": 141,
+"h": 73,
+"text": "MTH102 - Lecture (A\n| K312\n\n9:30 - 11am\n\nK3120\n"
+},
+{
+"x0": 70,
+"y0": 290,
+"x1": 212,
+"y1": 365,
+"w": 143,
+"h": 76,
+"text": "MTH106 - Tutorial\n(81) | G202\n\n1am - 12:30pm\nG202 A\n"
+},
+{
+"x0": 226,
+"y0": 290,
+"x1": 368,
+"y1": 365,
+"w": 143,
+"h": 76,
+"text": "CS215 - Lecture (A) |\nK206\n\n11am - 12:30pm\nK206 O\n"
+},
+{
+"x0": 538,
+"y0": 290,
+"x1": 681,
+"y1": 365,
+"w": 144,
+"h": 76,
+"text": "CS102x - Lab (A1) |\nK410\n\n11am - 12:30pm\nK410 O\n"
+},
+{
+"x0": 695,
+"y0": 290,
+"x1": 837,
+"y1": 364,
+"w": 143,
+"h": 75,
+"text": "CS121 - Lecture (A) |\nK206\n\n11am - 12:30pm\nK206 O\n"
+},
+{
+"x0": 382,
+"y0": 367,
+"x1": 524,
+"y1": 441,
+"w": 143,
+"h": 75,
+"text": "ENG_201 - Lecture\n(0) | K206\n\n12:30 - 2pm\n\nK206 O\n"
+},
+{
+"x0": 538,
+"y0": 444,
+"x1": 681,
+"y1": 518,
+"w": 144,
+"h": 75,
+"text": "CS102x - Work_Shop\n(A1) | K206\n\n2 - 3:30pm\n\nK206 O\n"
+},
+{
+"x0": 1008,
+"y0": 446,
+"x1": 1148,
+"y1": 517,
+"w": 141,
+"h": 72,
+"text": "MTH102 - Tutorial\n(A1) | KOO1\n\n2 - 3:30pm\nKO010\n"
+},
+{
+"x0": 382,
+"y0": 521,
+"x1": 524,
+"y1": 595,
+"w": 143,
+"h": 75,
+"text": "CS102x ~ Lecture (A)\n| K203\n\n3:30 - Spm\n\nK203 0\n"
+},
+{
+"x0": 695,
+"y0": 521,
+"x1": 837,
+"y1": 595,
+"w": 143,
+"h": 75,
+"text": "CS102x —- Lecture (A)\n| K103\n\n3:30 - Spm\n\nK103 0\n"
+}
+]
+},
+"words": [
+{
+"text": "=",
+"bbox": {
+"x0": 51,
+"y0": 0,
+"x1": 65,
+"y1": 7
+}
+},
+{
+"text": "Sunday,",
+"bbox": {
+"x0": 20,
+"y0": 64,
+"x1": 73,
+"y1": 79
+}
+},
+{
+"text": "8",
+"bbox": {
+"x0": 79,
+"y0": 64,
+"x1": 86,
+"y1": 76
+}
+},
+{
+"text": "Nov,",
+"bbox": {
+"x0": 92,
+"y0": 64,
+"x1": 121,
+"y1": 77
+}
+},
+{
+"text": "2026",
+"bbox": {
+"x0": 126,
+"y0": 64,
+"x1": 160,
+"y1": 76
+}
+},
+{
+"text": "LIT200",
+"bbox": {
+"x0": 263,
+"y0": 64,
+"x1": 308,
+"y1": 76
+}
+},
+{
+"text": "Shekespearean",
+"bbox": {
+"x0": 372,
+"y0": 64,
+"x1": 477,
+"y1": 78
+}
+},
+{
+"text": "Studies",
+"bbox": {
+"x0": 482,
+"y0": 64,
+"x1": 533,
+"y1": 76
+}
+},
+{
+"text": "11:00\\B145",
+"bbox": {
+"x0": 797,
+"y0": 64,
+"x1": 883,
+"y1": 76
+}
+},
+{
+"text": "0",
+"bbox": {
+"x0": 888,
+"y0": 64,
+"x1": 899,
+"y1": 76
+}
+},
+{
+"text": "12:30",
+"bbox": {
+"x0": 948,
+"y0": 64,
+"x1": 985,
+"y1": 76
+}
+},
+{
+"text": "Monday,",
+"bbox": {
+"x0": 20,
+"y0": 99,
+"x1": 77,
+"y1": 113
+}
+},
+{
+"text": "9",
+"bbox": {
+"x0": 82,
+"y0": 99,
+"x1": 90,
+"y1": 110
+}
+},
+{
+"text": "Nov,",
+"bbox": {
+"x0": 96,
+"y0": 99,
+"x1": 124,
+"y1": 112
+}
+},
+{
+"text": "2026",
+"bbox": {
+"x0": 130,
+"y0": 99,
+"x1": 163,
+"y1": 110
+}
+},
+{
+"text": "LN203",
+"bbox": {
+"x0": 263,
+"y0": 99,
+"x1": 306,
+"y1": 110
+}
+},
+{
+"text": "‘Second",
+"bbox": {
+"x0": 372,
+"y0": 99,
+"x1": 424,
+"y1": 110
+}
+},
+{
+"text": "Language",
+"bbox": {
+"x0": 430,
+"y0": 99,
+"x1": 496,
+"y1": 113
+}
+},
+{
+"text": "Aquisition",
+"bbox": {
+"x0": 501,
+"y0": 99,
+"x1": 567,
+"y1": 113
+}
+},
+{
+"text": "13:00",
+"bbox": {
+"x0": 797,
+"y0": 99,
+"x1": 834,
+"y1": 110
+}
+},
+{
+"text": "\\",
+"bbox": {
+"x0": 838,
+"y0": 99,
+"x1": 844,
+"y1": 110
+}
+},
+{
+"text": "N307",
+"bbox": {
+"x0": 849,
+"y0": 99,
+"x1": 884,
+"y1": 110
+}
+},
+{
+"text": "O",
+"bbox": {
+"x0": 889,
+"y0": 99,
+"x1": 900,
+"y1": 110
+}
+},
+{
+"text": "14:30",
+"bbox": {
+"x0": 948,
+"y0": 99,
+"x1": 985,
+"y1": 110
+}
+},
+{
+"text": "Tuesday,",
+"bbox": {
+"x0": 19,
+"y0": 133,
+"x1": 78,
+"y1": 148
+}
+},
+{
+"text": "10",
+"bbox": {
+"x0": 84,
+"y0": 133,
+"x1": 100,
+"y1": 145
+}
+},
+{
+"text": "Nov,",
+"bbox": {
+"x0": 105,
+"y0": 133,
+"x1": 134,
+"y1": 147
+}
+},
+{
+"text": "2026",
+"bbox": {
+"x0": 139,
+"y0": 133,
+"x1": 173,
+"y1": 145
+}
+},
+{
+"text": "TR200",
+"bbox": {
+"x0": 257,
+"y0": 129,
+"x1": 306,
+"y1": 152
+}
+},
+{
+"text": "Media",
+"bbox": {
+"x0": 373,
+"y0": 133,
+"x1": 414,
+"y1": 145
+}
+},
+{
+"text": "Translation",
+"bbox": {
+"x0": 418,
+"y0": 133,
+"x1": 491,
+"y1": 145
+}
+},
+{
+"text": "13:00\\N3120",
+"bbox": {
+"x0": 797,
+"y0": 133,
+"x1": 900,
+"y1": 145
+}
+},
+{
+"text": "14:30",
+"bbox": {
+"x0": 948,
+"y0": 133,
+"x1": 985,
+"y1": 145
+}
+},
+{
+"text": "Wednesday,",
+"bbox": {
+"x0": 19,
+"y0": 168,
+"x1": 101,
+"y1": 183
+}
+},
+{
+"text": "11",
+"bbox": {
+"x0": 107,
+"y0": 168,
+"x1": 120,
+"y1": 179
+}
+},
+{
+"text": "Nov,",
+"bbox": {
+"x0": 128,
+"y0": 168,
+"x1": 157,
+"y1": 181
+}
+},
+{
+"text": "2026",
+"bbox": {
+"x0": 163,
+"y0": 168,
+"x1": 196,
+"y1": 180
+}
+},
+{
+"text": "AR200",
+"bbox": {
+"x0": 262,
+"y0": 164,
+"x1": 307,
+"y1": 186
+}
+},
+{
+"text": "Arabic",
+"bbox": {
+"x0": 372,
+"y0": 168,
+"x1": 415,
+"y1": 179
+}
+},
+{
+"text": "Writing",
+"bbox": {
+"x0": 420,
+"y0": 168,
+"x1": 467,
+"y1": 183
+}
+},
+{
+"text": "Skills",
+"bbox": {
+"x0": 473,
+"y0": 168,
+"x1": 507,
+"y1": 180
+}
+},
+{
+"text": "II",
+"bbox": {
+"x0": 513,
+"y0": 168,
+"x1": 519,
+"y1": 179
+}
+},
+{
+"text": "11:00\\G3150",
+"bbox": {
+"x0": 797,
+"y0": 168,
+"x1": 900,
+"y1": 180
+}
+},
+{
+"text": "12:30",
+"bbox": {
+"x0": 948,
+"y0": 168,
+"x1": 985,
+"y1": 179
+}
+},
+{
+"text": "Thursday,",
+"bbox": {
+"x0": 19,
+"y0": 203,
+"x1": 85,
+"y1": 217
+}
+},
+{
+"text": "12",
+"bbox": {
+"x0": 91,
+"y0": 203,
+"x1": 106,
+"y1": 214
+}
+},
+{
+"text": "Nov,",
+"bbox": {
+"x0": 112,
+"y0": 203,
+"x1": 141,
+"y1": 216
+}
+},
+{
+"text": "2026",
+"bbox": {
+"x0": 146,
+"y0": 203,
+"x1": 180,
+"y1": 214
+}
+},
+{
+"text": "ENG_201",
+"bbox": {
+"x0": 263,
+"y0": 202,
+"x1": 324,
+"y1": 216
+}
+},
+{
+"text": "English",
+"bbox": {
+"x0": 373,
+"y0": 203,
+"x1": 421,
+"y1": 217
+}
+},
+{
+"text": "For",
+"bbox": {
+"x0": 427,
+"y0": 203,
+"x1": 449,
+"y1": 214
+}
+},
+{
+"text": "Research",
+"bbox": {
+"x0": 453,
+"y0": 203,
+"x1": 516,
+"y1": 214
+}
+},
+{
+"text": "Purposes",
+"bbox": {
+"x0": 522,
+"y0": 203,
+"x1": 586,
+"y1": 217
+}
+},
+{
+"text": "09:00\\",
+"bbox": {
+"x0": 796,
+"y0": 202,
+"x1": 844,
+"y1": 214
+}
+},
+{
+"text": "A135",
+"bbox": {
+"x0": 848,
+"y0": 203,
+"x1": 883,
+"y1": 214
+}
+},
+{
+"text": "0",
+"bbox": {
+"x0": 888,
+"y0": 202,
+"x1": 899,
+"y1": 214
+}
+},
+{
+"text": "10:30",
+"bbox": {
+"x0": 948,
+"y0": 203,
+"x1": 985,
+"y1": 214
+}
+},
+{
+"text": "Thursday,",
+"bbox": {
+"x0": 19,
+"y0": 237,
+"x1": 85,
+"y1": 252
+}
+},
+{
+"text": "12",
+"bbox": {
+"x0": 91,
+"y0": 237,
+"x1": 106,
+"y1": 249
+}
+},
+{
+"text": "Nov,",
+"bbox": {
+"x0": 112,
+"y0": 237,
+"x1": 141,
+"y1": 250
+}
+},
+{
+"text": "2026",
+"bbox": {
+"x0": 146,
+"y0": 237,
+"x1": 180,
+"y1": 249
+}
+},
+{
+"text": "DSN202L",
+"bbox": {
+"x0": 263,
+"y0": 237,
+"x1": 327,
+"y1": 249
+}
+},
+{
+"text": "Introduction",
+"bbox": {
+"x0": 373,
+"y0": 237,
+"x1": 453,
+"y1": 249
+}
+},
+{
+"text": "to",
+"bbox": {
+"x0": 458,
+"y0": 238,
+"x1": 471,
+"y1": 249
+}
+},
+{
+"text": "Colour",
+"bbox": {
+"x0": 477,
+"y0": 237,
+"x1": 522,
+"y1": 249
+}
+},
+{
+"text": "Psychology",
+"bbox": {
+"x0": 527,
+"y0": 237,
+"x1": 605,
+"y1": 252
+}
+},
+{
+"text": "(Languages)",
+"bbox": {
+"x0": 610,
+"y0": 237,
+"x1": 692,
+"y1": 252
+}
+},
+{
+"text": "15:00\\",
+"bbox": {
+"x0": 797,
+"y0": 237,
+"x1": 863,
+"y1": 249
+}
+},
+{
+"text": "A132",
+"bbox": {
+"x0": 867,
+"y0": 237,
+"x1": 882,
+"y1": 249
+}
+},
+{
+"text": "0",
+"bbox": {
+"x0": 888,
+"y0": 237,
+"x1": 899,
+"y1": 249
+}
+},
+{
+"text": "16:30",
+"bbox": {
+"x0": 948,
+"y0": 237,
+"x1": 985,
+"y1": 249
+}
+}
+]
+}

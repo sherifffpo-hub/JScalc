@@ -218,7 +218,7 @@ F.sym = x => {
   if (typeof x !== 'number' || !isFinite(x) || x === 0) return null;
   const q = F.frac(x / Math.PI); if (q && q.length < 7) return q.replace(/^(−?)1\//, '$1π/').replace(/^(−?\d+)\//, '$1π/');
   if (Number.isInteger(N.clean(x / Math.PI)) && Math.abs(x / Math.PI) < 100) return (N.clean(x / Math.PI) === 1 ? '' : N.clean(x / Math.PI)) + 'π';
-  for (const s of [2, 3, 5, 6, 7]){ const r = x / Math.sqrt(s), q2 = F.frac(r); if (Number.isInteger(N.clean(r)) && Math.abs(r) < 50) return (N.clean(r) === 1 ? '' : N.clean(r)) + '√' + s; if (q2 && q2.length < 6) return q2.replace('/', '√' + s + '/'); }
+  for (const s of [2, 3, 5, 6, 7]){ const r = x / Math.sqrt(s), q2 = F.frac(r); if (Number.isInteger(N.clean(r)) && Math.abs(r) < 50) return (N.clean(r) === 1 ? '' : N.clean(r)) + '√' + s; if (q2 && q2.length < 6) return q2.replace('/', '√' + s + '/').replace(/^(−?)1√/, '$1√'); }
   return null;
 };
 
