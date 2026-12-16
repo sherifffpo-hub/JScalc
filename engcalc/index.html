@@ -608,6 +608,16 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;g
 .l3stage canvas{display:block;cursor:grab;touch-action:none}
 #v-circuit{position:relative}
 .simgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,2.2fr) minmax(0,1fr);gap:8px;padding:8px;direction:ltr;position:relative}
+.shole{position:absolute;z-index:6;pointer-events:none;transform:translate(-50%,-140%);background:#111827ee;color:#fde68a;font:600 12px/1.3 ui-monospace,monospace;padding:3px 7px;border-radius:6px;white-space:nowrap;border:1px solid #fbbf2455}
+.shole[hidden],.sguide[hidden]{display:none}
+.sguide{position:absolute;left:10px;top:10px;z-index:7;width:min(340px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;background:#0f172af2;color:#e5e7eb;border:1px solid #334155;border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px #0006;font-size:13px}
+.sguide .sgk{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8}
+.sguide h4{margin:4px 0 6px;font-size:15px;color:#fff}
+.sguide .sgd{line-height:1.5}.sguide .sgd ul{margin:4px 0;padding-left:18px}
+.sguide .h{display:inline-block;font:700 11.5px ui-monospace,monospace;background:#facc15;color:#111;border-radius:4px;padding:0 4px;margin:0 1px}
+.sguide .sgnav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.sguide .sgnav select{flex:1;min-width:90px;max-width:100%;padding:3px 6px;font-size:12px}
+.sguide .xbtn{margin-left:auto}
 .spbench{grid-column:1;grid-row:1;position:relative}.spser{grid-column:1;grid-row:2}
 /* the code is a drawer that slides over the bench: click the Arduino to open it */
 .spcode{grid-column:1;grid-row:1;justify-self:start;align-self:stretch;position:relative;z-index:5;width:min(620px,100%);min-height:0;transform:translateX(calc(-100% - 20px));opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s;box-shadow:0 18px 50px #000a;background:var(--panel)}
@@ -1113,38 +1123,38 @@ body.study #angle{display:none}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/core.js?v=20261216e"></script>
+<script src="js/core.js?v=20261216f"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261216e"></script>
-<script src="js/logic.js?v=20261216e"></script>
-<script src="js/keyboard.js?v=20261216e"></script>
-<script src="js/calc.js?v=20261216e"></script>
-<script src="js/graph.js?v=20261216e"></script>
-<script src="js/solve.js?v=20261216e"></script>
+<script src="js/space.js?v=20261216f"></script>
+<script src="js/logic.js?v=20261216f"></script>
+<script src="js/keyboard.js?v=20261216f"></script>
+<script src="js/calc.js?v=20261216f"></script>
+<script src="js/graph.js?v=20261216f"></script>
+<script src="js/solve.js?v=20261216f"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/devcalc.js?v=20261216e"></script>
-<script src="js/circuit.js?v=20261216e"></script>
-<script src="js/logic3d.js?v=20261216e"></script>
-<script src="js/elecsolve.js?v=20261216e"></script>
-<script src="js/elec.js?v=20261216e"></script>
-<script src="js/complib.js?v=20261216e"></script>
-<script src="js/hwnet.js?v=20261216e"></script>
-<script src="js/ink.js?v=20261216e"></script>
-<script src="js/reco.js?v=20261216e"></script>
-<script src="js/notes.js?v=20261216e"></script>
-<script src="js/mechcalc.js?v=20261216e"></script>
-<script src="js/mech.js?v=20261216e"></script>
-<script src="js/tools.js?v=20261216e"></script>
-<script src="js/dev.js?v=20261216e"></script>
-<script src="js/lab-fig.js?v=20261216e"></script>
-<script src="js/lab.js?v=20261216e"></script>
-<script src="js/sim3d.js?v=20261216e"></script>
-<script src="js/study-core.js?v=20261216e"></script>
-<script src="js/cloud.js?v=20261216e"></script>
-<script src="js/avatar.js?v=20261216e"></script>
-<script src="js/study.js?v=20261216e"></script>
-<script src="js/social.js?v=20261216e"></script>
-<script src="js/app.js?v=20261216e"></script>
+<script src="js/devcalc.js?v=20261216f"></script>
+<script src="js/circuit.js?v=20261216f"></script>
+<script src="js/logic3d.js?v=20261216f"></script>
+<script src="js/elecsolve.js?v=20261216f"></script>
+<script src="js/elec.js?v=20261216f"></script>
+<script src="js/complib.js?v=20261216f"></script>
+<script src="js/hwnet.js?v=20261216f"></script>
+<script src="js/ink.js?v=20261216f"></script>
+<script src="js/reco.js?v=20261216f"></script>
+<script src="js/notes.js?v=20261216f"></script>
+<script src="js/mechcalc.js?v=20261216f"></script>
+<script src="js/mech.js?v=20261216f"></script>
+<script src="js/tools.js?v=20261216f"></script>
+<script src="js/dev.js?v=20261216f"></script>
+<script src="js/lab-fig.js?v=20261216f"></script>
+<script src="js/lab.js?v=20261216f"></script>
+<script src="js/sim3d.js?v=20261216f"></script>
+<script src="js/study-core.js?v=20261216f"></script>
+<script src="js/cloud.js?v=20261216f"></script>
+<script src="js/avatar.js?v=20261216f"></script>
+<script src="js/study.js?v=20261216f"></script>
+<script src="js/social.js?v=20261216f"></script>
+<script src="js/app.js?v=20261216f"></script>
 </body>
 </html>

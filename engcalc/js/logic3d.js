@@ -12,7 +12,7 @@ let partM = new Map(), wireM = [], hits = [];
 const box = document.createElement('div');
 box.className = 'l3d'; box.hidden = true;
 box.innerHTML = `<div class="l3bar"><b>Logic circuit in 3D</b><span class="l3hint">Click a switch to flip it · drag to turn · wheel or pinch to zoom · right-drag to move</span>
- <button class="btn sm" id="l3fit">Fit</button><button class="btn sm" id="l3ino" title="Make an Arduino sketch from this circuit and run it in the simulator">Build on Arduino</button><button class="btn sm" id="l3x" aria-label="Close the 3D view">Close</button></div>
+ <button class="btn sm" id="l3fit">Fit</button><button class="btn sm" id="l3bb" title="Put this circuit on a breadboard as 74HC chips, with a step-by-step wiring guide">Build on breadboard</button><button class="btn sm" id="l3ino" title="Make an Arduino sketch from this circuit and run it in the simulator">Build on Arduino</button><button class="btn sm" id="l3x" aria-label="Close the 3D view">Close</button></div>
  <div class="l3stage" id="l3stage"><div class="sload">Loading 3D…</div></div>`;
 host.appendChild(box);
 const stage = box.querySelector('#l3stage');
@@ -221,6 +221,7 @@ function show(){
 function hide(){ box.hidden = true; open = false; }
 box.querySelector('#l3x').onclick = hide;
 box.querySelector('#l3fit').onclick = () => fit();
+box.querySelector('#l3bb').onclick = () => { hide(); toBreadboard(); };
 box.querySelector('#l3ino').onclick = () => { hide(); toArduino(); };
 document.addEventListener('keydown', e => { if (open && e.key === 'Escape') hide(); });
 
@@ -292,7 +293,139 @@ function toArduino(){
   setTimeout(() => { EC.sim.load(r.code, r.parts); EC.toast && EC.toast(`On the Arduino: inputs ${r.pins.ins.map(x => x.join(' → ')).join(', ')} · outputs ${r.pins.outs.map(x => x.join(' → ')).join(', ')}`); }, 120);
 }
 
+/* ---------- the drawing as 74HC chips on a breadboard, with a step-by-step guide ---------- */
+const CHIPOF = {AND: '74HC08', OR: '74HC32', XOR: '74HC86', NAND: '74HC00', NOR: '74HC02', NOT: '74HC04'};
+const PINNAMES = t => t === 'NOT' ? ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'] : t === 'NOR' ? ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'] : ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
+const SIZES = [['half', 30], ['full', 63], ['long', 126]];
+function breadboard(C){
+  C = C || EC.circuit.get();
+  const ins = C.parts.filter(p => p.t === 'IN').sort((a, b) => a.y - b.y || a.x - b.x);
+  const outs = C.parts.filter(p => p.t === 'OUT').sort((a, b) => a.y - b.y || a.x - b.x);
+  const gates = C.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT' && CHIPOF[p.t === 'XNOR' ? 'XOR' : p.t]);
+  if (!ins.length && !outs.length) throw new Error('Add inputs and outputs to the circuit first');
+  const src = {}; C.wires.forEach(w => { (src[w.b] = src[w.b] || [])[w.p] = w.a; });
+  const lab = (p, d) => String(p.lab || d);
+  // every gate becomes one gate of a chip; an XNOR is an XOR and then a NOT
+  const slots = [];   // {kind, gate, from:[signal ids], sig: signal id it drives}
+  gates.forEach(g => {
+    if (g.t === 'XNOR'){ slots.push({kind: 'XOR', g, from: [src[g.id] && src[g.id][0], src[g.id] && src[g.id][1]], sig: g.id + '~x'}); slots.push({kind: 'NOT', g, from: [g.id + '~x'], sig: g.id}); }
+    else slots.push({kind: g.t, g, from: g.t === 'NOT' ? [src[g.id] && src[g.id][0]] : [src[g.id] && src[g.id][0], src[g.id] && src[g.id][1]], sig: g.id});
+  });
+  const chips = [];
+  for (const k of ['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR']){
+    const ss = slots.filter(s => s.kind === k), per = k === 'NOT' ? 6 : 4;
+    for (let i = 0; i < ss.length; i += per) chips.push({kind: k, chip: CHIPOF[k], gates: ss.slice(i, i + per)});
+  }
+  // columns from the left: switches, chips, then LEDs
+  let col = 2;
+  const sw = ins.map(p => { const c = col; col += 4; return {p, c}; });
+  chips.forEach(ch => { ch.c = col; col += 9; });
+  const led = outs.map(p => { const c = col; col += 7; return {p, c}; });
+  const need = col + 1, size = (SIZES.find(s => s[1] >= need) || [null])[0];
+  if (!size) throw new Error(`This circuit needs ${need} breadboard columns; the longest board here has 126. Try fewer gates.`);
+  const N = SIZES.find(s => s[0] === size)[1];
+  const railHas = c => ((c - 1) % 63) % 6 !== 5;
+  // which strip each hole is on, the holes taken, and a free hole in a strip
+  const occ = new Set();
+  const take = id => { occ.add(id); return id; };
+  const stripHole = (side, c) => { const rows = side === 'L' ? ['a', 'b', 'c', 'd', 'e'] : ['j', 'i', 'h', 'g', 'f']; const r = rows.find(r => !occ.has(r + c)); return r ? take(r + c) : null; };
+  const railHole = (rail, c) => { for (let d = 0; d < N; d++) for (const q of [c + d, c - d]){ if (q < 1 || q > N || !railHas(q) || (N > 63 && (q > 63) !== (c > 63))) continue; if (!occ.has(rail + q)) return take(rail + q); } return null; };
+  const H = id => `<b class="h">${id}</b>`;
+  const parts = [], wires = [], steps = [];
+  const step = (t, d) => { steps.push({t, d}); return steps.length - 1; };
+  const wire = (a, b, c, st) => wires.push({a, b, c, step: st});
+  const RED = 0xe53935, BLK = 0x212121, COLS = [0x1e88e5, 0x43a047, 0xfdd835, 0xfb8c00, 0x8e24aa, 0x00acc1, 0xf06292, 0x8d6e63, 0xffffff];
+  // step 0: power to the rails
+  const s0 = step('Power the rails', '');
+  const p5 = railHole('bp', 1), pg = railHole('bn', 1), b5a = railHole('bp', 3), b5b = railHole('tp', 3), bga = railHole('bn', 4), bgb = railHole('tn', 4);
+  wire('h:5V', 'bb:' + p5, RED, s0); wire('h:GND', 'bb:' + pg, BLK, s0); wire('bb:' + b5a, 'bb:' + b5b, RED, s0); wire('bb:' + bga, 'bb:' + bgb, BLK, s0);
+  let pd = `Arduino <b>5V</b> → ${H(p5)} (bottom + rail) and <b>GND</b> → ${H(pg)} (bottom − rail). Then join the rails: ${H(b5a)} → ${H(b5b)} (+) and ${H(bga)} → ${H(bgb)} (−). Red is +5 V, black is ground.`;
+  if (N > 63){
+    const x = [['bp', 'tp'], ['bn', 'tn']].flatMap(([b, t]) => [[b, railHole(b, 62), railHole(b, 65)], [t, railHole(t, 62), railHole(t, 65)]]);
+    x.forEach(([r, a, b]) => wire('bb:' + a, 'bb:' + b, r.endsWith('p') ? RED : BLK, s0));
+    pd += ` This long board's rails stop in the middle, so bridge them too: ${x.map(([, a, b]) => H(a) + '→' + H(b)).join(', ')}.`;
+  }
+  steps[s0].d = pd;
+  // where each signal can be picked up: the strip it is on
+  const at = {};     // signal id -> [{side, c, hole it sits in}]
+  const sink = [];   // [{sig, side, c, what}]
+  // chips
+  chips.forEach((ch, i) => {
+    const names = PINNAMES(ch.kind), c = ch.c;
+    const hole = n => n <= 7 ? 'f' + (c + n - 1) : 'e' + (c + 14 - n);
+    for (let n = 1; n <= 14; n++) occ.add(hole(n));
+    ch.id = 'lb_ic' + i; ch.hole = hole; ch.pin = nm => names.indexOf(nm) + 1;
+    const st = step(`Place chip ${i + 1}: ${ch.chip} (${ch.kind})`, `Push the ${ch.chip} across the middle channel, notch to the left: pin 1 in ${H(hole(1))}, pin 7 in ${H(hole(7))}, pin 8 in ${H(hole(8))}, pin 14 in ${H(hole(14))}. It holds ${ch.kind === 'NOT' ? 'six' : 'four'} ${ch.kind} gates; ${ch.gates.length} ${ch.gates.length === 1 ? 'is' : 'are'} used here.`);
+    parts.push({t: 'ic', id: ch.id, at: ['v', hole(14)], p: {chip: ch.chip}, step: st});
+    ch.gates.forEach((g, j) => {
+      const n = j + 1, y = ch.pin(n + 'Y'), a = ch.pin(n + 'A'), b = ch.kind === 'NOT' ? 0 : ch.pin(n + 'B');
+      const side = q => q <= 7 ? 'R' : 'L';
+      (at[g.sig] = at[g.sig] || []).push({side: side(y), c: q2c(c, y), what: `${ch.chip} pin ${y} (${n}Y)`});
+      sink.push({sig: g.from[0], side: side(a), c: q2c(c, a), what: `${ch.chip} pin ${a} (${n}A)`});
+      if (b) sink.push({sig: g.from[1], side: side(b), c: q2c(c, b), what: `${ch.chip} pin ${b} (${n}B)`});
+      g.pins = {y, a, b};
+    });
+  });
+  // the chips' power
+  if (chips.length){
+    const st = step('Power the chips', '');
+    const L = chips.map(ch => { const v = stripHole('L', ch.c), vr = railHole('tp', ch.c), g = stripHole('R', ch.c + 6), gr = railHole('bn', ch.c + 6); wire('bb:' + v, 'bb:' + vr, RED, st); wire('bb:' + g, 'bb:' + gr, BLK, st); return `${ch.chip}: pin 14 (VCC) ${H(v)} → ${H(vr)}, pin 7 (GND) ${H(g)} → ${H(gr)}`; });
+    steps[st].d = 'Every chip needs +5 V on pin 14 and ground on pin 7, or it does nothing.<ul>' + L.map(x => `<li>${x}</li>`).join('') + '</ul>';
+  }
+  // the switches: the middle leg is the signal, one side to +5 V and the other to ground
+  sw.forEach(({p, c}, i) => {
+    const st = step(`Input ${lab(p, 'IN' + (i + 1))}: a slide switch`, '');
+    ['c' + c, 'c' + (c + 1), 'c' + (c + 2)].forEach(take);
+    parts.push({t: 'switch', id: 'lb_in' + i, at: ['pin', 'c' + (c + 1)], p: {on: p.v ? 1 : 0}, step: st});
+    const v = stripHole('L', c), vr = railHole('tp', c), g = stripHole('L', c + 2), gr = railHole('tn', c + 2);
+    wire('bb:' + v, 'bb:' + vr, RED, st); wire('bb:' + g, 'bb:' + gr, BLK, st);
+    steps[st].d = `Legs in ${H('c' + c)}, ${H('c' + (c + 1))}, ${H('c' + (c + 2))}. Wire ${H(v)} → ${H(vr)} (+5 V) and ${H(g)} → ${H(gr)} (ground). The middle leg, column ${c + 1}, is input <b>${lab(p, 'IN' + (i + 1))}</b>: 1 when the switch is on, 0 when it is off.`;
+    (at[p.id] = at[p.id] || []).push({side: 'L', c: c + 1, what: `switch ${lab(p, 'IN' + (i + 1))}`});
+  });
+  // the LEDs: signal → 330 Ω → LED → ground
+  const ledCol = ['red', 'green', 'yellow', 'blue', 'white', 'orange'];
+  const ledSteps = led.map(({p, c}, i) => {
+    const st = step(`Output ${lab(p, 'OUT' + (i + 1))}: an LED`, '');
+    ['h' + c, 'h' + (c + 4), 'i' + (c + 4), 'i' + (c + 5)].forEach(take);
+    parts.push({t: 'resistor', id: 'lb_r' + i, at: ['pin', 'h' + c], p: {ohm: 330}, step: st});
+    parts.push({t: 'led', id: 'lb_out' + i, at: ['pin', 'i' + (c + 4)], p: {color: ledCol[i % ledCol.length]}, step: st});
+    const g = stripHole('R', c + 5), gr = railHole('bn', c + 5);
+    wire('bb:' + g, 'bb:' + gr, BLK, st);
+    steps[st].d = `A 330 Ω resistor from ${H('h' + c)} to ${H('h' + (c + 4))}, the LED's long leg (+) in ${H('i' + (c + 4))} and its short leg in ${H('i' + (c + 5))}, then ${H(g)} → ${H(gr)} to ground. Column ${c} is where output <b>${lab(p, 'OUT' + (i + 1))}</b> comes in.`;
+    sink.push({sig: (src[p.id] || [])[0], side: 'R', c, what: `LED ${lab(p, 'OUT' + (i + 1))}`, led: i});
+    return st;
+  });
+  // signal wires, one step for each signal: a chain from where it is made to every place it goes
+  const gnum = {}, gcnt = {}; gates.forEach(g => { gcnt[g.t] = (gcnt[g.t] || 0) + 1; gnum[g.id] = g.t + ' ' + gcnt[g.t]; });
+  const nameOf = id => { const q = C.parts.find(x => x.id === id); if (q) return q.t === 'IN' ? lab(q, 'input') : gnum[q.id] + ' output'; return gnum[String(id).replace('~x', '')] + ' (its XOR half)'; };
+  const order = [...ins.map(p => p.id), ...slots.map(s => s.sig)];
+  let ci = 0; const unwired = [];
+  order.forEach(sig => {
+    const from = at[sig], to = sink.filter(k => k.sig === sig && k.sig != null);
+    if (!from || !to.length) return;
+    const st = step(`Wire signal ${nameOf(sig)}`, ''), col2 = COLS[ci++ % COLS.length];
+    const pts = [from[0], ...to.sort((a, b) => a.c - b.c)], L = [];
+    for (let k = 1; k < pts.length; k++){
+      const a = stripHole(pts[k - 1].side, pts[k - 1].c), b = stripHole(pts[k].side, pts[k].c);
+      if (!a || !b){ unwired.push(pts[k].what); continue; }
+      wire('bb:' + a, 'bb:' + b, col2, st); L.push(`${H(a)} → ${H(b)} <span class="sgw">${pts[k].what}</span>`);
+    }
+    steps[st].d = `From ${from[0].what} (column ${from[0].c}):<ul>${L.map(x => `<li>${x}</li>`).join('')}</ul>` + (pts.length > 2 ? 'Each wire starts in the column the last one ended in, so the signal hops from one to the next.' : '');
+  });
+  sink.filter(k => k.sig == null).forEach(k => unwired.push(k.what));
+  steps.push({t: 'Try it', d: `Flip the switches on the bench (click them) and watch the LEDs follow the truth table.${unwired.length ? ` <b>Not connected in the drawing:</b> ${unwired.join(', ')}; an open input reads as 0 here, but on a real chip it floats, so tie it to ground.` : ''} Press <b>Show all</b> to see every part at once.`});
+  return {code: '// Built from the Logic screen: the chips do the logic, the Arduino only gives 5 V and GND.\nvoid setup() {\n}\n\nvoid loop() {\n}\n', parts, wires, bb: {size, wires: 'manual', split: false},
+    guide: {title: 'Logic on a breadboard', steps, cur: 0, open: true}, chips: chips.map(c => c.chip), ledSteps};
+}
+const q2c = (c, n) => n <= 7 ? c + n - 1 : c + 14 - n;
+function toBreadboard(){
+  let r;
+  try { r = breadboard(); } catch (e){ EC.toast && EC.toast(e.message); return; }
+  EC.go('sim');
+  setTimeout(() => { EC.sim.loadProject(r); EC.toast && EC.toast(`${r.chips.length} chip${r.chips.length === 1 ? '' : 's'} on a ${r.bb.size} breadboard · press Next to wire it step by step`); }, 120);
+}
+
 // screen position of a part (used by the tests to click it like a person)
 function screenOf(id){ const r = partM.get(id); if (!r) return null; const v = new T.Vector3(); (r.lever || r.g).getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return {x: b.left + (v.x + 1) / 2 * b.width, y: b.top + (1 - v.y) / 2 * b.height}; }
-EC.logic3d = {show, hide, sketch, toArduino, screenOf, get ready(){ return !!(renderer && root); }, get open(){ return open; }, get scene(){ return scene; }};
+EC.logic3d = {show, hide, sketch, toArduino, breadboard, toBreadboard, screenOf, get ready(){ return !!(renderer && root); }, get open(){ return open; }, get scene(){ return scene; }};
 })();

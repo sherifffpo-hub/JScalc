@@ -414,6 +414,46 @@ void loop(){}`, [{t:'sr595',id:'s',x:100,z:0,p:{}},{t:'ic',id:'i',x:60,z:70,p:{}
     pg.click('#l3ino'); pg.wait_for_function("EC.sim.rt && !EC.sim.rt.done && EC.sim.project.parts.length === 5", timeout=15000); pg.wait_for_timeout(1200)
     check('logic → Arduino: runs with switches and LEDs', pg.evaluate("EC.sim.rt.pinOut(6)") == 1 and pg.evaluate("EC.sim.rt.pinOut(5)") == 0, pg.inner_text('#arout')[:120])
     check('logic → Arduino: prints the truth table line', '1 1 0 | 0 1' in pg.inner_text('#arout'), pg.inner_text('#arout')[:120])
+    # logic → 74HC chips on a breadboard, with the step-by-step guide
+    go(pg, 'circuit'); pg.evaluate("EC.circuit.load('fa')")
+    pg.click('#cbb'); pg.wait_for_function("EC.sim.ready && EC.sim.project.guide && EC.sim.project.parts.some(q => q.t === 'ic')", timeout=15000); pg.wait_for_timeout(1200)
+    info = pg.evaluate("({n: EC.sim.bbInfo().n, chips: EC.sim.project.parts.filter(q => q.t === 'ic').map(q => q.p.chip).join(','), steps: EC.sim.project.guide.steps.length, w: EC.sim.project.wires.length})")
+    check('logic → breadboard: 3 chips on a full board', info['n'] == 63 and info['chips'] == '74HC08,74HC32,74HC86', str(info))
+    check('logic → breadboard: guide opens at step 0', pg.locator('#arguide').is_visible() and 'Power the rails' in pg.inner_text('#arguide h4'))
+    nshown = lambda: pg.evaluate("EC.sim.project.parts.filter(q => !EC.sim.project.guide.open || q.step == null || q.step <= EC.sim.project.guide.cur).length")
+    n0 = nshown(); pg.click('#arguide [data-g=next]'); pg.wait_for_timeout(300)
+    check('logic → breadboard: Next places the first chip', nshown() == n0 + 1 and '74HC08' in pg.inner_text('#arguide h4'), pg.inner_text('#arguide h4'))
+    pg.click('#arguide [data-g=prev]'); pg.wait_for_timeout(200)
+    check('logic → breadboard: Back goes back', 'Power the rails' in pg.inner_text('#arguide h4'))
+    check('logic → breadboard: steps name holes', pg.locator('#arguide .h').count() >= 4)
+    pg.click('#arguide [data-g=all]'); pg.wait_for_timeout(500)
+    ids = pg.evaluate("EC.sim.project.parts.filter(q => q.t === 'switch').map(q => q.id)")
+    rows = []
+    for m in range(8):
+        for i, sid in enumerate(ids):
+            want = (m >> (2 - i)) & 1
+            if pg.evaluate(f"EC.sim.project.parts.find(q => q.id === '{sid}').p.on") != want:
+                sp = pg.evaluate(f"EC.sim.screenOf('{sid}', 'toggle')"); pg.mouse.click(sp['x'], sp['y']); pg.wait_for_timeout(120)
+        pg.wait_for_timeout(120)
+        rows.append(pg.evaluate("EC.sim.project.parts.filter(q => q.t === 'led').map(l => EC.sim.level(l.p.pin)).join('')"))
+    check('logic → breadboard: the chips give the full adder truth table', rows == ['00', '10', '10', '01', '10', '01', '01', '11'], str(rows))
+    # breadboard options and a wire drawn by hand
+    pg.click('#arbb'); pg.wait_for_timeout(200)
+    for sz in ('mini', 'long', 'half'):
+        pg.select_option('[data-bo=size]', sz); pg.wait_for_timeout(250)
+        check(f'breadboard: size {sz}', pg.evaluate('EC.sim.bbInfo().n') == {'mini': 17, 'long': 126, 'half': 30}[sz])
+    pg.select_option('[data-bo=color]', 'blue'); pg.select_option('[data-bo=style]', 'flat'); pg.wait_for_timeout(250)
+    check('breadboard: colour and wire look saved', pg.evaluate("EC.sim.project.bb.color + EC.sim.project.bb.style") == 'blueflat')
+    if pg.locator('[data-bo=size]').is_visible(): pg.click('#arbb')
+    xz = pg.evaluate("EC.sim.holeXZ('c25')"); pg.evaluate(f"EC.sim.zoomTo({xz[0]}, {xz[1]}, 160)"); pg.wait_for_timeout(300)
+    nw = pg.evaluate('EC.sim.project.wires.length')
+    a = pg.evaluate("EC.sim.holeScreen('c25')"); b2 = pg.evaluate("EC.sim.holeScreen('h27')")
+    pg.mouse.move(a['x'], a['y']); pg.mouse.down()
+    for k in range(1, 9): pg.mouse.move(a['x'] + (b2['x'] - a['x']) * k / 8, a['y'] + (b2['y'] - a['y']) * k / 8); pg.wait_for_timeout(25)
+    pg.mouse.up(); pg.wait_for_timeout(300)
+    last = pg.evaluate("(() => { const w = EC.sim.project.wires; return w.length ? w[w.length - 1].a + '>' + w[w.length - 1].b : ''; })()")
+    check('breadboard: press a hole and drag lays a wire', pg.evaluate('EC.sim.project.wires.length') == nw + 1 and last == 'bb:c25>bb:h27', last)
+    check('breadboard: the wire joins the two strips', pg.evaluate("(() => { const f = EC.sim.nets.f; return f('S:L25') === f('S:R27'); })()"))
     pg.evaluate("EC.sim.showCode(true)")
     pg.fill('#arsrc', 'void setup() {\n  int x = 5\n}\nvoid loop() {}')
     pg.click('#arrun'); pg.wait_for_timeout(400)

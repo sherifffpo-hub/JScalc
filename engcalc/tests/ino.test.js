@@ -307,7 +307,7 @@ eq('range-for in a helper function', prints('Serial.println(sum3());', 'int d[] 
 /* ---------- every example of the simulator compiles and runs ---------- */
 {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../js/sim3d.js'), 'utf8');
-  const EX = Function(src.slice(src.indexOf('const P = (t, x, z'), src.indexOf('/* ============================== state')) + ';return EX;')();
+  const EX = Function(src.slice(src.indexOf('const PT = (t, x, z'), src.indexOf('/* ============================== state')) + ';return EX;')();
   for (const [k, e] of Object.entries(EX)){
     const c = CC.tryCompile(e.code);
     eq('example compiles: ' + k, c.ok ? true : c.error + ' @' + c.line, true);
