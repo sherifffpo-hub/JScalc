@@ -28,28 +28,42 @@ const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 
 
 /* ---------- course codes ---------- */
 // "ENG_201", "ENG 201", "CS102x", "DSN202L", and OCR slips: "csi21" → CS121, "MTHI06" → MTH106, "Cs215"
-const CODE_RX = /(?<![A-Za-z0-9_])([A-Za-z]{2,4})[ ]?(_?)[ ]?([0-9OoIil|]{3})([A-Za-z])?(?![A-Za-z0-9])/g;
+const CODE_RX = /(?<![A-Za-z0-9_])([A-Za-z]{2,4})[ ]?([_-]?)[ ]?([0-9OoIil|]{3})([A-Za-z])?(?![A-Za-z0-9])/g;
 function codesIn(line){
   const out = []; let m; CODE_RX.lastIndex = 0;
+  const dayLike = t => /^(sun|mon|tue|wed|thu|fri|sat)[a-z]*[\s,.]/i.test(t + ' ') && /^(sun|mon|tue|wed|thu|fri|sat)/i.test(t);
   while ((m = CODE_RX.exec(line))){
     let letters = m[1], digits = m[3];
+    if (dayLike(m[0]) && /^[A-Za-z]+\s/.test(m[0]) || /^(sun|mon|tue|wed|thu|fri|sat)/i.test(m[1] + m[3])) continue;    // "Fri 13 Nov" is a date
     if ((digits.match(/[0-9]/g) || []).length < 2) continue;
     digits = digits.replace(/[Oo]/g, '0').replace(/[Iil|]/g, '1');
     const L = letters.toUpperCase();
     if (/^(FROM|TO|AND|THE|ROOM|DAY|NAME|ID|PM|AM|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT|FALL|SPRING|SUMMER|WINTER|GMT|UTC|LEVEL|YEAR|GROUP|SEC)$/.test(L)) continue;
     const suffix = m[4] || '';
-    out.push({code: L + (m[2] ? '_' : '') + digits + suffix, i: m.index, len: m[0].length});
+    // "MTHI106": an I right before a 1 is the 1 read twice
+    if (/^[A-Z]{2,3}I$/.test(L) && /^1/.test(digits)){ out.push({code: L.slice(0, -1) + (m[2] || '') + digits + suffix, i: m.index, len: m[0].length}); continue; }
+    out.push({code: L + (m[2] || '') + digits + suffix, i: m.index, len: m[0].length});
   }
   // OCR: "csi21" / "cs1 21" — letters ending in i/l followed by two digits
   const rx2 = /(?<![A-Za-z0-9_])([A-Za-z]{2,3})[iIl|]\s?([0-9]{2})([A-Za-z])?(?![A-Za-z0-9])/g;
   while ((m = rx2.exec(line))){
+    if (/^(sun|mon|tue|wed|thu|fri|sat)/i.test(m[0])) continue;
     if (out.some(o => m.index < o.i + o.len && o.i < m.index + m[0].length)) continue;
     out.push({code: m[1].toUpperCase() + '1' + m[2] + (m[3] || ''), i: m.index, len: m[0].length, ocr: true});
   }
+  // OCR: "C5215" is "CS215" (S read as 5); one letter and four digits is no room and no code otherwise
+  const rx3 = /(?<![A-Za-z0-9_])([A-Z])[5$8]([0-9]{3})([A-Za-z])?(?![A-Za-z0-9])/g;
+  while ((m = rx3.exec(line))){ if (!out.some(o => m.index < o.i + o.len && o.i < m.index + m[0].length)) out.push({code: m[1] + 'S' + m[2] + (m[3] || ''), i: m.index, len: m[0].length, ocr: true}); }
   return out.sort((a, b) => a.i - b.i);
 }
 // letters and digits OCR mixes up, for matching a code with ones already known
 const canon = c => String(c).toUpperCase().replace(/[\s_-]/g, '').replace(/[$S]/g, '5').replace(/O/g, '0').replace(/[IL|]/g, '1').replace(/B/g, '8').replace(/Z/g, '2');
+function levAll(a, b){
+  const d = Array.from({length: a.length + 1}, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
 function lev(a, b){
   if (a === b) return 0; if (Math.abs(a.length - b.length) > 1) return 9;
   const d = Array.from({length: a.length + 1}, (_, i) => [i]);
@@ -68,6 +82,9 @@ function snapCode(code, known){
   for (const c of known){
     const a = conf(c);
     if (k.length === a.length + 1) for (let i = 0; i < k.length; i++) if (k[i] === 'I' && k.slice(0, i) + k.slice(i + 1) === a) return c;   // a stray I/1
+    // a letter read twice: "CSS215" → "CS215"
+    const L = (String(code).toUpperCase().match(/^[A-Z]+/) || [''])[0];
+    for (let i = 1; i < L.length; i++) if (L[i] === L[i - 1] && codeKey(code.slice(0, i) + code.slice(i + 1)) === codeKey(c)) return c;
   }
   return code;
 }
@@ -83,16 +100,19 @@ function timesIn(line){
     if (h > 24 || (mi != null && mi > 59)) continue;
     const before = line.slice(Math.max(0, m.index - 1), m.index);
     if (/[A-Za-z]/.test(before)) continue;                // "K102" etc.
-    out.push({h, m: mi || 0, ap: ap === 'ص' ? 'a' : ap === 'م' ? 'p' : ap, i: m.index, len: m[0].length});
+    out.push({h, m: fixMin(mi || 0), ap: ap === 'ص' ? 'a' : ap === 'م' ? 'p' : ap, i: m.index, len: m[0].length});
   }
   return out;
 }
+// OCR reads the last 0 of ":00" / ":30" as 6, 8 or 9 ("11:06"); classes and exams start on the quarter hour
+const fixMin = m => (m % 10 >= 6 && [0, 3].includes(Math.floor(m / 10))) ? Math.floor(m / 10) * 10 : m;
 function to24(t, ap){ let h = t.h; const a = t.ap || ap; if (a === 'p' && h < 12) h += 12; if (a === 'a' && h === 12) h = 0; return h * 60 + t.m; }
 // "8 – 9:30am", "11am – 12:30pm", "12:30 – 2pm", "2 – 3:30pm", "08:00 to 09:30", "08:45 \ 11:45"
 function rangeIn(line){
+  line = String(line).replace(/(\d:\d{2})\s?(?:10|1o|lo|t0)\s?(\d{1,2}:\d{2})/gi, '$1 to $2').replace(/(?<![0-9:])(\d{1,2})(\d{2})\s?([ap]m)\b/gi, '$1:$2 $3');
   const r = /(?<![0-9:])(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?\s*(?:[-–—~]|to|till|until|\\|\/|إلى|الى|حتى)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?![0-9])/i.exec(line);
   if (r && (r[2] != null || r[3] || r[5] != null || r[6])){
-    const a = {h: +r[1], m: +(r[2] || 0), ap: r[3] ? r[3][0].toLowerCase() : ''}, b = {h: +r[4], m: +(r[5] || 0), ap: r[6] ? r[6][0].toLowerCase() : ''};
+    const a = {h: +r[1], m: fixMin(+(r[2] || 0)), ap: r[3] ? r[3][0].toLowerCase() : ''}, b = {h: +r[4], m: fixMin(+(r[5] || 0)), ap: r[6] ? r[6][0].toLowerCase() : ''};
     if (a.h <= 24 && b.h <= 24 && a.m < 60 && b.m < 60){
       let to = to24(b), from;
       if (a.ap) from = to24(a);
@@ -105,7 +125,8 @@ function rangeIn(line){
   const ts = timesIn(line);
   if (ts.length >= 2){
     let from = to24(ts[0], ts[1].ap), to = to24(ts[1]);
-    if (from > to && !ts[0].ap) from = to24(ts[0], 'a');
+    if (from > to && !ts[0].ap && !ts[1].ap && to + 720 > from) to += 720;      // "12:30 2:00" is 12:30–14:00
+    else if (from > to && !ts[0].ap) from = to24(ts[0], 'a');
     if (to > from && to - from <= 8 * 60) return {from: hm(Math.floor(from / 60), from % 60), to: hm(Math.floor(to / 60), to % 60), i: ts[0].i, len: ts[1].i + ts[1].len - ts[0].i};
   }
   if (ts.length === 1){ const f = to24(ts[0]); return {from: hm(Math.floor(f / 60), f % 60), to: '', i: ts[0].i, len: ts[0].len}; }
@@ -159,6 +180,31 @@ function cleanName(s){
     .replace(/\s{2,}/g, ' ').slice(0, 80);
 }
 
+// Rows that have no day of their own get one. A day name written once for several rows (a merged cell)
+// is usually in the middle of its rows, not on the first one. The day starts again where the time
+// goes back (09:30 after 14:00), so the rows are cut there, and each run takes the day named inside it.
+function assignDays(rows, labels){
+  if (!rows.length) return rows;
+  if (rows.every(r => r.day != null)) return rows;
+  const runs = []; let st = 0;
+  for (let i = 1; i <= rows.length; i++) if (i === rows.length || mins(rows[i].from) <= mins(rows[i - 1].from)){ runs.push([st, i]); st = i; }
+  const out = [];
+  let lastDay = null;
+  for (const [a, z] of runs){
+    const ls = labels.filter(l => l.pos > a - 1 && l.pos < z).sort((p, q) => p.pos - q.pos);
+    if (!ls.length){ for (let i = a; i < z; i++) if (lastDay != null) out.push(Object.assign({}, rows[i], {day: lastDay})); continue; }
+    // one run can hold two days when the times did not go back (Mon 08:00, Tue 12:30)
+    const centred = ls[0].pos > a;            // the first name is not on the first row
+    for (let i = a; i < z; i++){
+      let d = ls[0].day;
+      for (let k = 1; k < ls.length; k++){ const cut = centred ? (ls[k - 1].pos + ls[k].pos) / 2 : ls[k].pos - 0.01; if (i > cut) d = ls[k].day; }
+      out.push(Object.assign({}, rows[i], {day: d}));
+    }
+    lastDay = ls[ls.length - 1].day;
+  }
+  return out;
+}
+
 /* ---------- text: lecture table and exam table ---------- */
 // opts: {today:'YYYY-MM-DD', known:[codes the user already has]}
 function parseText(text, opts){
@@ -166,6 +212,7 @@ function parseText(text, opts){
   const res = {slots: [], exams: [], names: {}, notes: []};
   const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[\t|]+/g, '  ').replace(/[  ]+/g, ' ').trim()).filter(Boolean);
   let carryDay = null, carryDate = null;
+  const pend = [], labels = [];      // class rows, and the day names on rows or on lines of their own
   for (let li = 0; li < lines.length; li++){
     let line = lines[li];
     if (/^(id|name|faculty|major|semester|student)\s*[:：]/i.test(line) || /\bname\s*:/i.test(line) && /\bid\s*:/i.test(line)) continue;   // the student header line
@@ -174,7 +221,7 @@ function parseText(text, opts){
     const range = rangeIn(line.replace(date ? line.substr(date.i, date.len) : '\u0000', ' '));
     if (!codes.length && !range){
       // a day or date on a line of its own (merged cell) applies to the next rows
-      if (day && line.length < 20) carryDay = day.day;
+      if (day && line.length < 20){ carryDay = day.day; labels.push({day: day.day, pos: pend.length - 0.5}); }
       if (date && line.length < 30) carryDate = date.date;
       continue;
     }
@@ -213,20 +260,36 @@ function parseText(text, opts){
       res.exams.push(e);
       continue;
     }
-    if (day) carryDay = day.day; else if (carryDay != null) day = {day: carryDay}; else continue;
     if (!range || !range.to) continue;
-    res.slots.push({code, day: day.day, from: range.from, to: range.to, type: type ? type.type : 'Lecture', room: room ? room.room : '', group});
+    if (day){ carryDay = day.day; labels.push({day: day.day, pos: pend.length}); }
+    pend.push({code, day: day ? day.day : null, from: range.from, to: range.to, type: type ? type.type : 'Lecture', room: room ? room.room : '', group});
   }
+  res.slots = assignDays(pend, labels);
   return finish(res, opts);
 }
 // fix OCR slips in codes against the user's courses and the codes seen more often, then de-duplicate
+const isCode = c => /^[A-Z]{2,4}[_-]?\d{3}[A-Za-z]?$/.test(c);
+const letters = t => String(t).toUpperCase().replace(/[^A-Z]/g, '');
 function finish(res, opts){
+  // a row whose code the reader could not make out: find the course by its name, or drop it when the
+  // rest of the picture has codes (it is noise then, not a course called "CIVAAO STRUCTURAL…")
+  { const names = Object.assign({}, opts.names || {}, res.names), all = res.slots.concat(res.exams);
+    const coded = all.filter(x => isCode(x.code)).length;
+    const byName = Object.entries(names).filter(([c, n]) => isCode(c) && letters(n).length >= 5).sort((p, q) => q[1].length - p[1].length);
+    const rescue = x => { if (isCode(x.code)) return true; const L = letters(x.code); const hit = byName.find(([c, n]) => L.includes(letters(n))); if (hit){ x.code = hit[0]; return true; } return coded < all.length * 0.6; };
+    res.slots = res.slots.filter(rescue); res.exams = res.exams.filter(rescue); }
   const seen = {};
   for (const x of res.slots.concat(res.exams)) seen[x.code] = (seen[x.code] || 0) + 1;
   let real = Object.keys(seen).filter(c => /^[A-Z]{2,4}_?\d{3}[A-Za-z]?$/.test(c));
   // "CSI121" is "CS121" read with a stray I (the 1 doubled): fold it into its twin first
   const alias = {};
-  for (const c of real){ const st = /^([A-Z]{2,3})[IL](\d{3}[A-Za-z]?)$/.exec(c), tw = st && real.concat(opts.known || []).find(x => codeKey(x) === st[1] + st[2]); if (tw){ alias[c] = tw; seen[tw] = (seen[tw] || 0) + seen[c]; } }
+  for (const c of real){
+    const st = /^([A-Z]{2,3})[IL](\d{3}[A-Za-z]?)$/.exec(c), others = real.concat(opts.known || []).filter(x => x !== c);
+    let tw = st && others.find(x => codeKey(x) === st[1] + st[2]);
+    // a letter read twice ("CSS215") when the right code is in the same picture
+    if (!tw){ const L = (c.match(/^[A-Z]+/) || [''])[0]; for (let i = 1; i < L.length && !tw; i++) if (L[i] === L[i - 1]){ const k = codeKey(c.slice(0, i) + c.slice(i + 1)); tw = others.find(x => codeKey(x) === k && ((opts.known || []).includes(x) || (seen[x] || 0) >= seen[c])); } }
+    if (tw){ alias[c] = tw; seen[tw] = (seen[tw] || 0) + seen[c]; }
+  }
   real = real.filter(c => !alias[c]);
   // the spelling seen most (and ones the user already has) win
   const known = (opts.known || []).concat(real.sort((a, b) => seen[b] - seen[a] || (/[a-z]$/.test(b) ? 1 : 0) - (/[a-z]$/.test(a) ? 1 : 0)));
@@ -277,6 +340,100 @@ function linesFromWords(words){
     else rows.push({cy: w.cy, w: [w]});
   }
   return rows.map(r => { r.w.sort((a, b) => a.x0 - b.x0); let out = '', last = null; for (const w of r.w){ if (last) out += (w.x0 - last.x1 > mh * 1.6 ? '\t' : ' '); out += w.t; last = w; } return out; }).join('\n');
+}
+
+
+/* ---------- grid timetable: days down the side and periods across (or the other way) ---------- */
+// words: [{text, bbox}] from the OCR. Each class cell is placed by where its words sit: the day of its
+// row (or column) and the period of its column (or row). A cell over two periods (a 3 h lab) spans both.
+function parseGrid(words, opts){
+  opts = opts || {};
+  const W = (words || []).filter(w => w && w.text && w.text.trim() && w.bbox).map(w => ({t: w.text.trim(), x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1}));
+  const res = {slots: [], exams: [], names: {}, notes: []};
+  if (W.length < 6) return res;
+  const hs = W.map(w => w.y1 - w.y0).sort((a, b) => a - b), ch = hs[Math.floor(hs.length / 2)] || 10;
+  // day labels, read loosely: OCR smears them ("Teecday", "Suanclay", "Wedmesday")
+  const FULL = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const fuzzyDay = t => {
+    const m = /^[\[(|'‘]*([A-Za-z]{3,11})[,.:;)\]|]*$/.exec(t); if (!m) return null;
+    const d = dayIn(m[1]); if (d && d.len === m[1].length) return d.day;
+    const x = m[1].toLowerCase(); if (x.length < 4 || !/(d|cl)[aeo]?[yvj]$|ay$/.test(x)) return null;
+    let best = null, bd = 9; FULL.forEach((f, i) => { const v = levAll(x, f); if (v < bd){ bd = v; best = i; } });
+    return bd <= (x.length >= 8 ? 3 : 2) && x[0] === FULL[best][0] ? best : null;
+  };
+  const dl = W.filter(w => fuzzyDay(w.t) != null).map(w => Object.assign(w, {day: fuzzyDay(w.t)}));
+  // keep one label per day (the one in the label row/column)
+  if (dl.length < 3) return res;
+  const cx = w => (w.x0 + w.x1) / 2, cy = w => (w.y0 + w.y1) / 2;
+  const spread = (a, f) => { const v = a.map(f); return Math.max.apply(null, v) - Math.min.apply(null, v); };
+  const rowsAreDays = spread(dl, cy) > spread(dl, cx);
+  // work in a frame where the days run down (a = across, b = down)
+  const A = rowsAreDays ? cx : cy, B = rowsAreDays ? cy : cx;
+  const ord = (p, q) => (p.y0 + p.y1) / 2 - (q.y0 + q.y1) / 2 > ch * 0.6 ? 1 : (q.y0 + q.y1) / 2 - (p.y0 + p.y1) / 2 > ch * 0.6 ? -1 : p.x0 - q.x0;
+  const labA = Math.max.apply(null, dl.map(w => rowsAreDays ? w.x1 : w.y1));     // the end of the day labels
+  const days = dl.slice().sort((p, q) => B(p) - B(q)).filter((w, i, a) => !a.slice(0, i).some(o => o.day === w.day)).map(w => ({day: w.day, b: B(w)}));
+  if (days.length < 3) return res;
+  // a label the reader lost leaves a double gap: put the day back from its neighbours (Friday may be left out)
+  { const gs = []; for (let i = 1; i < days.length; i++) gs.push(days[i].b - days[i - 1].b); const g0 = Math.min.apply(null, gs.filter(g => g > ch * 2).concat([Infinity]));
+    if (isFinite(g0)) for (let i = days.length - 1; i > 0; i--){ const k = Math.round((days[i].b - days[i - 1].b) / g0); if (k < 2) continue;
+      const seq = []; for (let d = (days[i - 1].day + 1) % 7; d !== days[i].day && seq.length < 7; d = (d + 1) % 7) seq.push(d);
+      const fill = seq.length === k - 1 ? seq : seq.length === k && seq.includes(5) ? seq.filter(d => d !== 5) : null;
+      if (fill) days.splice(i, 0, ...fill.map((d, j) => ({day: d, b: days[i - 1].b + (days[i].b - days[i - 1].b) * (j + 1) / k}))); } }
+  const firstB = days[0].b, stepB = (days[days.length - 1].b - firstB) / Math.max(1, days.length - 1);
+  // the period labels: times above the first day (rows = days) or left of it (columns = days)
+  const head = W.filter(w => !dl.includes(w) && B(w) < firstB - stepB * 0.4 && (rowsAreDays ? w.x0 : w.y0) > labA - ch && (/\d/.test(w.t) || /^[ap]\.?m\.?$/i.test(w.t)));
+  const hc = []; for (const w of head.slice().sort((p, q) => A(p) - A(q))){ const c = hc[hc.length - 1]; if (c && A(w) - c.a1 < ch * (rowsAreDays ? 1.6 : 1.2)){ c.w.push(w); c.a1 = Math.max(c.a1, rowsAreDays ? w.x1 : w.y1); } else hc.push({w: [w], a0: rowsAreDays ? w.x0 : w.y0, a1: rowsAreDays ? w.x1 : w.y1}); }
+  // "AM" / "PM" alone belongs to the time before it
+  for (let i = hc.length - 1; i > 0; i--) if (!hc[i].w.some(w => /\d/.test(w.t))){ hc[i - 1].w.push(...hc[i].w); hc[i - 1].a1 = Math.max(hc[i - 1].a1, hc[i].a1); hc.splice(i, 1); }
+  const per = hc.map(c => { const t = c.w.slice().sort(ord).map(w => w.t).join(' '); const r = rangeIn(t); return r ? {a: (c.a0 + c.a1) / 2, from: r.from, to: r.to} : null; }).filter(Boolean);
+  if (per.length < 2) return res;
+  per.sort((p, q) => p.a - q.a);
+  const gaps = []; for (let i = 1; i < per.length; i++) gaps.push(mins(per[i].from) - mins(per[i - 1].from));
+  const step = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] || 90;
+  for (let i = 0; i < per.length; i++) if (!per[i].to) per[i].to = hm(Math.floor((mins(per[i].from) + step) / 60), (mins(per[i].from) + step) % 60);
+  // a period label the reader lost: put it back halfway between its neighbours
+  { const ds = []; for (let i = 1; i < per.length; i++) ds.push(per[i].a - per[i - 1].a); const pmin = Math.min.apply(null, ds);
+    for (let i = per.length - 1; i > 0; i--){ const n = Math.round((per[i].a - per[i - 1].a) / pmin); for (let k = n - 1; k >= 1; k--){ const f = mins(per[i - 1].from) + (mins(per[i].from) - mins(per[i - 1].from)) * k / n, t = f + (mins(per[i - 1].to) - mins(per[i - 1].from)); per.splice(i, 0, {a: per[i - 1].a + (per[i].a - per[i - 1].a) * k / n, from: hm(Math.floor(f / 60), Math.round(f) % 60), to: hm(Math.floor(t / 60), Math.round(t) % 60)}); } } }
+  const pitchA = (per[per.length - 1].a - per[0].a) / Math.max(1, per.length - 1);
+  // the cell words: past the labels, below the periods
+  const cellW = W.filter(w => !dl.includes(w) && !head.includes(w) && B(w) > firstB - stepB * 0.55 && A(w) > per[0].a - pitchA * 0.55);
+  // the words of one cell stay together (code, type, room under each other); a cell over two periods sits between them
+  const byDay = days.map(() => []);
+  for (const w of cellW){
+    let di = 0; for (let i = 1; i < days.length; i++) if (Math.abs(days[i].b - B(w)) < Math.abs(days[di].b - B(w))) di = i;
+    if (Math.abs(days[di].b - B(w)) <= stepB * 0.75) byDay[di].push(w);
+  }
+  const blobs = [];
+  byDay.forEach((ws, di) => {
+    const par = ws.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i]));
+    for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++){
+      const p = ws[i], q = ws[j], gx = Math.max(p.x0, q.x0) - Math.min(p.x1, q.x1), gy = Math.max(p.y0, q.y0) - Math.min(p.y1, q.y1);
+      if (gx < ch * 1.2 && gy < ch * 0.9) par[f(i)] = f(j);
+    }
+    const g = new Map(); ws.forEach((w, i) => { const r = f(i); if (!g.has(r)) g.set(r, []); g.get(r).push(w); });
+    for (const list of g.values()){
+      // two cells side by side can touch: split them around their codes
+      const heads = list.filter(w => codesIn(w.t).length);
+      if (heads.length < 2){ blobs.push({di, w: list}); continue; }
+      const parts = heads.map(h => ({di, w: []}));
+      for (const w of list){ let k = 0; for (let i = 1; i < heads.length; i++) if (Math.abs(A(heads[i]) - A(w)) < Math.abs(A(heads[k]) - A(w))) k = i; parts[k].w.push(w); }
+      blobs.push(...parts);
+    }
+  });
+  const nearest = a => { let pi = 0; for (let i = 1; i < per.length; i++) if (Math.abs(per[i].a - a) < Math.abs(per[pi].a - a)) pi = i; return pi; };
+  const coded = blobs.filter(c => codesIn(c.w.slice().sort(ord).map(w => w.t).join(' ')).length);
+  for (const c of coded){
+    const ws = c.w.slice().sort(ord), t = ws.map(w => w.t).join(' '), cs = codesIn(t);
+    const mid = (Math.min.apply(null, ws.map(w => rowsAreDays ? w.x0 : w.y0)) + Math.max.apply(null, ws.map(w => rowsAreDays ? w.x1 : w.y1))) / 2;
+    const pi = nearest(mid), off = (mid - per[pi].a) / pitchA;
+    const taken = q => coded.some(o => o !== c && o.di === c.di && nearest((Math.min.apply(null, o.w.map(w => rowsAreDays ? w.x0 : w.y0)) + Math.max.apply(null, o.w.map(w => rowsAreDays ? w.x1 : w.y1))) / 2) === q);
+    let p0 = pi, p1 = pi;
+    if (off > 0.3 && pi + 1 < per.length && !taken(pi + 1)) p1 = pi + 1; else if (off < -0.3 && pi > 0 && !taken(pi - 1)) p0 = pi - 1;
+    const rest = t.slice(0, cs[0].i) + ' ' + t.slice(cs[0].i + cs[0].len), ty = typeIn(rest), rm = roomIn(rest);
+    res.slots.push({code: cs[0].code, day: days[c.di].day, from: per[p0].from, to: per[p1].to, type: ty ? ty.type : 'Lecture', room: rm ? rm.room : '', group: ''});
+  }
+  res.slots.sort((p, q) => p.day - q.day || (p.from < q.from ? -1 : 1));
+  return finish(res, opts);
 }
 
 /* ---------- calendar screenshot: coloured event blocks ---------- */
@@ -433,5 +590,5 @@ function parseAny(text, opts){
   return parseText(text, opts);
 }
 
-return {parseText, parseIcs, linesFromWords, parseAny, parseBlock, fromBlocks, findBlocks, columnsOf, codesIn, snapCode, rangeIn, dateIn, dayIn, roomIn, timesIn, guessKind, codeKey, canon};
+return {parseText, parseIcs, linesFromWords, parseGrid, parseAny, parseBlock, fromBlocks, findBlocks, columnsOf, codesIn, snapCode, rangeIn, dateIn, dayIn, roomIn, timesIn, guessKind, codeKey, canon};
 });

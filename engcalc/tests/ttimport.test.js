@@ -142,6 +142,43 @@ eq('snap the user\'s spelling', T.parseText('Monday From 08:00 to 09:30 K102 cs2
   eq('ics exam', r.exams.map(exStr), ['CS121 mid 2026-11-04 09:00-10:30 B145']);
 }
 
+
+// learned from 120 generated timetables (fonts, sizes, dark mode, tilt, JPEG) read by the real OCR
+{
+  // grid: days down the side, periods across; a 3 h lab spans two periods
+  const words = [], put = (t, x, y) => words.push({text: t, bbox: {x0: x, y0: y, x1: x + t.length * 11, y1: y + 18}});
+  put('Day', 20, 20); ['08:00-09:30', '09:30-11:00', '11:00-12:30', '12:30-14:00'].forEach((t, i) => put(t, 150 + i * 160, 20));
+  ['Saturday', 'Sunday', 'Monday'].forEach((d, i) => put(d, 20, 100 + i * 90));
+  const cell = (code, type, room, col, row, span) => { const x = 150 + col * 160 + (span ? 110 : 0); put(code, x, 80 + row * 90); put(type, x, 100 + row * 90); put(room, x, 120 + row * 90); };
+  cell('CS215', 'Lecture', 'K206', 0, 0); cell('MTH106', 'Tutorial', 'G202', 2, 0); cell('PHY101', 'Lab', 'B110', 1, 1, true); cell('ENG_201', 'Section', 'A101', 3, 2);
+  const r = T.parseGrid(words, O);
+  eq('grid: days in rows', r.slots.map(slotStr), ['S0 PHY101 09:30-12:30 Lab B110', 'M1 ENG_201 12:30-14:00 Section A101', 'S6 CS215 08:00-09:30 Lecture K206', 'S6 MTH106 11:00-12:30 Tutorial G202']);
+  // the same timetable turned: days across, periods down, 12 h times on two lines
+  const w2 = [], p2 = (t, x, y) => w2.push({text: t, bbox: {x0: x, y0: y, x1: x + t.length * 11, y1: y + 18}});
+  p2('Time', 20, 20); ['Sun', 'Mon', 'Tue'].forEach((d, i) => p2(d, 200 + i * 170, 20));
+  [['8:00', 'AM', '9:30', 'AM'], ['9:30', 'AM', '11:00', 'AM'], ['11:00', 'AM', '12:30', 'PM']].forEach((t, i) => { p2(t[0], 20, 90 + i * 100); p2(t[1], 80, 90 + i * 100); p2(t[2], 20, 112 + i * 100); p2(t[3], 80, 112 + i * 100); });
+  p2('CS121', 200, 80); p2('Lab', 200, 101); p2('C114', 200, 122);
+  p2('MTH102', 370, 280); p2('Lecture', 370, 301); p2('K312', 370, 322);
+  eq('grid: days in columns', T.parseGrid(w2, O).slots.map(slotStr), ['S0 CS121 08:00-09:30 Lab C114', 'M1 MTH102 11:00-12:30 Lecture K312']);
+}
+{
+  // a day written once in a merged cell, in the middle of its rows
+  const t = 'Day Course Time Room\nCS215 Database 09:30 - 11:00 K209\nSun ARCH305 Design 11:00 - 12:30 C403\nCS102x Computing 12:30 - 14:00 N449\nTue PHY101 Physics 08:00 - 09:30 G114\nCS215 Database 09:30 - 11:00 C136';
+  eq('merged day cells (centred)', T.parseText(t, O).slots.map(s => s.day + ' ' + s.code), ['0 CS215', '0 ARCH305', '0 CS102x', '2 PHY101', '2 CS215']);
+  const u = 'Mon CS215 09:30 - 11:00 K209\nARCH305 11:00 - 12:30 C403\nWed PHY101 08:00 - 09:30 G114\nCS215 09:30 - 11:00 C136\nCS102x 12:30 - 14:00 N449';
+  eq('merged day cells (on the first row)', T.parseText(u, O).slots.map(s => s.day + ' ' + s.code), ['1 CS215', '1 ARCH305', '3 PHY101', '3 CS215', '3 CS102x']);
+}
+eq('code with a hyphen', T.codesIn('MATH-201 Calculus').map(c => c.code), ['MATH-201']);
+eq('"Fri 13 Nov" is not a code', T.codesIn('Fri 13 Nov 2026 CSE331 Operating Systems').map(c => c.code), ['CSE331']);
+eq('OCR C5215 → CS215', T.codesIn('2026-11-23 C5215 Database').map(c => c.code), ['CS215']);
+eq('OCR HUMI101 → HUM101', T.codesIn('Sun 15 Nov 2026 HUMI101').map(c => c.code), ['HUM101']);
+eq('OCR CSS215 → CS215 when CS215 is there too', T.parseText('Mon From 09:30 to 11:00 K003 css215 Lab\nMon From 11:00 to 12:30 K206 cs215 Lecture\nSat From 09:30 to 11:00 K209 cs215 Lecture', O).slots.map(s => s.code), ['CS215', 'CS215', 'CS215']);
+eq('OCR "11:06" → 11:00', rg('11:06AM-12:30PM'), '11:00-12:30');
+eq('OCR "to" read as 10', rg('From 12:301015:30'), '12:30-15:30');
+eq('OCR time with no colon', rg('1230PM-2:00PM'), '12:30-14:00');
+eq('12:30 2:00 is the afternoon', rg('12:30 2:00'), '12:30-14:00');
+eq('a row with an unreadable code is found by its name', T.parseText('Sun ARCH305 Architectural Design 09:30 - 11:00 N305\nSun CIva4ao Structural Analysis 11:00 - 12:30 N282\nMon CIV240 Structural Analysis 09:30 - 11:00 N302', O).slots.map(s => s.code), ['ARCH305', 'CIV240', 'CIV240']);
+
 // rows and blocks on images
 {
   const W = 300, H = 200, data = new Uint8ClampedArray(W * H * 4);

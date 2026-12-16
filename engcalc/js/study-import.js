@@ -29,7 +29,7 @@ function fileImage(file){
   return new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 1000); }; im.onerror = () => no(new Error('Not an image')); im.src = u; });
 }
 // grey, light background, text 2-3× larger: Tesseract reads small screenshot text much better this way
-function prep(src, sx, sy, sw, sh, scale){
+function prep(src, sx, sy, sw, sh, scale, lines){
   const c = document.createElement('canvas'); c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
   const g = c.getContext('2d', {willReadFrequently: true}); g.imageSmoothingQuality = 'high'; g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
   const im = g.getImageData(0, 0, c.width, c.height), d = im.data, hist = new Uint32Array(256);
@@ -40,7 +40,46 @@ function prep(src, sx, sy, sw, sh, scale){
   for (acc = 0; hi > 0 && acc + hist[hi] < cut; hi--) acc += hist[hi];
   const inv = med < 128, k = 255 / Math.max(1, hi - lo);
   for (let i = 0; i < d.length; i += 4){ let y = Math.max(0, Math.min(255, (d[i] - lo) * k)); if (inv) y = 255 - y; d[i] = d[i + 1] = d[i + 2] = y; }
+  if (lines){ unline(d, c.width, c.height); lightCells(d, c.width, c.height); }
   g.putImageData(im, 0, 0); return c;
+}
+// table borders confuse the reader (it drops cells next to them): long, thin, straight dark runs are painted white.
+// Thin only: a dark header cell with white text on it is no line and stays.
+function unline(d, W, H){
+  const N = W * H, dk = new Uint8Array(N); for (let p = 0; p < N; p++) dk[p] = d[p * 4] < 150 ? 1 : 0;
+  const hl = new Uint16Array(N), vl = new Uint16Array(N);
+  for (let y = 0; y < H; y++){ let x = 0; while (x < W){ if (!dk[y * W + x]){ x++; continue; } let e = x; while (e < W && dk[y * W + e]) e++; const L = Math.min(65535, e - x); for (let k = x; k < e; k++) hl[y * W + k] = L; x = e; } }
+  for (let x = 0; x < W; x++){ let y = 0; while (y < H){ if (!dk[y * W + x]){ y++; continue; } let e = y; while (e < H && dk[e * W + x]) e++; const L = Math.min(65535, e - y); for (let k = y; k < e; k++) vl[k * W + x] = L; y = e; } }
+  const minH = Math.max(60, W * 0.08), minV = Math.max(60, H * 0.08), thin = Math.max(4, Math.round(Math.min(W, H) / 300));
+  for (let p = 0; p < N; p++) if (dk[p] && ((hl[p] >= minH && vl[p] <= thin) || (vl[p] >= minV && hl[p] <= thin))){ const q = p * 4; d[q] = d[q + 1] = d[q + 2] = 255; }
+}
+// a dark cell with light text (a table header, the day column) is turned to dark text on light: the reader
+// handles one polarity much better than a page that has both
+function lightCells(d, W, H){
+  const N = W * H, dk = new Uint8Array(N); for (let p = 0; p < N; p++) dk[p] = d[p * 4] < 110 ? 1 : 0;
+  const lab = new Int32Array(N), st = new Int32Array(N), fill = new Uint8Array(N), minA = Math.max(900, N * 0.0015);
+  const gap = Math.max(12, Math.round(W * 0.05));
+  let id = 0;
+  for (let s0 = 0; s0 < N; s0++){
+    if (!dk[s0] || lab[s0]) continue;
+    id++; let sp = 0, n = 0, x0 = W, y0 = H, x1 = 0, y1 = 0; st[sp++] = s0; lab[s0] = id;
+    while (sp){
+      const p = st[--sp], x = p % W, y = (p - x) / W; n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && dk[p - 1] && !lab[p - 1]){ lab[p - 1] = id; st[sp++] = p - 1; }
+      if (x < W - 1 && dk[p + 1] && !lab[p + 1]){ lab[p + 1] = id; st[sp++] = p + 1; }
+      if (y > 0 && dk[p - W] && !lab[p - W]){ lab[p - W] = id; st[sp++] = p - W; }
+      if (y < H - 1 && dk[p + W] && !lab[p + W]){ lab[p + W] = id; st[sp++] = p + W; }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (n < minA || bw < 24 || bh < 18) continue;          // letters and thin lines are small
+    // the region and the light letters inside it, row by row (an L-shaped header + day column stays L-shaped)
+    for (let y = y0; y <= y1; y++){
+      let last = -1;
+      for (let x = x0; x <= x1; x++){ const p = y * W + x; if (lab[p] !== id) continue; if (last >= 0 && x - last > 1 && x - last <= gap) for (let k = last + 1; k < x; k++) fill[y * W + k] = 1; fill[p] = 1; last = x; }
+    }
+  }
+  for (let p = 0; p < N; p++) if (fill[p]){ const q = p * 4; d[q] = d[q + 1] = d[q + 2] = 255 - d[q]; }
 }
 async function readImage(file, status){
   const im = await fileImage(file), W = im.naturalWidth, H = im.naturalHeight;
@@ -52,17 +91,30 @@ async function readImage(file, status){
   const blocks = T.findBlocks(g.getImageData(0, 0, cw, ch));
   let textRes = null;
   // a table: read the whole picture
-  await w.setParameters({tessedit_pageseg_mode: '3'});
   status('Reading the picture…');
   const scale = W < 1700 ? Math.min(2.5, 2400 / W) : 1;
-  const whole = await w.recognize(prep(im, 0, 0, W, H, scale), {}, {text: true, blocks: true});
-  // rows rebuilt from where the words sit (the reader may go column by column), and its own text
-  const words = []; for (const b of whole.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const wd of l.words || []) words.push(wd);
-  const rows = T.linesFromWords(words);
-  const o = {today: today(), known: knownCodes()}, a = T.parseText(rows, o), z = T.parseText(whole.data.text, o);
-  const score = r => r.slots.length + r.exams.length + 0.1 * r.exams.filter(e => e.from).length + 0.1 * Object.keys(r.names).length;
-  textRes = score(a) >= score(z) ? a : z;
-  const text = score(a) >= score(z) ? rows : whole.data.text;
+  const page = prep(im, 0, 0, W, H, scale, true);
+  const o = {today: today(), known: knownCodes(), names: knownNames()};
+  // exams with a time count more than ones without (a column the reader lost)
+  const score = r => r.slots.length + r.exams.length + 0.5 * r.exams.filter(e => e.from && e.to).length - 0.5 * r.exams.filter(e => !e.from).length + 0.1 * Object.keys(r.names).length;
+  const cand = [];
+  let words = [];
+  async function pass(psm){
+    await w.setParameters({tessedit_pageseg_mode: psm});
+    const whole = await w.recognize(page, {}, {text: true, blocks: true});
+    // rows rebuilt from where the words sit (the reader may go column by column), its own text, or a grid
+    const ws = []; for (const b of whole.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const wd of l.words || []) ws.push(wd);
+    const rows = T.linesFromWords(ws);
+    cand.push([T.parseText(rows, o), rows, ws], [T.parseText(whole.data.text, o), whole.data.text, ws], [T.parseGrid(ws, o), rows, ws]);
+    cand.sort((p, q) => score(q[0]) - score(p[0]));
+  }
+  await pass('3');
+  const best = cand[0][0];
+  // a second reading, line by line, when the first one missed times or found little
+  if (best.slots.length + best.exams.length < 3 || best.exams.some(e => !e.from || !e.to)){ status('Reading it again, line by line…'); await pass('6'); }
+  textRes = cand[0][0];
+  const text = cand[0][1];
+  words = cand[0][2];
   let blockRes = null;
   if (blocks.length >= 2){
     await w.setParameters({tessedit_pageseg_mode: '6'});
@@ -77,9 +129,11 @@ async function readImage(file, status){
   }
   const n = r => r ? r.slots.length + r.exams.length : 0;
   const res = n(blockRes) > n(textRes) ? blockRes : textRes;
+  res.words = words.map(w => ({text: w.text, bbox: w.bbox}));
   res.raw = res === textRes ? text : blocks.map(b => b.text.trim()).filter(Boolean).join('\n\n');
   return res;
 }
+function knownNames(){ const m = {}; for (const c of db.all('courses')) if (c.code && c.name) m[c.code] = c.name; return m; }
 function knownCodes(){ return db.all('courses').map(c => c.code).filter(Boolean); }
 
 /* ---------- preview ---------- */
@@ -220,5 +274,5 @@ function apply(){
   return parts.length ? 'Added ' + parts.join(', ') : 'Nothing new to add';
 }
 
-EC.studyImport = {open, close, merge, apply, get state(){ return R; }, set firstDay(v){ firstDay = +v || 0; }};
+EC.studyImport = {open, close, merge, apply, readImage, _prep: prep, get state(){ return R; }, set firstDay(v){ firstDay = +v || 0; }};
 })();
