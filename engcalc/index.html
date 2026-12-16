@@ -599,8 +599,43 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;g
 /* ---------- Lab (MATLAB-style) ---------- */
 #v-sim{gap:0}
 .simbar .btn{min-height:36px;padding:5px 11px}
-.simgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);grid-template-rows:minmax(0,1.6fr) minmax(0,1fr);gap:8px;padding:8px;direction:ltr}
-.spcode{grid-column:1;grid-row:1/3}.spbench{grid-column:2;grid-row:1;position:relative}.spser{grid-column:2;grid-row:2}
+.l3d{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#0b1220}
+.l3d[hidden]{display:none}
+.l3bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--glass2,var(--panel));direction:ltr}
+.l3bar b{font:700 14px var(--space,inherit);letter-spacing:.04em}
+.l3hint{flex:1;min-width:160px;color:var(--mut);font-size:12px}
+.l3stage{flex:1;min-height:0;position:relative;touch-action:none}
+.l3stage canvas{display:block;cursor:grab;touch-action:none}
+#v-circuit{position:relative}
+.simgrid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,2.2fr) minmax(0,1fr);gap:8px;padding:8px;direction:ltr;position:relative}
+.spbench{grid-column:1;grid-row:1;position:relative}.spser{grid-column:1;grid-row:2}
+/* the code is a drawer that slides over the bench: click the Arduino to open it */
+.spcode{grid-column:1;grid-row:1;justify-self:start;align-self:stretch;position:relative;z-index:5;width:min(620px,100%);min-height:0;transform:translateX(calc(-100% - 20px));opacity:0;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s;box-shadow:0 18px 50px #000a;background:var(--panel)}
+.simgrid.code .spcode{transform:none;opacity:1;pointer-events:auto}
+.spcode .lph .sfile{font-weight:700}
+.xbtn{margin-inline-start:8px;min-width:30px;min-height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--ink);font-size:18px;line-height:1;cursor:pointer}
+.simpal{border-bottom:1px solid var(--line)}
+.simpal .ctool .pal{min-width:84px;min-height:78px;padding:3px 6px 4px;font:600 10.5px/1.15 "IBM Plex Sans",system-ui,sans-serif!important;letter-spacing:0!important;text-align:center;white-space:normal;max-width:96px}
+.simpal .pthumb{display:block;width:72px;height:54px;background:center/contain no-repeat;border-radius:6px;flex:none}
+.simpal .pthumb:empty:not([style]){background:radial-gradient(circle,#ffffff14,transparent 70%)}
+.simpal .ctool{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:thin}
+.arcall{position:absolute;z-index:3;transform:translate(-4px,-100%);margin-top:-6px;display:flex;align-items:flex-end;gap:0;padding:0;border:0;background:none;cursor:pointer;pointer-events:none;color:var(--hi,#7fd3ff);filter:drop-shadow(0 4px 10px #0008)}
+.spbench .arcall{left:0;top:0}
+.arcall .arrow{width:70px;height:46px;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;animation:arpulse 1.6s ease-in-out infinite}
+.arcall .badge{pointer-events:auto;display:flex;align-items:center;gap:6px;margin:0 0 30px -8px;padding:6px 11px;border-radius:999px;background:linear-gradient(135deg,#0d47a1,#00838f);color:#fff;font:700 13px var(--mono);border:1px solid #ffffff55}
+.arcall .badge b{font-size:15px;color:#ffe082}
+.arcall:hover .badge{filter:brightness(1.2)}
+@keyframes arpulse{50%{transform:translate(3px,-3px)}}
+.arcall.flip{transform:translate(calc(-100% + 4px),-100%);flex-direction:row-reverse}
+.arcall.flip .arrow{transform:scaleX(-1);animation-name:arpulsef}
+.arcall.flip .badge{margin:0 -8px 30px 0}
+@keyframes arpulsef{0%,100%{transform:scaleX(-1)}50%{transform:scaleX(-1) translate(3px,-3px)}}
+@media (prefers-reduced-motion:reduce){.arcall .arrow{animation:none}}
+.sertabs{display:flex;gap:4px}
+.sertabs button{border:1px solid var(--line);background:none;color:var(--mut);border-radius:8px;padding:3px 9px;font:600 12px inherit;cursor:pointer}
+.sertabs button[aria-pressed=true]{background:var(--panel2);color:var(--ink);border-color:var(--sel)}
+.splot{flex:1;min-height:0;width:100%;background:var(--panel2);display:block}
+.splot[hidden]{display:none}
 .sram{margin-inline-start:auto;font:500 11px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lcode .t{color:light-dark(#00838f,#5fd3dc)}.lcode .a{color:light-dark(#d35400,#ffab60)}.lcode .p{color:light-dark(#6a1b9a,#c792ea)}
 .lgut.haserr{color:#ff6b6b;opacity:1}
@@ -634,6 +669,10 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;g
  .simgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:6px}
  .simgrid .lpane{display:none;grid-column:1;grid-row:1}
  .simgrid[data-tab=code] .spcode,.simgrid[data-tab=bench] .spbench,.simgrid[data-tab=ser] .spser{display:flex}
+ .simgrid .spcode{position:static;transform:none;opacity:1;pointer-events:auto;width:auto;box-shadow:none;transition:none}
+ .spcode .xbtn{display:none}
+ .simpal .ctool .pal{min-width:70px;min-height:66px;max-width:80px}
+ .simpal .pthumb{width:58px;height:44px}
  .sram{display:none}
  .sin .lsel{max-width:96px}
 }
@@ -1074,37 +1113,38 @@ body.study #angle{display:none}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/core.js?v=20261216d"></script>
+<script src="js/core.js?v=20261216e"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261216d"></script>
-<script src="js/logic.js?v=20261216d"></script>
-<script src="js/keyboard.js?v=20261216d"></script>
-<script src="js/calc.js?v=20261216d"></script>
-<script src="js/graph.js?v=20261216d"></script>
-<script src="js/solve.js?v=20261216d"></script>
+<script src="js/space.js?v=20261216e"></script>
+<script src="js/logic.js?v=20261216e"></script>
+<script src="js/keyboard.js?v=20261216e"></script>
+<script src="js/calc.js?v=20261216e"></script>
+<script src="js/graph.js?v=20261216e"></script>
+<script src="js/solve.js?v=20261216e"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/devcalc.js?v=20261216d"></script>
-<script src="js/circuit.js?v=20261216d"></script>
-<script src="js/elecsolve.js?v=20261216d"></script>
-<script src="js/elec.js?v=20261216d"></script>
-<script src="js/complib.js?v=20261216d"></script>
-<script src="js/hwnet.js?v=20261216d"></script>
-<script src="js/ink.js?v=20261216d"></script>
-<script src="js/reco.js?v=20261216d"></script>
-<script src="js/notes.js?v=20261216d"></script>
-<script src="js/mechcalc.js?v=20261216d"></script>
-<script src="js/mech.js?v=20261216d"></script>
-<script src="js/tools.js?v=20261216d"></script>
-<script src="js/dev.js?v=20261216d"></script>
-<script src="js/lab-fig.js?v=20261216d"></script>
-<script src="js/lab.js?v=20261216d"></script>
-<script src="js/sim3d.js?v=20261216d"></script>
-<script src="js/study-core.js?v=20261216d"></script>
-<script src="js/cloud.js?v=20261216d"></script>
-<script src="js/avatar.js?v=20261216d"></script>
-<script src="js/study.js?v=20261216d"></script>
-<script src="js/social.js?v=20261216d"></script>
-<script src="js/app.js?v=20261216d"></script>
+<script src="js/devcalc.js?v=20261216e"></script>
+<script src="js/circuit.js?v=20261216e"></script>
+<script src="js/logic3d.js?v=20261216e"></script>
+<script src="js/elecsolve.js?v=20261216e"></script>
+<script src="js/elec.js?v=20261216e"></script>
+<script src="js/complib.js?v=20261216e"></script>
+<script src="js/hwnet.js?v=20261216e"></script>
+<script src="js/ink.js?v=20261216e"></script>
+<script src="js/reco.js?v=20261216e"></script>
+<script src="js/notes.js?v=20261216e"></script>
+<script src="js/mechcalc.js?v=20261216e"></script>
+<script src="js/mech.js?v=20261216e"></script>
+<script src="js/tools.js?v=20261216e"></script>
+<script src="js/dev.js?v=20261216e"></script>
+<script src="js/lab-fig.js?v=20261216e"></script>
+<script src="js/lab.js?v=20261216e"></script>
+<script src="js/sim3d.js?v=20261216e"></script>
+<script src="js/study-core.js?v=20261216e"></script>
+<script src="js/cloud.js?v=20261216e"></script>
+<script src="js/avatar.js?v=20261216e"></script>
+<script src="js/study.js?v=20261216e"></script>
+<script src="js/social.js?v=20261216e"></script>
+<script src="js/app.js?v=20261216e"></script>
 </body>
 </html>

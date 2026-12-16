@@ -24,7 +24,7 @@ v.innerHTML = `<div class="cbar"><div class="ctool">${Object.keys(TYPES).map(t =
  </div><div class="cact">
  <button class="btn sm ub" id="cundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="credo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="cdel">Delete</button><button class="btn sm" id="cfit">Fit</button><button class="btn sm" id="cclr">Clear All</button>
  <select class="inp" id="cpre" aria-label="Load an example circuit" style="width:auto;min-width:170px;flex:none;min-height:38px;font-size:14px"><option value="">Examples…</option><option value="pg">Parity Generator 4-bit</option><option value="pgc">Parity Generator + Checker</option><option value="ha">Half Adder</option><option value="fa">Full Adder</option><option value="mux">MUX 2×1</option></select>
- <button class="btn sm" id="ctt" aria-pressed="true">Truth Table</button><button class="btn sm" id="ccode" title="Export as Verilog, VHDL or C">Code</button>
+ <button class="btn sm" id="ctt" aria-pressed="true">Truth Table</button><button class="btn sm" id="ccode" title="Export as Verilog, VHDL or C">Code</button><button class="btn sm" id="c3d" title="See this circuit as a 3D board">3D</button><button class="btn sm" id="cino" title="Make an Arduino sketch from this circuit and run it in the Arduino simulator">→ Arduino</button>
  <span class="clab" id="clab" hidden><input class="inp" id="clabi" data-mk maxlength="6" aria-label="Label" autocomplete="off" spellcheck="false"></span>
 </div></div>
 <div class="cwrap"><svg id="csvg" class="full" style="position:relative;width:100%;height:100%"><defs><pattern id="cgrid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" style="fill:none;stroke:var(--grid);stroke-width:1"/></pattern></defs><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#cgrid)"/><g id="cw"></g><g id="cp"></g><path id="ctmp" class="wire" style="stroke-dasharray:6 5" d=""/></svg>
@@ -69,6 +69,13 @@ function wpath(w){
   if (e.x >= s.x + 20){ const m = Math.round((s.x + (e.x - s.x) / 2) / 10) * 10 + (w.p ? 5 : 0); return `M${s.x} ${s.y}H${m}V${e.y}H${e.x}`; }
   const yb = Math.max(a.y + TYPES[a.t].h, b.y + TYPES[b.t].h) + 20;
   return `M${s.x} ${s.y}H${s.x + 15}V${yb}H${e.x - 15}V${e.y}H${e.x}`;
+}
+// the corners of a wire, the same path wpath() draws
+function wpoints(w){
+  const d = wpath(w); if (!d) return null;
+  const pts = []; let x = 0, y = 0;
+  d.replace(/([MHV])\s*(-?[\d.]+)(?:\s+(-?[\d.]+))?/g, (_, c, a, b) => { if (c === 'M'){ x = +a; y = +b; } else if (c === 'H') x = +a; else y = +a; pts.push([x, y]); });
+  return pts;
 }
 function shape(p){
   const {x, y} = p, T = TYPES[p.t], on = val[p.id];
@@ -265,7 +272,10 @@ function preset(k){
   W.forEach((x, i) => x.id = 1000 + i);
   return {parts: P, wires: W};
 }
-EC.circuit = {show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } render(); }, sim: simulate, get: () => C, load: k => { C = preset(k); render(); fit(); },
+$('#c3d').onclick = () => EC.logic3d && EC.logic3d.show();
+$('#cino').onclick = () => EC.logic3d && EC.logic3d.toArduino();
+EC.circuit = {TYPES, pins, wpoints, toggle(id){ const p = part(id); if (!p || p.t !== 'IN') return; p.v = p.v ? 0 : 1; EC.store.set('circuit', C); render(); },
+  show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } render(); }, sim: simulate, get: () => C, load: k => { C = preset(k); render(); fit(); },
   set: c => { C = c; nid = 1; C.parts.forEach(p => nid = Math.max(nid, p.id + 1)); C.wires.forEach(w => nid = Math.max(nid, w.id + 1)); sel = null; save(); render(); requestAnimationFrame(fit); }};
 render();
 })();
