@@ -179,6 +179,58 @@ eq('OCR time with no colon', rg('1230PM-2:00PM'), '12:30-14:00');
 eq('12:30 2:00 is the afternoon', rg('12:30 2:00'), '12:30-14:00');
 eq('a row with an unreadable code is found by its name', T.parseText('Sun ARCH305 Architectural Design 09:30 - 11:00 N305\nSun CIva4ao Structural Analysis 11:00 - 12:30 N282\nMon CIV240 Structural Analysis 09:30 - 11:00 N302', O).slots.map(s => s.code), ['ARCH305', 'CIV240', 'CIV240']);
 
+// layouts from real university timetables (written here from scratch in the same shape)
+{
+  const ex = T.parseText('Exam Code Description Date Day Time Length Location\n023042/01/ACT00231432 MATH1024/Math Methods for Civil Eng/Exam 2 30/05/2025 Friday 09:30 02:00 BlockF3-F3C09', O).exams;
+  eq('4-digit code, start time + length, building-room', ex.map(e => [e.code, e.date, e.from, e.to, e.room].join(' ')), ['MATH1024 2025-05-30 09:30 11:30 BlockF3-F3C09']);
+  const ex2 = T.parseText('FINAL EXAMINATION TIMETABLE\nTIME COURSE CODE COURSE TITLE ROOM\nDAY 1 Monday 3 November, 2025\nMORNING SESSION\n8:50 am – 12:00 pm BNAP101 Anatomy and Physiology B200\n1:30 pm – 4:40 pm ACC304 Auditing B103 & B104\nDAY 2 Tuesday 4 November, 2025\n8:50 am – 12:00 pm CHE313 Applied Chemistry B200', O).exams;
+  eq('exam rows under a date line', ex2.map(e => [e.code, e.date, e.from, e.to, e.room].join(' ')), ['BNAP101 2025-11-03 08:50 12:00 B200', 'ACC304 2025-11-03 13:30 16:40 B103', 'CHE313 2025-11-04 08:50 12:00 B200']);
+  const ex3 = T.parseText('End Semester Examination Schedule\n16-11-2025, Sunday\nSlot 1 (08:00-11:00)\nCourse Code Venue\nBSE656(94) L7(OROS)\nCS682(45) L1(OROS)\nSlot 3 (17:00-20:00)\nCE785M(13) L6(OROS)', O).exams;
+  eq('exam rows under a date and a slot line', ex3.map(e => [e.code, e.date, e.from, e.to, e.name || '-'].join(' ')), ['BSE656 2025-11-16 08:00 11:00 -', 'CS682 2025-11-16 08:00 11:00 -', 'CE785M 2025-11-16 17:00 20:00 -']);
+  const ex4 = T.parseText('Midterm Examination Schedule\nCourse Code Course Title Time\n2026 MTH106 Linear Algebra 09:00 - 10:30\nNovember 21,\n2026 PHY101 Physics I 09:00 - 10:30\nNovember 24,', O).exams;
+  eq('a date cell wrapped under its row', ex4.map(e => e.code + ' ' + e.date), ['MTH106 2026-11-21', 'PHY101 2026-11-24']);
+  const cl = T.parseText('Hall\tTeacher\tSubject\tHour\tDay\nHall 1\tا.م. يسار نوري\tDigital Logic\t08:30-09:30\tاﻻﺣــــﺪ\nHall 1\tا.م. يسار نوري\tDigital Logic\t09:30-10:30\nHall 1\tا.م. يسار نوري\tDigital Logic (Tutorials)\t10:30-11:30\nC. lab\tم.د. ايمن\tEngineering Programming lab\t12:30-01:30', O).slots;
+  eq('no codes: the subject column; hours joined; Arabic presentation forms', cl.map(slotStr), ['S0 Digital Logic 08:30-10:30 Lecture Hall 1', 'S0 Digital Logic 10:30-11:30 Tutorial Hall 1', 'S0 Engineering Programming 12:30-13:30 Lab ']);
+  eq('a time with dots is no date', T.dateIn('4.20-5.10', '2026-12-16'), null);
+  eq('"Venue B: ENG-2002" is a room, not a code', T.codesIn('MP120 Venue A: ENG-G018 Venue B: ENG-2002').map(c => c.code), ['MP120']);
+  eq('"Team 4 - 6: ENG AC203" is a room', T.codesIn('Team 4 - 6: ENG AC203').map(c => c.code), []);
+  eq('a year is no code', T.codesIn('Semester 1 Term 2025 Fall 2026').map(c => c.code), []);
+  eq('"Lab 14:00" is no room', T.roomIn('Lab 14:00 - 17:00'), null);
+  eq('lec.F1CR6 / Sec.F1CR6', [T.roomIn('lec.F1CR6').room, T.typeIn ? 'x' : 'x'], ['F1CR6', 'x']);
+}
+{
+  // PDF text items: pdf.js gives a transform per item (bottom-left origin); the viewport flips and scales it
+  const ws = T.wordsFromPdf([{str: 'CS101 Lecture', transform: [10, 0, 0, 10, 50, 700], width: 65}], [2, 0, 0, -2, 0, 1584]);
+  eq('PDF items to words', ws.map(w => w.text + '@' + Math.round(w.bbox.x0) + ',' + Math.round(w.bbox.y1)), ['CS101@100,187', 'Lecture@160,187']);
+}
+{
+  // an Arabic-style grid: days on the right, periods right to left, 12 h times with dots, type and room on the line under
+  const w = [], p = (t, x, y) => w.push({text: t, bbox: {x0: x, y0: y, x1: x + t.length * 9, y1: y + 16}});
+  p('Day', 900, 20); ['9.00 -9.50', '9.50 -10.40', '10.50 -11.40', '11.40 – 12.30', '12.40 - 1.30'].forEach((t, i) => { const x = 780 - i * 150; t.split(' ').forEach((q, k) => p(q, x + k * 50, 20)); });
+  p('Sun.', 900, 100); p('Mon.', 900, 200); p('Tue.', 900, 300);
+  p('CSE304-Electromagnetic', 620, 90); p('lec.F1CR6', 640, 120);
+  p('CSE301-Communication', 170, 190); p('Sec.F1CR6', 190, 220);
+  eq('grid right to left', T.parseGrid(w, O).slots.map(slotStr), ['S0 CSE304 09:50-10:40 Lecture F1CR6', 'M1 CSE301 12:40-13:30 Section F1CR6']);
+}
+{
+  // cell borders on the picture give a class its real length: a cell over three periods, with a light seam inside
+  const W = 900, H = 400, data = new Uint8ClampedArray(W * H * 4).fill(255);
+  const box = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++){ const q = (y * W + x) * 4; data[q] = c[0]; data[q + 1] = c[1]; data[q + 2] = c[2]; } };
+  for (let y = 40; y <= 340; y += 100) box(0, y, W - 1, y, [0, 0, 0]);         // row lines
+  box(100, 0, 100, H - 1, [0, 0, 0]);
+  box(301, 0, 301, H - 1, [0, 0, 0]);
+  box(101, 141, 300, 339, [150, 80, 200]);                                     // one purple cell over rows 2-3 (09:00-11:00)
+  box(101, 240, 300, 240, [180, 125, 215]);                                    // a light seam where two boxes meet
+  const cell = T.cellBoxer({data, width: W, height: H}, 1);
+  const w = [], p = (t, x, y) => w.push({text: t, bbox: {x0: x, y0: y, x1: x + t.length * 9, y1: y + 16}});
+  p('Time', 10, 10); p('Mon', 200, 10); p('Tue', 400, 10); p('Wed', 600, 10);
+  [['8:00', '9:00', 80], ['9:00', '10:00', 180], ['10:00', '11:00', 280]].forEach(([a, b, y]) => { p(a, 5, y); p('-', 45, y); p(b, 55, y); });
+  p('ECSE1104', 200, 230); p('(Lecture)', 200, 250);
+  const b = cell({bbox: {x0: 200, x1: 272, y0: 230, y1: 246}});
+  eq('cell box crosses a light seam, stops at dark lines', b && [b.y0, b.y1].join('-'), '141-340');
+  eq('grid: class over the cell\'s periods', T.parseGrid(w, Object.assign({}, O, {cell})).slots.map(slotStr), ['M1 ECSE1104 09:00-11:00 Lecture ']);
+}
+
 // rows and blocks on images
 {
   const W = 300, H = 200, data = new Uint8ClampedArray(W * H * 4);

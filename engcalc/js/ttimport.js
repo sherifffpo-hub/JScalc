@@ -16,29 +16,35 @@ const DAY_RX = [
   /\b(?:sat|saturday|sa)\b|السبت|سبت/i];
 // full or 3-letter names, also with one OCR slip ("Wednesdav", "Thursdav")
 const DAY_WORD = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]{0,6}\b|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة|السبت/i;
+// Arabic from PDFs comes in presentation forms (ﺟﺪول) and with tatweel (اﻻﺣــــﺪ): make it plain letters
+const arPlain = t => /[\u0600-\u06FF\uFB50-\uFEFF]/.test(t) ? t.normalize('NFKC').replace(/\u0640/g, '').replace(/[أإآ]/g, 'ا').replace(/ى(?=\s|$)/g, 'ي') : t;
 const AR_DAY = {'الأحد': 0, 'الاحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الأربعاء': 3, 'الاربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'السبت': 6};
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MON_RX = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-const TYPES = [[/work[\s_-]?shop/i, 'Workshop'], [/\blab(?:oratory)?s?\b|معمل/i, 'Lab'], [/\btut(?:orial)?s?\b/i, 'Tutorial'], [/\bsection\b|سكشن/i, 'Section'],
+const TYPES = [[/work[\s_-]?shop/i, 'Workshop'], [/\blab(?:oratory)?s?\b|معمل/i, 'Lab'], [/\btut(?:orial)?s?\b/i, 'Tutorial'], [/\bsections?\b|\bsec\.(?=\s*[A-Z0-9(]|\s|$)|سكشن/i, 'Section'],
   [/\bseminar\b/i, 'Seminar'], [/\blec(?:ture)?s?\b|محاضرة/i, 'Lecture']];
-const EXAM_WORD = /\b(exam|midterm|mid-term|final|quiz|test)\b|امتحان|اختبار|ميدترم|فاينل/i;
+const EXAM_WORD = /\b(exam|exams|examination|examinations|midterm|mid-term|final|finals|quiz|test)\b|امتحان|اختبار|ميدترم|فاينل/i;
 const pad = n => String(n).padStart(2, '0');
 const hm = (h, m) => `${pad(h)}:${pad(m)}`;
 const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 
 /* ---------- course codes ---------- */
 // "ENG_201", "ENG 201", "CS102x", "DSN202L", and OCR slips: "csi21" → CS121, "MTHI06" → MTH106, "Cs215"
-const CODE_RX = /(?<![A-Za-z0-9_])([A-Za-z]{2,4})[ ]?([_-]?)[ ]?([0-9OoIil|]{3})([A-Za-z])?(?![A-Za-z0-9])/g;
+const CODE_RX = /(?<![A-Za-z0-9_])([A-Za-z]{2,4})[ ]?([_-]?)[ ]?([0-9OoIil|]{3,4})([A-Za-z])?(?![A-Za-z0-9])/g;
 function codesIn(line){
   const out = []; let m; CODE_RX.lastIndex = 0;
   const dayLike = t => /^(sun|mon|tue|wed|thu|fri|sat)[a-z]*[\s,.]/i.test(t + ' ') && /^(sun|mon|tue|wed|thu|fri|sat)/i.test(t);
   while ((m = CODE_RX.exec(line))){
     let letters = m[1], digits = m[3];
+    { const pre = line.slice(Math.max(0, m.index - 24), m.index);
+      // "Venue B: ENG-2002", "Team 4 - 6: ENG AC203", "Venues: ENG-2001" are rooms
+      if (/\b(venues?|rooms?|location|halls?|loc|teams?|groups?|labs?)\b[^:]{0,12}[:#]\s*(?:[A-Z]{2,4}\s)?$/i.test(pre) || /\b(venues?|rooms?|location|hall|loc)\b[^A-Za-z0-9]{0,4}(?:[A-Z]\s*[:#]\s*)?$/i.test(pre)) continue; }
     if (dayLike(m[0]) && /^[A-Za-z]+\s/.test(m[0]) || /^(sun|mon|tue|wed|thu|fri|sat)/i.test(m[1] + m[3])) continue;    // "Fri 13 Nov" is a date
     if ((digits.match(/[0-9]/g) || []).length < 2) continue;
+    if (digits.length === 4 && /\s/.test(m[0]) && /^(19|20)\d\d$/.test(digits)) continue;        // "Term 2025" is a year
     digits = digits.replace(/[Oo]/g, '0').replace(/[Iil|]/g, '1');
     const L = letters.toUpperCase();
-    if (/^(FROM|TO|AND|THE|ROOM|DAY|NAME|ID|PM|AM|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT|FALL|SPRING|SUMMER|WINTER|GMT|UTC|LEVEL|YEAR|GROUP|SEC)$/.test(L)) continue;
+    if (/^(FROM|TO|AND|THE|ROOM|DAY|NAME|ID|PM|AM|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT|FALL|SPRING|SUMMER|WINTER|GMT|UTC|LEVEL|YEAR|GROUP|SEC|SEM|TERM|AY|PAGE|REV|VER|NO|TEL|FAX|POBOX)$/.test(L)) continue;
     const suffix = m[4] || '';
     // "MTHI106": an I right before a 1 is the 1 read twice
     if (/^[A-Z]{2,3}I$/.test(L) && /^1/.test(digits)){ out.push({code: L.slice(0, -1) + (m[2] || '') + digits + suffix, i: m.index, len: m[0].length}); continue; }
@@ -125,7 +131,9 @@ function rangeIn(line){
   const ts = timesIn(line);
   if (ts.length >= 2){
     let from = to24(ts[0], ts[1].ap), to = to24(ts[1]);
-    if (from > to && !ts[0].ap && !ts[1].ap && to + 720 > from) to += 720;      // "12:30 2:00" is 12:30–14:00
+    // "09:30 02:00": a start time and how long it lasts
+    if (!ts[1].ap && ts[1].h <= 5 && line[ts[1].i] === '0' && to24(ts[0]) >= 7 * 60){ from = to24(ts[0]); to = from + ts[1].h * 60 + ts[1].m; }
+    else if (from > to && !ts[0].ap && !ts[1].ap && to + 720 > from) to += 720;      // "12:30 2:00" is 12:30–14:00
     else if (from > to && !ts[0].ap) from = to24(ts[0], 'a');
     if (to > from && to - from <= 8 * 60) return {from: hm(Math.floor(from / 60), from % 60), to: hm(Math.floor(to / 60), to % 60), i: ts[0].i, len: ts[1].i + ts[1].len - ts[0].i};
   }
@@ -148,7 +156,7 @@ function dateIn(line, todayStr){
   if ((m = /(?<![0-9])(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?![0-9])/.exec(line))){ y = +m[1]; mo = +m[2]; d = +m[3]; }
   else if ((m = new RegExp('(?<![0-9])(\\d{1,2})(?:st|nd|rd|th)?[\\s,.-]*' + MON_RX + '\\.?[\\s,.-]*(\\d{4}|\\d{2}(?![0-9:]))?', 'i').exec(line))){ d = +m[1]; mo = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1; y = m[3] ? +m[3] : null; }
   else if ((m = new RegExp(MON_RX + '\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![0-9:])[\\s,]*(\\d{4})?', 'i').exec(line))){ mo = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1; d = +m[2]; y = m[3] ? +m[3] : null; }
-  else if ((m = /(?<![0-9:])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?![0-9])/.exec(line))){ d = +m[1]; mo = +m[2]; y = +m[3]; if (mo > 12 && d <= 12){ const t = d; d = mo; mo = t; } }
+  else if ((m = /(?<![0-9:.])(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?![0-9])/.exec(line)) && (m[4].length === 4 || m[2] !== '.')){ { const ix = m.index; m = [m[0], m[1], m[3], m[4]]; m.index = ix; } d = +m[1]; mo = +m[2]; y = +m[3]; if (mo > 12 && d <= 12){ const t = d; d = mo; mo = t; } }
   else return null;
   i = m.index; len = m[0].length;
   if (y != null && y < 100) y += 2000;
@@ -160,11 +168,21 @@ function dateIn(line, todayStr){
 function typeIn(line){ let best = null; for (const [rx, t] of TYPES){ const m = rx.exec(line); if (m && (!best || m.index < best.i)) best = {type: t, i: m.index, len: m[0].length}; } return best; }
 // a room is one capital letter + 3 digits ("K102", "B145"), optionally "G-202", "Hall 3"
 function roomIn(line){
+  // "lec.F1CR6", "Sec.F1CR6": the type, then the room
+  let m = /\b(?:lec|sec|lab|tut)\.\s?([A-Z][A-Za-z0-9-]{1,10}\d[A-Za-z0-9]*)/i.exec(line);
+  if (m) return {room: m[1], i: m.index, len: m[0].length};
+  // "Venue A: ENG-G018", "Room: B 103", "Location BlockF1-F1A03"
+  m = /\b(?:venue|room|location|hall|loc\.?)\s*(?:[A-Z]\s*)?[:#]\s*([A-Za-z0-9][A-Za-z0-9.\/-]{1,16})/i.exec(line);
+  if (m && /\d/.test(m[1])) return {room: m[1], i: m.index, len: m[0].length};
   // OCR reads 0 as O inside a room too ("KOO1")
-  let m = /(?<![A-Za-z0-9_])([A-Z])[ -]?((?=[0-9O]*[0-9])[0-9O]{3})(?=[0OoA-Z]?\b|[^0-9])/.exec(line);
+  m = /(?<![A-Za-z0-9_])([A-Z])[ -]?((?=[0-9O]*[0-9])[0-9O]{3})(?=[0OoA-Z]?\b|[^0-9])/.exec(line);
   if (m) return {room: m[1] + m[2].replace(/O/g, '0'), i: m.index, len: m[0].length};
-  m = /\b(?:room|hall|lab|قاعة|مدرج)\s*[:#]?\s*([A-Za-z]?\d{1,4}[A-Za-z]?)\b/i.exec(line);
-  return m ? {room: m[0].replace(/\s*[:#]\s*/, ' ').trim(), i: m.index, len: m[0].length} : null;
+  m = /\b(?:room|hall|lab|قاعة|مدرج)\s*[:#]?\s*([A-Za-z]?\d{1,4}[A-Za-z]?)\b(?![:.]\d)/i.exec(line);
+  if (m) return {room: m[0].replace(/\s*[:#]\s*/, ' ').trim(), i: m.index, len: m[0].length};
+  // "ENG-G018", "BlockF3-F3C09", "SB4-06": building, dash, room (not a code like MATH-201)
+  m = /(?<![A-Za-z0-9])([A-Z][A-Za-z]{0,6}\d?)[-–]([A-Z]{0,3}\d{1,4}[A-Z]?\d{0,3})(?![A-Za-z0-9])/.exec(line);
+  if (m && (/\d/.test(m[1]) || /[A-Z]/.test(m[2]))) return {room: m[1] + '-' + m[2], i: m.index, len: m[0].length};
+  return null;
 }
 function groupAfter(s){
   const m = /^[\s|(\[]*([A-Za-z0-9]{1,2})[)\]]?(?=\s|$|\|)/.exec(s); if (!m) return '';
@@ -210,8 +228,12 @@ function assignDays(rows, labels){
 function parseText(text, opts){
   opts = opts || {};
   const res = {slots: [], exams: [], names: {}, notes: []};
-  const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[\t|]+/g, '  ').replace(/[  ]+/g, ' ').trim()).filter(Boolean);
-  let carryDay = null, carryDate = null;
+  // each line, and its columns (tabs, bars or wide gaps) for rows without a code
+  const pairs = String(text || '').replace(/\r/g, '').split('\n').map(l => { const a = arPlain(l); return [a.replace(/[\t|]+/g, '  ').replace(/[  ]+/g, ' ').trim(), a.split(/\t|\s*\|\s*|\s{2,}/).map(c => c.trim()).filter(Boolean)]; }).filter(p => p[0]);
+  const lines = pairs.map(p => p[0]), colsAt = pairs.map(p => p[1]);
+  let carryDay = null, carryDate = null, carryRange = null;
+  const dlines = [];        // dates on lines of their own
+  const docExam = EXAM_WORD.test(String(text || ''));      // an exam timetable: rows under a date line are exams
   const pend = [], labels = [];      // class rows, and the day names on rows or on lines of their own
   for (let li = 0; li < lines.length; li++){
     let line = lines[li];
@@ -222,9 +244,11 @@ function parseText(text, opts){
     if (!codes.length && !range){
       // a day or date on a line of its own (merged cell) applies to the next rows
       if (day && line.length < 20){ carryDay = day.day; labels.push({day: day.day, pos: pend.length - 0.5}); }
-      if (date && line.length < 30) carryDate = date.date;
+      if (date && line.length < 45){ carryDate = date.date; carryRange = null; dlines.push({li, date: date.date}); }
       continue;
     }
+    // "Slot 1 (08:00-11:00)", "Morning session 9:00 – 12:00": the time of the exam rows under it
+    if (!codes.length && range && range.to && /^[\s\d()\[\].:,-]*(slot|session|period|shift|time|morning|afternoon|evening|الفترة|فترة)?[\s\d()\[\].:,-]*(slot|session|period|shift|morning|afternoon|evening|الفترة|فترة)?[\s\d()\[\].:,-]*$/i.test(line.slice(0, range.i) + ' ' + line.slice(range.i + range.len))){ carryRange = range; if (date) carryDate = date.date; continue; }
     let code = codes.length ? codes[0].code : '';
     let rest = line;
     for (const c of codes.slice(0, 1)) rest = rest.slice(0, c.i) + ' '.repeat(c.len) + rest.slice(c.i + c.len);
@@ -236,7 +260,8 @@ function parseText(text, opts){
       const after = line.slice(codes[0].i + codes[0].len);
       const stop = after.search(/(?<![0-9:])\d{1,2}[:.]\d{2}|\bfrom\b|\bLecture\b|\bLab\b|\bTutorial\b|\bSection\b|\bWork[_ ]?shop\b/i);
       name = cleanName(stop >= 0 ? after.slice(0, stop) : after);
-      if (/^[A-Z]\s?\d{3}\b/.test(name) || name.length < 3 || /^[A-Za-z0-9]{1,2}$/.test(name)) name = '';
+      name = name.replace(/^\(\d+\)\s*/, '');
+      if (/^[A-Z]\s?\d{3}\b/.test(name) || /^[A-Z]{0,3}\d{0,3}\s*\(/.test(name) || name.length < 3 || /^[A-Za-z0-9]{1,2}$/.test(name)) name = '';
       if (name) res.names[code] = res.names[code] || name;
     }
     const type = typeIn(rest), room = roomIn(rest.replace(/(?<![0-9:])\d{1,2}[:.]\d{2}/g, m => ' '.repeat(m.length)));
@@ -249,14 +274,28 @@ function parseText(text, opts){
       if (room) left = left.replace(room.room, ' ');
       left = cleanName(left.replace(/[,;\\/]+/g, ' ').replace(EXAM_WORD, ' '));
       if (left.length < 2 || !/[A-Za-z؀-ۿ]{2}/.test(left)) continue;
+      // a row in columns: the subject is the column that is no time, room, person or type alone
+      const cols = colsAt[li];
+      if (cols.length >= 3){
+        const person = /^(?:[اأ]\.?\s?د\.|[اأ]\.?\s?م\.?\s?د\.|[اأ]\.\s?م\.|م\.\s?م\.|م\.\s?د\.|م\.|د\.|dr\.?\s|prof\.?\s|eng\.?\s|mr\.?\s|mrs\.?\s|ms\.?\s)/i;
+        const subj = cols.filter(c => !/^\(?\d/.test(c) && !rangeIn(c) && !dayIn(c) && !person.test(c) && !/^(hall|room|lab|c\.\s?lab|قاعة|مدرج|معمل)\b/i.test(c) && !/^[A-Z]?\d{1,4}[A-Z]?$/.test(c) && /[A-Za-z\u0600-\u06FF]{3}/.test(c));
+        if (subj.length){
+          // without a note in brackets ("(attendance and exam)", either way round) or a type word at the end
+          const sj = subj.map(c => c.replace(/[()][^()]*[()]/g, ' ').replace(/[()]/g, ' ').replace(/\s+(lab|labs|lecture|lec|tutorials?|tut|section|sec)\.?\s*$/i, '').trim()).filter(c => /[A-Za-z\u0600-\u06FF]{3}/.test(c));
+          if (!sj.length) continue;
+          left = cleanName(sj[0]);
+        }
+      }
       code = left.slice(0, 40); name = '';
     }
-    const isExam = !!date || (carryDate && !day && EXAM_WORD.test(line));
+    const isExam = !!date || (carryDate && !day && EXAM_WORD.test(line)) || (docExam && codes.length && !day);
     if (isExam){
       const d = date ? date.date : carryDate;
       if (date) carryDate = date.date;
-      const e = {code, name, date: d, from: range ? range.from : '', to: range ? range.to : '', room: room ? room.room : ''};
+      const rg = range || carryRange;
+      const e = {code, name, date: d, from: rg ? rg.from : '', to: rg ? rg.to : '', room: room ? room.room : ''};
       if (/\bmid|ميد/i.test(line)) e.kind = 'mid'; else if (/\bfinal|فاينل|نهائي/i.test(line)) e.kind = 'final';
+      if (!date) e._li = li;
       res.exams.push(e);
       continue;
     }
@@ -264,11 +303,22 @@ function parseText(text, opts){
     if (day){ carryDay = day.day; labels.push({day: day.day, pos: pend.length}); }
     pend.push({code, day: day ? day.day : null, from: range.from, to: range.to, type: type ? type.type : 'Lecture', room: room ? room.room : '', group});
   }
+  // exam rows with their date on a line of its own: a header over the rows under it, or (when the first such row
+  // comes before any date line) the rest of a date cell that wrapped onto the next line
+  const orphans = res.exams.filter(e => e._li != null);
+  if (orphans.length){
+    const wrapped = dlines.length && orphans[0]._li < dlines[0].li;
+    for (const e of orphans){
+      if (wrapped){ const n = dlines.find(d => d.li > e._li); e.date = n ? n.date : e.date; }
+      delete e._li;
+    }
+    res.exams = res.exams.filter(e => e.date);
+  }
   res.slots = assignDays(pend, labels);
   return finish(res, opts);
 }
 // fix OCR slips in codes against the user's courses and the codes seen more often, then de-duplicate
-const isCode = c => /^[A-Z]{2,4}[_-]?\d{3}[A-Za-z]?$/.test(c);
+const isCode = c => /^[A-Z]{2,4}[_-]?\d{3,4}[A-Za-z]?$/.test(c);
 const letters = t => String(t).toUpperCase().replace(/[^A-Z]/g, '');
 function finish(res, opts){
   // a row whose code the reader could not make out: find the course by its name, or drop it when the
@@ -280,7 +330,7 @@ function finish(res, opts){
     res.slots = res.slots.filter(rescue); res.exams = res.exams.filter(rescue); }
   const seen = {};
   for (const x of res.slots.concat(res.exams)) seen[x.code] = (seen[x.code] || 0) + 1;
-  let real = Object.keys(seen).filter(c => /^[A-Z]{2,4}_?\d{3}[A-Za-z]?$/.test(c));
+  let real = Object.keys(seen).filter(c => /^[A-Z]{2,4}[_-]?\d{3,4}[A-Za-z]?$/.test(c));
   // "CSI121" is "CS121" read with a stray I (the 1 doubled): fold it into its twin first
   const alias = {};
   for (const c of real){
@@ -314,6 +364,18 @@ function finish(res, opts){
     exams.push(e);
   }
   for (const e of exams) if (e.name) names[e.code] = names[e.code] || e.name;
+  // a table with a row per hour: one class over the hours that follow each other
+  const len = x => mins(x.to) - mins(x.from), same = (p, q) => p.code === q.code && p.day === q.day && p.type === q.type && (p.room || '') === (q.room || '') && (p.group || '') === (q.group || '');
+  const short = x => len(x) <= 60 || x._joined;
+  for (let again = true; again;){
+    again = false;
+    for (let i = 0; i < slots.length && !again; i++){
+      const p = slots[i]; if (!short(p)) continue;
+      const j = slots.findIndex(q => q !== p && same(p, q) && q.from === p.to && short(q));
+      if (j >= 0){ p.to = slots[j].to; p._joined = true; slots.splice(j, 1); again = true; }
+    }
+  }
+  for (const x of slots) delete x._joined;
   return {slots, exams, names, notes: res.notes};
 }
 // a midterm is short (about 1.5 h); a final is 2.5 h or more
@@ -348,7 +410,7 @@ function linesFromWords(words){
 // row (or column) and the period of its column (or row). A cell over two periods (a 3 h lab) spans both.
 function parseGrid(words, opts){
   opts = opts || {};
-  const W = (words || []).filter(w => w && w.text && w.text.trim() && w.bbox).map(w => ({t: w.text.trim(), x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1}));
+  const W = (words || []).filter(w => w && w.text && w.text.trim() && w.bbox).map(w => ({t: arPlain(w.text.trim()), x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1}));
   const res = {slots: [], exams: [], names: {}, notes: []};
   if (W.length < 6) return res;
   const hs = W.map(w => w.y1 - w.y0).sort((a, b) => a - b), ch = hs[Math.floor(hs.length / 2)] || 10;
@@ -371,6 +433,10 @@ function parseGrid(words, opts){
   const A = rowsAreDays ? cx : cy, B = rowsAreDays ? cy : cx;
   const ord = (p, q) => (p.y0 + p.y1) / 2 - (q.y0 + q.y1) / 2 > ch * 0.6 ? 1 : (q.y0 + q.y1) / 2 - (p.y0 + p.y1) / 2 > ch * 0.6 ? -1 : p.x0 - q.x0;
   const labA = Math.max.apply(null, dl.map(w => rowsAreDays ? w.x1 : w.y1));     // the end of the day labels
+  const labA0 = Math.min.apply(null, dl.map(w => rowsAreDays ? w.x0 : w.y0));
+  // an Arabic table has the day column on the right (times run right to left)
+  const codeA = W.filter(w => codesIn(w.t).length).map(A).sort((p, q) => p - q), rtl = codeA.length > 0 && codeA[codeA.length >> 1] < labA0;
+  const pastLabels = w => rtl ? (rowsAreDays ? w.x1 : w.y1) < labA0 + ch : (rowsAreDays ? w.x0 : w.y0) > labA - ch;
   const days = dl.slice().sort((p, q) => B(p) - B(q)).filter((w, i, a) => !a.slice(0, i).some(o => o.day === w.day)).map(w => ({day: w.day, b: B(w)}));
   if (days.length < 3) return res;
   // a label the reader lost leaves a double gap: put the day back from its neighbours (Friday may be left out)
@@ -381,10 +447,18 @@ function parseGrid(words, opts){
       if (fill) days.splice(i, 0, ...fill.map((d, j) => ({day: d, b: days[i - 1].b + (days[i].b - days[i - 1].b) * (j + 1) / k}))); } }
   const firstB = days[0].b, stepB = (days[days.length - 1].b - firstB) / Math.max(1, days.length - 1);
   // the period labels: times above the first day (rows = days) or left of it (columns = days)
-  const head = W.filter(w => !dl.includes(w) && B(w) < firstB - stepB * 0.4 && (rowsAreDays ? w.x0 : w.y0) > labA - ch && (/\d/.test(w.t) || /^[ap]\.?m\.?$/i.test(w.t)));
+  let head = W.filter(w => !dl.includes(w) && B(w) < firstB - stepB * 0.4 && pastLabels(w) && (/\d/.test(w.t) || /^[ap]\.?m\.?$/i.test(w.t) || /^[-–—~]$/.test(w.t)));
+  // only the header band (the line of times nearest the grid), not a title above it ("level 3", "2025/2024")
+  if (rowsAreDays){ const tw = head.filter(w => /\d{1,2}[:.]\d{2}/.test(w.t)); if (tw.length >= 2){ const hb = Math.max.apply(null, tw.map(B)); head = head.filter(w => Math.abs(B(w) - hb) < ch * 2.2); } }
   const hc = []; for (const w of head.slice().sort((p, q) => A(p) - A(q))){ const c = hc[hc.length - 1]; if (c && A(w) - c.a1 < ch * (rowsAreDays ? 1.6 : 1.2)){ c.w.push(w); c.a1 = Math.max(c.a1, rowsAreDays ? w.x1 : w.y1); } else hc.push({w: [w], a0: rowsAreDays ? w.x0 : w.y0, a1: rowsAreDays ? w.x1 : w.y1}); }
   // "AM" / "PM" alone belongs to the time before it
   for (let i = hc.length - 1; i > 0; i--) if (!hc[i].w.some(w => /\d/.test(w.t))){ hc[i - 1].w.push(...hc[i].w); hc[i - 1].a1 = Math.max(hc[i - 1].a1, hc[i].a1); hc.splice(i, 1); }
+  // a lone start next to a lone end is one period ("9.50" "-10.40" read as two words far apart)
+  for (let i = hc.length - 2; i >= 0; i--){
+    const t1 = hc[i].w.map(w => w.t).join(' '), t2 = hc[i + 1].w.map(w => w.t).join(' ');
+    const lone = t => (t.match(/\d{1,2}[:.]\d{2}/g) || []).length === 1;
+    if (lone(t1) && lone(t2) && hc[i + 1].a0 - hc[i].a1 < ch * 4){ hc[i].w.push(...hc[i + 1].w); hc[i].a1 = hc[i + 1].a1; hc.splice(i + 1, 1); }
+  }
   const per = hc.map(c => { const t = c.w.slice().sort(ord).map(w => w.t).join(' '); const r = rangeIn(t); return r ? {a: (c.a0 + c.a1) / 2, from: r.from, to: r.to} : null; }).filter(Boolean);
   if (per.length < 2) return res;
   per.sort((p, q) => p.a - q.a);
@@ -393,10 +467,10 @@ function parseGrid(words, opts){
   for (let i = 0; i < per.length; i++) if (!per[i].to) per[i].to = hm(Math.floor((mins(per[i].from) + step) / 60), (mins(per[i].from) + step) % 60);
   // a period label the reader lost: put it back halfway between its neighbours
   { const ds = []; for (let i = 1; i < per.length; i++) ds.push(per[i].a - per[i - 1].a); const pmin = Math.min.apply(null, ds);
-    for (let i = per.length - 1; i > 0; i--){ const n = Math.round((per[i].a - per[i - 1].a) / pmin); for (let k = n - 1; k >= 1; k--){ const f = mins(per[i - 1].from) + (mins(per[i].from) - mins(per[i - 1].from)) * k / n, t = f + (mins(per[i - 1].to) - mins(per[i - 1].from)); per.splice(i, 0, {a: per[i - 1].a + (per[i].a - per[i - 1].a) * k / n, from: hm(Math.floor(f / 60), Math.round(f) % 60), to: hm(Math.floor(t / 60), Math.round(t) % 60)}); } } }
+    for (let i = per.length - 1; i > 0; i--){ const n = mins(per[i].from) - mins(per[i - 1].from) > (mins(per[i - 1].to) - mins(per[i - 1].from)) * 1.5 ? Math.round((per[i].a - per[i - 1].a) / pmin) : 1; for (let k = n - 1; k >= 1; k--){ const f = mins(per[i - 1].from) + (mins(per[i].from) - mins(per[i - 1].from)) * k / n, t = f + (mins(per[i - 1].to) - mins(per[i - 1].from)); per.splice(i, 0, {a: per[i - 1].a + (per[i].a - per[i - 1].a) * k / n, from: hm(Math.floor(f / 60), Math.round(f) % 60), to: hm(Math.floor(t / 60), Math.round(t) % 60)}); } } }
   const pitchA = (per[per.length - 1].a - per[0].a) / Math.max(1, per.length - 1);
   // the cell words: past the labels, below the periods
-  const cellW = W.filter(w => !dl.includes(w) && !head.includes(w) && B(w) > firstB - stepB * 0.55 && A(w) > per[0].a - pitchA * 0.55);
+  const cellW = W.filter(w => !dl.includes(w) && !head.includes(w) && B(w) > firstB - stepB * 0.55 && A(w) > per[0].a - pitchA * 0.55 && A(w) < per[per.length - 1].a + pitchA * 1.6);
   // the words of one cell stay together (code, type, room under each other); a cell over two periods sits between them
   const byDay = days.map(() => []);
   for (const w of cellW){
@@ -422,14 +496,30 @@ function parseGrid(words, opts){
   });
   const nearest = a => { let pi = 0; for (let i = 1; i < per.length; i++) if (Math.abs(per[i].a - a) < Math.abs(per[pi].a - a)) pi = i; return pi; };
   const coded = blobs.filter(c => codesIn(c.w.slice().sort(ord).map(w => w.t).join(' ')).length);
+  // words on the lines under a cell with no code of their own (doctor, "lec.F1CR6") belong to the cell above them
+  const inCoded = new Set(coded.flatMap(c => c.w));
+  const under = c => {
+    const a0 = Math.min.apply(null, c.w.map(w => rowsAreDays ? w.x0 : w.y0)), a1 = Math.max.apply(null, c.w.map(w => rowsAreDays ? w.x1 : w.y1)), b1 = Math.max.apply(null, c.w.map(B));
+    const next = coded.filter(o => o !== c && o.di === c.di && Math.min.apply(null, o.w.map(B)) > b1).map(o => Math.min.apply(null, o.w.map(B)));
+    const stop = Math.min.apply(null, next.concat([Infinity]));
+    return byDay[c.di].filter(w => !inCoded.has(w) && B(w) > b1 && B(w) < stop && A(w) > a0 - ch && A(w) < a1 + ch);
+  };
   for (const c of coded){
-    const ws = c.w.slice().sort(ord), t = ws.map(w => w.t).join(' '), cs = codesIn(t);
+    const ws = c.w.slice().sort(ord), cs0 = codesIn(ws.map(w => w.t).join(' ')), t = ws.concat(under(c).sort(ord)).map(w => w.t).join(' '), cs = codesIn(t);
     const mid = (Math.min.apply(null, ws.map(w => rowsAreDays ? w.x0 : w.y0)) + Math.max.apply(null, ws.map(w => rowsAreDays ? w.x1 : w.y1))) / 2;
     const pi = nearest(mid), off = (mid - per[pi].a) / pitchA;
     const taken = q => coded.some(o => o !== c && o.di === c.di && nearest((Math.min.apply(null, o.w.map(w => rowsAreDays ? w.x0 : w.y0)) + Math.max.apply(null, o.w.map(w => rowsAreDays ? w.x1 : w.y1))) / 2) === q);
     let p0 = pi, p1 = pi;
-    if (off > 0.3 && pi + 1 < per.length && !taken(pi + 1)) p1 = pi + 1; else if (off < -0.3 && pi > 0 && !taken(pi - 1)) p0 = pi - 1;
-    const rest = t.slice(0, cs[0].i) + ' ' + t.slice(cs[0].i + cs[0].len), ty = typeIn(rest), rm = roomIn(rest);
+    // the cell's own borders on the picture say which periods it covers
+    const cw = opts.cell && ws.find(w => codesIn(w.t).length), box = cw && opts.cell({bbox: {x0: cw.x0, x1: cw.x1, y0: cw.y0, y1: cw.y1}});
+    const inBox = box ? per.map((q, i) => [q, i]).filter(([q]) => q.a > (rowsAreDays ? box.x0 : box.y0) && q.a < (rowsAreDays ? box.x1 : box.y1)).map(([, i]) => i) : [];
+    if (inBox.length && inBox.includes(pi)){ p0 = inBox[0]; p1 = inBox[inBox.length - 1]; }
+    else if (off > 0.3 && pi + 1 < per.length && !taken(pi + 1)) p1 = pi + 1; else if (off < -0.3 && pi > 0 && !taken(pi - 1)) p0 = pi - 1;
+    const rest = t.slice(0, cs[0].i) + ' ' + t.slice(cs[0].i + cs[0].len), ty = typeIn(rest), rm = roomIn(rest.replace(/(?<![0-9:])\d{1,2}[:.]\d{2}/g, x => ' '.repeat(x.length)));
+    // a cell that writes its own time ("Lab 14:00 - 17:00") is right whatever the rows say
+    const own = rangeIn(rest);
+    if (own && own.to){ res.slots.push({code: cs[0].code, day: days[c.di].day, from: own.from, to: own.to, type: ty ? ty.type : 'Lecture', room: rm ? rm.room : '', group: ''}); continue; }
+    if (mins(per[p0].from) > mins(per[p1].from)){ const t = p0; p0 = p1; p1 = t; }        // right to left
     res.slots.push({code: cs[0].code, day: days[c.di].day, from: per[p0].from, to: per[p1].to, type: ty ? ty.type : 'Lecture', room: rm ? rm.room : '', group: ''});
   }
   res.slots.sort((p, q) => p.day - q.day || (p.from < q.from ? -1 : 1));
@@ -590,5 +680,82 @@ function parseAny(text, opts){
   return parseText(text, opts);
 }
 
-return {parseText, parseIcs, linesFromWords, parseGrid, parseAny, parseBlock, fromBlocks, findBlocks, columnsOf, codesIn, snapCode, rangeIn, dateIn, dayIn, roomIn, timesIn, guessKind, codeKey, canon};
+// the table cell around a word, from the picture: spread from the background next to the word until the colour
+// changes (the cell's border or the next cell's colour). img = {data, width, height} (RGBA); k = picture pixels per
+// word unit. Returns the cell box in word units, or null when the fill runs away (no borders) or finds nothing.
+function cellBoxer(img, k, tol0){
+  if (!img || !img.data) return null;
+  k = k || 1; const W = img.width, H = img.height, D = img.data, seen = new Uint8Array(W * H);
+  const px = (x, y) => (y * W + x) * 4;
+  const lum = i => D[i] * 0.299 + D[i + 1] * 0.587 + D[i + 2] * 0.114;
+  const near = (i, r, g, b, tol) => Math.abs(D[i] - r) + Math.abs(D[i + 1] - g) + Math.abs(D[i + 2] - b) <= tol;
+  const cache = new Map();
+  return function(word){
+    const b = word.bbox, x0 = Math.round(b.x0 * k), x1 = Math.round(b.x1 * k), y0 = Math.round(b.y0 * k), y1 = Math.round(b.y1 * k), h = Math.max(4, y1 - y0);
+    // seed: a pixel beside the word in the cell's own colour (the most common colour around the word)
+    const ring = [];
+    for (let x = x0 - 2; x <= x1 + 2; x += 2) for (const y of [y0 - 3, y1 + 3]) ring.push([x, y]);
+    for (let y = y0; y <= y1; y += 2) for (const x of [x0 - 4, x1 + 4]) ring.push([x, y]);
+    const ok = ring.filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H);
+    if (!ok.length) return null;
+    const bins = new Map();
+    for (const [x, y] of ok){ const i = px(x, y), kq = (D[i] >> 4) + ',' + (D[i + 1] >> 4) + ',' + (D[i + 2] >> 4); bins.set(kq, (bins.get(kq) || []).concat([[x, y]])); }
+    const top = [...bins.values()].sort((p, q) => q.length - p.length)[0], [sx, sy] = top[0], si = px(sx, sy);
+    const r = D[si], g = D[si + 1], bl = D[si + 2], ck = sx + ',' + sy;
+    if (cache.has(ck)) return cache.get(ck);
+    // the fill, on the picture (text is a wall too, but the fill goes round it)
+    const tol = tol0 || 70, cap = W * H * 0.2, stack = [sy * W + sx], mark = [];
+    let bx0 = sx, bx1 = sx, by0 = sy, by1 = sy, n = 0;
+    seen[sy * W + sx] = 1; mark.push(sy * W + sx);
+    while (stack.length){
+      const q = stack.pop(), x = q % W, y = (q - x) / W; n++;
+      if (n > cap) break;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){
+        const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const nq = ny * W + nx; if (seen[nq]) continue;
+        if (!near(nq * 4, r, g, bl, tol)){
+          // a thin seam lighter than the cell (two filled boxes drawn side by side) is no border; a dark line is
+          const fx = nx + dx, fy = ny + dy, fq = fy * W + fx;
+          if (fx < 0 || fy < 0 || fx >= W || fy >= H || seen[fq] || !near(fq * 4, r, g, bl, tol) || lum(nq * 4) < lum(si) - 12) continue;
+          seen[nq] = 1; mark.push(nq); seen[fq] = 1; mark.push(fq); stack.push(fq); continue;
+        }
+        seen[nq] = 1; mark.push(nq); stack.push(nq);
+      }
+    }
+    for (const q of mark) seen[q] = 0;
+    let box = null;
+    // a fill that ran over a big part of the page found no border; one no bigger than the word found no cell
+    if (n <= cap && (bx1 - bx0) < W * 0.6 && (by1 - by0) < H * 0.6 && (bx1 - bx0) >= (x1 - x0) && (by1 - by0) >= h)
+      box = {x0: bx0 / k, x1: (bx1 + 1) / k, y0: by0 / k, y1: (by1 + 1) / k};
+    cache.set(ck, box);
+    return box;
+  };
+}
+// a PDF page's text (pdf.js getTextContent items) as words with boxes in the rendered page's pixels (top-left origin),
+// like the OCR words; vt = the page viewport's transform (it holds the scale, the page offset and any rotation)
+function wordsFromPdf(items, vt){
+  const out = [], mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  const sc = Math.hypot(vt[0], vt[1]) || 1;
+  for (const it of items || []){
+    const str = String(it.str || ''); if (!str.trim() || !it.transform) continue;
+    const t = mul(vt, it.transform), h = Math.hypot(t[2], t[3]) || 10, w = Math.abs(it.width || 0) * sc || str.length * h * 0.5;
+    const x = t[4], yb = t[5], cw = w / Math.max(1, str.length);
+    const re = /\S+/g; let m;
+    while ((m = re.exec(str))){
+      const x0 = x + m.index * cw;
+      out.push({text: m[0], bbox: {x0, x1: x0 + m[0].length * cw, y0: yb - h * 0.85, y1: yb + h * 0.15}});
+    }
+  }
+  return out;
+}
+// the best reading of a page of words: rows rebuilt from positions, or a grid
+function parseWords(words, opts){
+  const rows = linesFromWords(words);
+  const score = r => r.slots.length + r.exams.length + 0.5 * r.exams.filter(e => e.from && e.to).length - 0.5 * r.exams.filter(e => !e.from).length + 0.1 * Object.keys(r.names).length;
+  const g = parseGrid(words, opts); g.grid = true;
+  const c = [[parseText(rows, opts), rows], [g, rows]].sort((p, q) => score(q[0]) - score(p[0]));
+  const r = c[0][0]; r.raw = c[0][1]; return r;
+}
+return {cellBoxer, wordsFromPdf, parseWords, parseText, parseIcs, linesFromWords, parseGrid, parseAny, parseBlock, fromBlocks, findBlocks, columnsOf, codesIn, snapCode, rangeIn, dateIn, dayIn, roomIn, timesIn, guessKind, codeKey, canon};
 });

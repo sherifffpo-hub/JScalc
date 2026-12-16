@@ -1,5 +1,6 @@
 /* Study system: import a lecture timetable, an exam timetable or a calendar week in one go.
-   Photo / screenshot → OCR on the device (vendor/tesseract, nothing is uploaded) → EC.ttimport reads it →
+   Photo / screenshot → OCR on the device (vendor/tesseract, nothing is uploaded); a PDF → its own text (vendor/pdfjs)
+   and the cell borders of the drawn page → EC.ttimport reads it →
    an editable preview → courses, weekly classes and midterm / final dates are added. */
 (function(){
 'use strict';
@@ -29,10 +30,11 @@ function fileImage(file){
   return new Promise((ok, no) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { ok(im); setTimeout(() => URL.revokeObjectURL(u), 1000); }; im.onerror = () => no(new Error('Not an image')); im.src = u; });
 }
 // grey, light background, text 2-3× larger: Tesseract reads small screenshot text much better this way
-function prep(src, sx, sy, sw, sh, scale, lines){
+function prep(src, sx, sy, sw, sh, scale, lines, flat){
   const c = document.createElement('canvas'); c.width = Math.round(sw * scale); c.height = Math.round(sh * scale);
   const g = c.getContext('2d', {willReadFrequently: true}); g.imageSmoothingQuality = 'high'; g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
   const im = g.getImageData(0, 0, c.width, c.height), d = im.data, hist = new Uint32Array(256);
+  if (flat) flatten(d, c.width, c.height);
   for (let i = 0; i < d.length; i += 4){ const y = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0; d[i] = d[i + 1] = d[i + 2] = y; hist[y]++; }
   let n = 0, med = 0; const half = d.length / 8; for (; med < 256; med++){ n += hist[med]; if (n >= half) break; }
   let lo = 0, hi = 255, acc = 0; const cut = d.length / 4 * 0.01;
@@ -40,8 +42,54 @@ function prep(src, sx, sy, sw, sh, scale, lines){
   for (acc = 0; hi > 0 && acc + hist[hi] < cut; hi--) acc += hist[hi];
   const inv = med < 128, k = 255 / Math.max(1, hi - lo);
   for (let i = 0; i < d.length; i += 4){ let y = Math.max(0, Math.min(255, (d[i] - lo) * k)); if (inv) y = 255 - y; d[i] = d[i + 1] = d[i + 2] = y; }
-  if (lines){ unline(d, c.width, c.height); lightCells(d, c.width, c.height); }
+  if (lines){ unline(d, c.width, c.height); if (!flat) lightCells(d, c.width, c.height); }   // after flatten() no dark cells are left
   g.putImageData(im, 0, 0); return c;
+}
+// coloured cells (orange, pink, purple…) turn into mid greys where the text has little contrast. Each pixel is
+// measured against the background colour around it (the most common colour of the nearby 8×8 blocks): the cell
+// colour becomes white and text of any colour on it becomes dark, white text on purple included.
+function flatten(d, W, H){
+  const B = 8, bw = Math.ceil(W / B), bh = Math.ceil(H / B), bg = new Float32Array(bw * bh * 3), cnt = new Uint16Array(4096), sum = new Float32Array(4096 * 3);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++){
+    const used = [];
+    for (let y = by * B; y < Math.min(H, by * B + B); y++) for (let x = bx * B; x < Math.min(W, bx * B + B); x++){
+      const i = (y * W + x) * 4, k = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4;
+      if (!cnt[k]) used.push(k); cnt[k]++; sum[k * 3] += d[i]; sum[k * 3 + 1] += d[i + 1]; sum[k * 3 + 2] += d[i + 2];
+    }
+    let best = used[0]; for (const k of used) if (cnt[k] > cnt[best]) best = k;
+    const o = (by * bw + bx) * 3; bg[o] = sum[best * 3] / cnt[best]; bg[o + 1] = sum[best * 3 + 1] / cnt[best]; bg[o + 2] = sum[best * 3 + 2] / cnt[best];
+    for (const k of used){ cnt[k] = 0; sum[k * 3] = sum[k * 3 + 1] = sum[k * 3 + 2] = 0; }
+  }
+  // the background colours near each block: block colours that fill a good share (3 in 10) of the 5×5 blocks around
+  // it; the inside of a thick letter is a few blocks, never that many. A cell edge keeps both cells' colours.
+  const near = (o, q) => Math.abs(bg[o] - bg[q]) + Math.abs(bg[o + 1] - bg[q + 1]) + Math.abs(bg[o + 2] - bg[q + 2]) < 36;
+  const cands = new Array(bw * bh);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++){
+    const win = []; for (let v = Math.max(0, by - 2); v <= Math.min(bh - 1, by + 2); v++) for (let u = Math.max(0, bx - 2); u <= Math.min(bw - 1, bx + 2); u++) win.push((v * bw + u) * 3);
+    const keep = [];
+    for (const o of win){ if (keep.some(q => near(o, q))) continue; let n = 0; for (const q of win) if (near(o, q)) n++; if (n >= win.length * 0.3) keep.push(o); }
+    cands[by * bw + bx] = keep.length ? keep : [(by * bw + bx) * 3];
+  }
+  // each pixel's distance from its background, then scaled by the strongest contrast nearby: black on white stays as
+  // it is, white letters on purple become black letters, and the soft edges of letters stay soft
+  const dist = new Float32Array(W * H), bmax = new Float32Array(bw * bh);
+  for (let y = 0; y < H; y++){ const by = (y / B) | 0;
+    for (let x = 0; x < W; x++){ const bx = (x / B) | 0, i = (y * W + x) * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+      let e0 = 1e9;
+      for (const o of cands[by * bw + bx]){ const e = Math.abs(r - bg[o]) + Math.abs(g - bg[o + 1]) + Math.abs(b - bg[o + 2]); if (e < e0) e0 = e; }
+      dist[y * W + x] = e0; if (e0 > bmax[by * bw + bx]) bmax[by * bw + bx] = e0;
+    }
+  }
+  const wmax = new Float32Array(bw * bh);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++){ let m = 0;
+    for (let v = Math.max(0, by - 3); v <= Math.min(bh - 1, by + 3); v++) for (let u = Math.max(0, bx - 3); u <= Math.min(bw - 1, bx + 3); u++) if (bmax[v * bw + u] > m) m = bmax[v * bw + u];
+    wmax[by * bw + bx] = Math.max(m, 200); }
+  for (let y = 0; y < H; y++){ const by = (y / B) | 0;
+    for (let x = 0; x < W; x++){ const i = (y * W + x) * 4, m = wmax[by * bw + ((x / B) | 0)];
+      const val = 255 - 255 * Math.max(0, Math.min(1, (dist[y * W + x] - 12) / (m * 0.6 - 12)));
+      d[i] = d[i + 1] = d[i + 2] = val;
+    }
+  }
 }
 // table borders confuse the reader (it drops cells next to them): long, thin, straight dark runs are painted white.
 // Thin only: a dark header cell with white text on it is no line and stays.
@@ -94,21 +142,32 @@ async function readImage(file, status){
   status('Reading the picture…');
   const scale = W < 1700 ? Math.min(2.5, 2400 / W) : 1;
   const page = prep(im, 0, 0, W, H, scale, true);
+  // coloured or grey cells: read a flattened copy too (each cell white, its text dark) and keep the better reading
+  let colour = 0; { const sd = g.getImageData(0, 0, cw, ch).data; let n = 0, m = 0;
+    for (let i = 0; i < sd.length; i += 16){ const r = sd[i], gg = sd[i + 1], b = sd[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = r * 0.299 + gg * 0.587 + b * 0.114; n++; if (mx - mn > 40 || (l > 70 && l < 225)) m++; }
+    colour = m / Math.max(1, n); }
+  const flatPage = colour > 0.18 ? prep(im, 0, 0, W, H, scale, true, true) : null;
   const o = {today: today(), known: knownCodes(), names: knownNames()};
   // exams with a time count more than ones without (a column the reader lost)
   const score = r => r.slots.length + r.exams.length + 0.5 * r.exams.filter(e => e.from && e.to).length - 0.5 * r.exams.filter(e => !e.from).length + 0.1 * Object.keys(r.names).length;
   const cand = [];
   let words = [];
-  async function pass(psm){
+  // a grid reading: the cell borders on the (colour) picture give each class its real length
+  const cc = document.createElement('canvas'); cc.width = Math.round(W * Math.min(1, 2000 / Math.max(W, H))); cc.height = Math.round(H * cc.width / W);
+  const cg = cc.getContext('2d', {willReadFrequently: true}); cg.drawImage(im, 0, 0, cc.width, cc.height);
+  const cell = T.cellBoxer(cg.getImageData(0, 0, cc.width, cc.height), cc.width / (W * scale));
+  async function pass(psm, pg){
     await w.setParameters({tessedit_pageseg_mode: psm});
-    const whole = await w.recognize(page, {}, {text: true, blocks: true});
+    const whole = await w.recognize(pg || page, {}, {text: true, blocks: true});
     // rows rebuilt from where the words sit (the reader may go column by column), its own text, or a grid
     const ws = []; for (const b of whole.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const wd of l.words || []) ws.push(wd);
     const rows = T.linesFromWords(ws);
-    cand.push([T.parseText(rows, o), rows, ws], [T.parseText(whole.data.text, o), whole.data.text, ws], [T.parseGrid(ws, o), rows, ws]);
+    const gr = T.parseGrid(ws, Object.assign({}, o, {cell})); gr.grid = true;
+    cand.push([T.parseText(rows, o), rows, ws], [T.parseText(whole.data.text, o), whole.data.text, ws], [gr, rows, ws]);
     cand.sort((p, q) => score(q[0]) - score(p[0]));
   }
   await pass('3');
+  if (flatPage){ status('Reading the coloured cells…'); await pass('3', flatPage); }
   const best = cand[0][0];
   // a second reading, line by line, when the first one missed times or found little
   if (best.slots.length + best.exams.length < 3 || best.exams.some(e => !e.from || !e.to)){ status('Reading it again, line by line…'); await pass('6'); }
@@ -133,6 +192,38 @@ async function readImage(file, status){
   res.raw = res === textRes ? text : blocks.map(b => b.text.trim()).filter(Boolean).join('\n\n');
   return res;
 }
+// a PDF from the university site: its own text (no OCR, exact) with the cell borders from the rendered page;
+// a scanned PDF (pictures only) goes through the picture reader page by page
+let pdfjs = null;
+async function readPdf(file, status){
+  status('Loading the PDF reader (first time only)…');
+  if (!pdfjs){ pdfjs = await import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href); pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href; }
+  const doc = await pdfjs.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
+  const o = {today: today(), known: knownCodes(), names: knownNames()}, N = Math.min(doc.numPages, 40), out = [];
+  const pages = [];
+  for (let n = 1; n <= N; n++){
+    status(`Reading page ${n} of ${N}…`);
+    const pg = await doc.getPage(n), vp = pg.getViewport({scale: 2}), tc = await pg.getTextContent();
+    const ws = T.wordsFromPdf(tc.items, vp.transform);
+    const render = async () => { const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d', {willReadFrequently: true}); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await pg.render({canvasContext: g, viewport: vp}).promise; return c; };
+    if (ws.length < 12){
+      // no text layer: read the page as a picture
+      const c = await render(), blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+      out.push(await readImage(new File([blob], file.name + '-' + n + '.png', {type: 'image/png'}), status));
+      continue;
+    }
+    let r = T.parseWords(ws, o);
+    if (r.grid && r.slots.length){ const c = await render(); const g = T.parseWords(ws, Object.assign({}, o, {cell: T.cellBoxer(c.getContext('2d').getImageData(0, 0, c.width, c.height), 1)})); if (g.slots.length >= r.slots.length) r = g; }
+    pages.push(T.linesFromWords(ws)); out.push(r);
+  }
+  // an exam list whose date lines run over several pages: read the pages as one text too
+  if (pages.length > 1){
+    const all = T.parseText(pages.join('\n'), o), n = rs => rs.reduce((a, r) => a + r.slots.length + r.exams.length, 0);
+    if (all.slots.length + all.exams.length > n(out)){ all.raw = pages.join('\n'); return [all]; }
+  }
+  if (doc.numPages > N) status(`Only the first ${N} pages were read.`);
+  return out;
+}
 function knownNames(){ const m = {}; for (const c of db.all('courses')) if (c.code && c.name) m[c.code] = c.name; return m; }
 function knownCodes(){ return db.all('courses').map(c => c.code).filter(Boolean); }
 
@@ -143,18 +234,19 @@ function open(){
   ovl = document.createElement('div'); ovl.className = 'sovl sv tiovl'; ovl.setAttribute('role', 'dialog'); ovl.setAttribute('aria-label', 'Import timetable');
   ovl.innerHTML = `<div class="sovl-in tiin">
     <div class="tihd"><h2>Import timetable</h2><button class="btn sm" data-ticlose aria-label="Close">✕</button></div>
-    <p class="mut">Add your whole <b>lecture timetable</b>, <b>exam timetable</b> or <b>calendar week</b> at once: a photo or screenshot, a file (.ics from Google Calendar, .csv, .html, .txt) or text pasted from the university portal. It is read on this device; nothing is uploaded.</p>
-    <div class="row tisrc"><label class="btn pri">📷 Photo / screenshot<input type="file" id="tiimg" accept="image/*" multiple hidden></label><label class="btn">📄 File<input type="file" id="tifile" accept=".ics,.csv,.txt,.html,.htm,.tsv,text/*" multiple hidden></label></div>
+    <p class="mut">Add your whole <b>lecture timetable</b>, <b>exam timetable</b> or <b>calendar week</b> at once: a photo or screenshot, a file (the <b>PDF</b> from the university site, .ics from Google Calendar, .csv, .html, .txt) or text pasted from the university portal. It is read on this device; nothing is uploaded.</p>
+    <div class="row tisrc"><label class="btn pri">📷 Photo / screenshot<input type="file" id="tiimg" accept="image/*" multiple hidden></label><label class="btn">📄 PDF / file<input type="file" id="tifile" accept=".pdf,application/pdf,.ics,.csv,.txt,.html,.htm,.tsv,text/*" multiple hidden></label></div>
     <textarea class="inp" id="tipaste" rows="4" placeholder="…or paste the table here (copy the rows from the portal page)" aria-label="Paste the timetable"></textarea>
     <div class="row"><button class="btn" id="tiread">Read the text</button><span class="mut small" id="tistat" role="status" aria-live="polite"></span></div>
     <div id="tiprev"></div>
   </div>`;
   document.body.appendChild(ovl);
   ovl.addEventListener('click', onClick); ovl.addEventListener('change', onChange);
-  ovl.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', onKey);       // on the page: after the preview is redrawn the focus may be outside the dialog
   setTimeout(() => { const b = ovl && ovl.querySelector('#tiimg'); if (b) b.parentElement.focus(); }, 30);
 }
-function close(){ if (ovl){ ovl.remove(); ovl = null; } }
+function onKey(e){ if (e.key === 'Escape' && ovl) close(); }
+function close(){ document.removeEventListener('keydown', onKey); if (ovl){ ovl.remove(); ovl = null; } }
 const stat = t => { const s = ovl && ovl.querySelector('#tistat'); if (s) s.textContent = t; };
 // add a new reading to what is already in the preview (several pictures: classes + midterms + finals)
 function merge(res){
@@ -222,6 +314,7 @@ async function readFiles(files, images){
   try {
     for (const f of files){
       if (images || /^image\//.test(f.type)){ stat(`Reading ${f.name}…`); const r = await readImage(f, stat); merge(r); }
+      else if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)){ for (const r of await readPdf(f, stat)) merge(r); }
       else { const txt = await f.text(); merge(T.parseAny(txt, {today: today(), known: knownCodes()})); }
     }
     const n = R ? R.slots.length + R.exams.length : 0;
@@ -274,5 +367,5 @@ function apply(){
   return parts.length ? 'Added ' + parts.join(', ') : 'Nothing new to add';
 }
 
-EC.studyImport = {open, close, merge, apply, readImage, _prep: prep, get state(){ return R; }, set firstDay(v){ firstDay = +v || 0; }};
+EC.studyImport = {open, close, merge, apply, readImage, readPdf, _prep: prep, get state(){ return R; }, set firstDay(v){ firstDay = +v || 0; }};
 })();

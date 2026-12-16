@@ -795,6 +795,20 @@ def phone(browser, base, device):
     c.close()
 
 
+def make_pdf(ops, w=600, h=400):
+    """A one-page PDF with the given content stream (Helvetica as F1)."""
+    stream = ops.encode('latin-1')
+    objs = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            ('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>' % (w, h)).encode(),
+            b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'\nendstream', b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+    out, offs = b'%PDF-1.4\n', []
+    for i, o in enumerate(objs):
+        offs.append(len(out)); out += b'%d 0 obj\n' % (i + 1) + o + b'\nendobj\n'
+    x = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objs) + 1) + b''.join(b'%010d 00000 n \n' % o for o in offs)
+    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objs) + 1, x)
+    return out
+
 def timetable(browser, base):
     """Study life → Courses → Import timetable: paste, exam table, a picture read with the on-device OCR."""
     # import a whole timetable: pasted portal rows, an exam table, and a picture read on the device
@@ -844,6 +858,23 @@ def timetable(browser, base):
     ex = pg.evaluate("EC.studyImport.state ? EC.studyImport.state.exams.map(e => e.code + ' ' + e.kind + ' ' + e.date + ' ' + e.from + '-' + e.to) : []")
     check('import: picture read by OCR', ex == ['PHY101 mid 2026-11-10 09:00-10:30', 'PHY101 final 2027-01-07 12:15-15:15'], pg.text_content('#tistat') + ' ' + str(ex))
     check('import: text read from the picture can be fixed', pg.locator('.tiraw').count() == 1)
+    # a PDF from the university site: its own text, and the cell borders for a class over two rows
+    pg.click('#ticlear')
+    t = lambda x, y, s: '0 0 0 rg BT /F1 11 Tf %d %d Td (%s) Tj ET\n' % (x, y, s)
+    ops = '1 1 1 rg 0 0 600 400 re f\n0 0 0 RG 1 w\n'
+    for y in (350, 310, 270, 230): ops += '0 %d m 600 %d l S\n' % (y, y)
+    for x in (150, 300, 450): ops += '%d 230 m %d 390 l S\n' % (x, x)
+    ops += '0.8 0.7 1 rg 150.5 230.5 149 79 re f\n'          # Monday 9:00-11:00, one merged cell
+    ops += t(20, 370, 'Time') + t(170, 370, 'Monday') + t(320, 370, 'Tuesday') + t(470, 370, 'Wednesday')
+    ops += t(20, 326, '8:00 - 9:00') + t(20, 286, '9:00 - 10:00') + t(20, 246, '10:00 - 11:00')
+    ops += t(170, 294, 'CS101') + t(170, 281, 'Lecture') + t(320, 334, 'MA102') + t(320, 320, 'Tutorial') + t(470, 254, 'PH103') + t(470, 240, 'Lab')
+    pg.set_input_files('#tifile', files=[{'name': 'timetable.pdf', 'mimeType': 'application/pdf', 'buffer': make_pdf(ops)}])
+    try:
+        pg.wait_for_function("/Found|Nothing|Could not/.test(document.querySelector('#tistat').textContent)", timeout=60000)
+    except Exception:
+        pass
+    sl = pg.evaluate("EC.studyImport.state ? EC.studyImport.state.slots.map(s => s.day + ' ' + s.code + ' ' + s.from + '-' + s.to + ' ' + s.type) : []")
+    check('import: PDF read from its text, merged cell over two rows', sorted(sl) == ['1 CS101 09:00-11:00 Lecture', '2 MA102 08:00-09:00 Tutorial', '3 PH103 10:00-11:00 Lab'], pg.text_content('#tistat') + ' ' + str(sl))
     pg.keyboard.press('Escape')
     check('import: Escape closes', pg.locator('.tiovl').count() == 0)
     check('import: no page errors', not errs, str(errs[:3]))
