@@ -290,7 +290,7 @@ function toArduino(){
   try { r = sketch(); } catch (e){ EC.toast && EC.toast(e.message); return; }
   if (!r.parts.length){ EC.toast && EC.toast('Add inputs and outputs to the circuit first'); return; }
   EC.go('sim');
-  setTimeout(() => { EC.sim.load(r.code, r.parts); EC.toast && EC.toast(`On the Arduino: inputs ${r.pins.ins.map(x => x.join(' → ')).join(', ')} · outputs ${r.pins.outs.map(x => x.join(' → ')).join(', ')}`); }, 120);
+  setTimeout(() => { EC.sim.load(r.code, r.parts); EC.toast && EC.toast(`Here the Arduino does the logic (for real chips use → Chips on breadboard). Inputs ${r.pins.ins.map(x => x.join(' → ')).join(', ')} · outputs ${r.pins.outs.map(x => x.join(' → ')).join(', ')}`); }, 120);
 }
 
 /* ---------- the drawing as 74HC chips on a breadboard, with a step-by-step guide ---------- */

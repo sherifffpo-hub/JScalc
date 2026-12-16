@@ -481,13 +481,50 @@ const manual = () => S.bb.wires === 'manual';
 const shown = o => !(S.guide && S.guide.open) || o.step == null || o.step <= S.guide.cur;
 let selW = null, wireFrom = null, wireHit = null, tmpWire = null, hoverRing = null, halo = null, NET = null, LV = new Map(), EXT = new Map();
 let saveT = 0;
-const save = () => { clearTimeout(saveT); saveT = setTimeout(() => EC.store.set('sim.project', {code: S.code, parts: S.parts.map(p => ({t: p.t, id: p.id, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, r: p.r, p: p.p, step: p.step})), view: S.view, bb: S.bb, wires: S.wires, guide: S.guide}), 300); };
+const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { histMark(); EC.store.set('sim.project', {code: S.code, parts: S.parts.map(p => ({t: p.t, id: p.id, x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, r: p.r, p: p.p, step: p.step})), view: S.view, bb: S.bb, wires: S.wires, guide: S.guide}); }, 300); };
+/* undo / redo: every change of the bench (parts, wires, breadboard) is a step; flipping a switch or turning a knob is not */
+const INTER = new Set(['on', 'value', 'lux', 'temp', 'hum', 'cm', 'near', 'jx', 'jy', 'ppm', 'wet']);
+const HIST = {u: [], r: [], cur: null};
+function histNow(){
+  const full = JSON.stringify({parts: S.parts.map(p => ({t: p.t, id: p.id, x: p.x, z: p.z, r: p.r, p: p.p, step: p.step})), wires: S.wires, bb: S.bb});
+  const key = JSON.stringify([S.parts.map(p => { const q = {}; for (const k in p.p) if (!INTER.has(k) && !(manual() && TYPES[p.t].pins.some(x => x[0] === k))) q[k] = p.p[k]; return [p.t, p.id, Math.round(p.x * 10), Math.round(p.z * 10), p.r || 0, q, p.step]; }), S.wires.map(w => [w.a, w.b, w.c, w.step]), S.bb]);
+  return {key, full};
+}
+function histMark(){
+  const n = histNow(); if (HIST.cur && n.key === HIST.cur.key) return;
+  if (HIST.cur){ HIST.u.push(HIST.cur); if (HIST.u.length > 120) HIST.u.shift(); HIST.r = []; }
+  HIST.cur = n; syncHist();
+}
+function histFlush(){ if (saveT){ clearTimeout(saveT); saveT = 0; histMark(); } }
+function histGo(back){
+  histFlush();
+  const from = back ? HIST.u : HIST.r, to = back ? HIST.r : HIST.u;
+  if (!from.length){ EC.toast && EC.toast(back ? 'Nothing to undo' : 'Nothing to redo'); return; }
+  to.push(HIST.cur); HIST.cur = from.pop();
+  const d = JSON.parse(HIST.cur.full);
+  S.parts = d.parts.map(p => { const q = norm(p); return q; }); S.wires = d.wires; S.bb = d.bb;
+  selected = null; selW = null; props.hidden = true;
+  if (ready){ setBB(); buildBB(); rebuildAll(); placeCall(); }
+  showGuide(); inputChanged(); syncHist();
+  EC.store.set('sim.project', {code: S.code, parts: S.parts.map(p => ({t: p.t, id: p.id, x: p.x, z: p.z, r: p.r, p: p.p, step: p.step})), view: S.view, bb: S.bb, wires: S.wires, guide: S.guide});
+}
+function syncHist(){ const u = $('#arundo'), r = $('#arredo'); if (u){ u.disabled = !HIST.u.length; r.disabled = !HIST.r.length; } }
+// delete what is selected: a part or a wire
+function delSel(){
+  if (selW){ S.wires = S.wires.filter(w => w !== selW); selW = null; props.hidden = true; rebuildWires(); save(); return true; }
+  const p = selected; if (!p){ EC.toast && EC.toast('Click a part or a wire first, then Delete'); return false; }
+  S.parts = S.parts.filter(x => x !== p); const M = meshes.get(p.id); if (M) scene.remove(M.g); meshes.delete(p.id); pick = pick.filter(o => o.userData.part !== p); select(null); rebuildWires(); save(); return true;
+}
 
 /* ============================== markup ============================== */
 v.innerHTML = `
 <div class="labbar simbar">
   <button class="btn pri" id="arrun" title="Compile and run (Ctrl+Enter)"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span>Run</span></button>
   <button class="btn" id="arstop" disabled title="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop</button>
+  <button class="btn" id="arundo" disabled title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="ln" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Undo</button>
+  <button class="btn" id="arredo" disabled title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo"><svg class="ln" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>Redo</button>
+  <button class="btn" id="ardel" title="Delete the selected part or wire (Delete key)" aria-label="Delete">Delete</button>
+  <button class="btn" id="arlogic" title="Build the circuit of the Logic screen with 74HC chips on a breadboard (no Arduino)">Logic → chips</button>
   <select class="inp lsel" id="arex" aria-label="Examples"><option value="">Examples…</option>${Object.entries(EX).map(([k, e]) => `<option value="${k}">${esc(e.name)}</option>`).join('')}</select>
   <button class="btn" id="arcode" aria-pressed="false" title="Show the code of the Arduino (or click the board)"><b>&lt;/&gt;</b> Code</button>
   <button class="btn" id="arbb" title="Breadboard size and colour, and wiring by hand">Breadboard</button>
@@ -1541,7 +1578,7 @@ props.addEventListener('click', e => {
   if (b.dataset.pact === 'tocalc'){ EC.go('calc'); const i = document.getElementById('cinp'); if (i){ i.value = b.dataset.ex; i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); } return; }
   if (b.dataset.pact === 'toelec'){ EC.go('elec'); return; }
   if (b.dataset.pact === 'rot'){ p.r = ((p.r || 0) + 1) % 4; rebuildPart(p); snapPart(p); rebuildWires(); save(); }
-  if (b.dataset.pact === 'del'){ S.parts = S.parts.filter(x => x !== p); const M = meshes.get(p.id); if (M) scene.remove(M.g); meshes.delete(p.id); pick = pick.filter(o => o.userData.part !== p); select(null); rebuildWires(); save(); }
+  if (b.dataset.pact === 'del'){ selected = p; selW = null; delSel(); }
 });
 function addPart(t, pp, at){
   const p = norm({t, x: 0, z: 0, p: pp || {}});
@@ -1725,7 +1762,16 @@ props.addEventListener('click', e => {
   if (b.dataset.wact === 'close'){ selectWire(null); }
 });
 props.addEventListener('change', e => { if (e.target.dataset.wc !== undefined && selW){ selW.c = +e.target.value; rebuildWires(); save(); } });
-document.addEventListener('keydown', e => { if (selW && (e.key === 'Delete' || e.key === 'Backspace') && !e.target.closest('input,textarea,select')){ S.wires = S.wires.filter(w => w !== selW); selW = null; props.hidden = true; rebuildWires(); save(); } });
+document.addEventListener('keydown', e => {
+  if (!v.offsetParent || e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && (selW || selected)){ e.preventDefault(); delSel(); }
+  else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')){ e.preventDefault(); histGo(!e.shiftKey); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')){ e.preventDefault(); histGo(false); }
+});
+$('#arundo').onclick = () => histGo(true);
+$('#arredo').onclick = () => histGo(false);
+$('#ardel').onclick = () => delSel();
+$('#arlogic').onclick = () => { EC.go('circuit'); setTimeout(() => EC.bb2d && EC.bb2d.open(), 60); };
 // a part dropped on the breadboard puts its legs in the holes
 function snapPart(p){
   const M = meshes.get(p.id); if (!M || !BB.n || !heightAt(p.x, p.z)) return;
@@ -2199,4 +2245,5 @@ EC.sim = {
   },
   get ready(){ return ready; }
 };
+histMark();   // the bench as it was opened is the first step of the undo list
 })();
