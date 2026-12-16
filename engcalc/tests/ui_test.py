@@ -24,14 +24,14 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAPS = ['hub', 'study']
 STUDY = ['home', 'tasks', 'courses', 'calendar', 'focus', 'stats', 'room', 'projects', 'me']
-ENG = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev', 'lab']
+ENG = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev', 'lab', 'sim']
 APPS = MAPS + STUDY + ENG
 TITLES = {'home': 'Home', 'tasks': 'Tasks', 'courses': 'Courses', 'focus': 'Focus', 'stats': 'Stats',
           'room': 'Study room', 'projects': 'Projects', 'hub': 'Calculator & tools', 'study': 'Study life', 'calendar': 'Calendar', 'me': 'Me',
           'calc': 'Calculator', 'graph': 'Function Graphs', 'solve': 'Equation Solver',
           'circuit': 'Logic Circuit Simulator', 'elec': 'Electric Circuit Solver',
           'notes': 'Notes', 'mech': 'Machine Design', 'tools': 'Engineering Tools',
-          'dev': 'Developer Tools', 'lab': 'Lab (MATLAB-style)'}
+          'dev': 'Developer Tools', 'lab': 'Lab (MATLAB-style)', 'sim': 'Arduino Simulator'}
 
 passed, failed = 0, []
 
@@ -126,7 +126,7 @@ def desktop(browser, base):
         check(f'{a}: its group is open', pg.locator(f'#dock .cat.on[data-app="{cat}"]').count() == 1)
         if a in MAPS:
             n = pg.locator(f'#v-{a} .mm-n').count()
-            check(f'{a}: mind map branches', n == (10 if a == 'hub' else 9), str(n))
+            check(f'{a}: mind map branches', n == (11 if a == 'hub' else 9), str(n))
             ov = pg.evaluate(f"""(() => {{ const ns = [...document.querySelectorAll('#v-{a} .mm-n, #v-{a} .mm-c')].map(e => e.getBoundingClientRect());
               let o = 0; for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {{ const p = ns[i], q = ns[j];
               if (p.left < q.right - 2 && q.left < p.right - 2 && p.top < q.bottom - 2 && q.top < p.bottom - 2) o++; }} return o; }})()""")
@@ -335,6 +335,43 @@ def desktop(browser, base):
     pg.click('#lrun')
     lab_ready()
     check('lab: editor file runs', 'm = ' in pg.inner_text('#lout'), pg.inner_text('#lout')[-120:])
+
+    # Arduino simulator: code compiles, runs on the 3D bench, parts show what the code writes
+    go(pg, 'sim')
+    pg.wait_for_function('EC.sim && EC.sim.ready', timeout=20000)
+    check('sim: 3D bench drawn', pg.locator('#arstage canvas').is_visible())
+    def sim_ex(k, wait=1800):
+        pg.select_option('#arex', k)
+        pg.wait_for_timeout(wait)
+    sim_ex('lcd')
+    lcd = pg.evaluate("EC.sim.rt.devices.find(d => d.type === 'lcd').text()")
+    check('sim: LCD shows the text', lcd[0].startswith('Hello, world!') and lcd[1].startswith('Up: '), str(lcd))
+    check('sim: running status', pg.text_content('#arstat').startswith('Running'), pg.text_content('#arstat'))
+    var = pg.evaluate('''(() => { const c = document.querySelector('#arstage canvas'), t = document.createElement('canvas'); t.width = 64; t.height = 64;
+      const g = t.getContext('2d'); g.drawImage(c, 0, 0, 64, 64); const d = g.getImageData(0, 0, 64, 64).data; const s = new Set();
+      for (let i = 0; i < d.length; i += 4) s.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4)); return s.size; })()''')
+    check('sim: the 3D picture is not blank', var > 40, str(var))
+    sim_ex('button', 1200)
+    bt = pg.evaluate("(() => { const p = EC.sim.project.parts.find(p => p.t === 'button'); return EC.sim.screenOf(p.id, 'press'); })()")
+    led = lambda: pg.evaluate("EC.sim.rt.pinOut(8)")
+    before = led()
+    pg.mouse.move(bt['x'], bt['y']); pg.mouse.down(); pg.wait_for_timeout(150); pg.mouse.up(); pg.wait_for_timeout(300)
+    check('sim: clicking the 3D button toggles the LED', before == 0 and led() == 1, f'{before} -> {led()}')
+    check('sim: serial monitor shows prints', 'LED is on' in pg.inner_text('#arout'), pg.inner_text('#arout')[-80:])
+    sim_ex('serial', 800)
+    pg.fill('#arinp', '2 5'); pg.click('#arsend'); pg.wait_for_timeout(1600)
+    check('sim: serial input reaches the sketch', '2 + 5 = 7' in pg.inner_text('#arout'), pg.inner_text('#arout')[-120:])
+    n0 = pg.evaluate('EC.sim.project.parts.length')
+    pg.select_option('#aradd', 'servo'); pg.wait_for_timeout(300)
+    check('sim: add a part', pg.evaluate('EC.sim.project.parts.length') == n0 + 1 and pg.locator('#arprops').is_visible())
+    pg.click('#arprops [data-pact=del]'); pg.wait_for_timeout(200)
+    check('sim: delete a part', pg.evaluate('EC.sim.project.parts.length') == n0)
+    sim_ex('servo', 1500)
+    check('sim: servo turns to the knob', pg.evaluate("EC.sim.rt.devices.find(d => d.type === 'servo').angle") == 90)
+    pg.fill('#arsrc', 'void setup() {\n  int x = 5\n}\nvoid loop() {}')
+    pg.click('#arrun'); pg.wait_for_timeout(400)
+    check('sim: compile error with its line', pg.locator('#arerr').is_visible() and 'line 3' in pg.inner_text('#arerr'), pg.inner_text('#arerr'))
+    pg.click('#arstop') if pg.is_enabled('#arstop') else None
 
     # machine design: an example fills results
     go(pg, 'mech')
@@ -566,6 +603,13 @@ def phone(browser, base, device):
           }
           return out; }""")
         check(f'{device["name"]} {a}: nothing hidden under the dock', not hidden, str(hidden[:3]))
+    go(pg, 'sim')
+    pg.wait_for_function('EC.sim && EC.sim.ready', timeout=20000)
+    check(f'{device["name"]}: sim tabs shown', pg.locator('.stabs').is_visible())
+    tap(pg.locator('[data-stab=code]'))
+    check(f'{device["name"]}: sim code tab', pg.locator('#arsrc').is_visible() and not pg.locator('#arstage').is_visible())
+    tap(pg.locator('[data-stab=bench]'))
+    check(f'{device["name"]}: sim circuit tab', pg.locator('#arstage canvas').is_visible())
     dock = pg.evaluate("""() => [...document.querySelectorAll('#dock button')].filter(b => b.offsetWidth)
         .map(b => ({t: b.textContent.trim(), w: b.offsetWidth, over: b.scrollWidth > b.clientWidth + 1}))""")
     check(f'{device["name"]}: dock labels fit', not [d for d in dock if d['over']], str(dock))

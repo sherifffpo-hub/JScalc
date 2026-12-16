@@ -1,6 +1,6 @@
 # JScalc
 
-A study system for engineering students: your own character with XP, levels and ranks, a daily to-do list, courses with timetable, attendance, syllabus, spaced review, exams and grades, a focus timer, study stats, a shared study room and team projects. The engineering tools sit under **Tools**: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion, resistor color codes, developer tools and a MATLAB-style Lab.
+A study system for engineering students: your own character with XP, levels and ranks, a daily to-do list, courses with timetable, attendance, syllabus, spaced review, exams and grades, a focus timer, study stats, a shared study room and team projects. The engineering tools sit under **Tools**: scientific calculator, function graphing, equation and system solving, calculus, matrices, a logic-circuit simulator with truth tables and simplification, a step-by-step electric-circuit solver, a handwriting notes pad, K-maps, number bases, unit conversion, resistor color codes, developer tools, a MATLAB-style Lab and an Arduino simulator with a 3D bench.
 
 - Try it on any device: open `index.html` in a browser.
 - Run it on the device (Raspberry Pi): see `HARDWARE.md`, then run `pi/setup.sh`.
@@ -215,6 +215,21 @@ A MATLAB-like workspace that runs on the device, offline. It is **not MATLAB** a
 
 Code: `js/ml.js` (lexer, parser, interpreter, display), `js/ml-num.js` (numerics), `js/ml-more.js` (text, cells, structs, strings, errors, workspace), `js/ml-plot.js` (figure model), `js/ml-sym.js` (symbolic), `js/ml-ctrl.js` (control), `js/ml-host.js` and `js/ml-worker.js` (running), `js/lab-fig.js` (figure drawing) and `js/lab.js` (screen). The engine has no DOM and runs in Node; the tests compare 216 expressions with GNU Octave.
 
+## Arduino simulator ("Arduino" screen)
+
+Write an Arduino sketch, press **Run**, and watch it work on a 3D bench: an Arduino Uno, a breadboard and the parts, with wires drawn from each part to the pins it uses. What the code writes shows up on the parts: LEDs light (PWM dims them), the LCD and OLED show the text and drawings, the servo turns, the NeoPixels change colour, the 7-segment digit counts, the buzzer plays (🔊 button). Inputs come back to the code: click the push button, the keypad keys, the slide switch or the PIR sensor; drag the potentiometer knob; set the light, temperature, humidity and distance with sliders. The Serial Monitor shows `Serial.print` output and sends text to the board.
+
+- **Compiler (`js/ino-cc.js`):** a C/C++ compiler for the Arduino language, written for this site. It reads the sketch (preprocessor with `#define`, function macros, `#if/#ifdef`), checks it and turns it into JavaScript that runs here. Types are the Uno's: `int` is 16 bits, `long` 32, `char` 8 (signed), `float` and `double` are the same, so overflow (`32767 + 1 = -32768`), integer division and `unsigned` wrap-around behave as on the board. Errors look like the Arduino IDE's (`expected ';' before '}'`, `'x' was not declared in this scope`) and point to the line.
+- **Language:** all operators and statements (`for`, range-`for`, `while`, `do`, `switch`, `break/continue`, `?:`), functions with overloads, default and reference (`&`) parameters, recursion, `static` locals, arrays (also 2D, `sizeof`), `struct`, `enum` and `enum class`, `typedef`, `const`, `String` (all common methods), char arrays with `strcpy/strcat/strcmp/strlen`, `sprintf` (no `%f`, as on the AVR), `dtostrf`, `itoa`, `atoi`, `F()`, `PROGMEM`.
+- **Arduino functions:** `pinMode`, `digitalRead/Write`, `analogRead/Write` (PWM pins 3 5 6 9 10 11), `delay`, `delayMicroseconds`, `millis`, `micros`, `pulseIn`, `tone/noTone`, `shiftOut/In`, `attachInterrupt` (pins 2 and 3), `map`, `constrain`, `random`, math and bit functions.
+- **Libraries:** `Serial` (print in all bases, `read`, `available`, `parseInt`, `parseFloat`, `readString(Until)`), `LiquidCrystal`, `LiquidCrystal_I2C` (16×2 and 20×4, custom characters, scrolling, cursor), `Adafruit_SSD1306` (OLED 128×64: text, pixels, lines, rectangles, circles, triangles, bitmaps), `Servo`, `Adafruit_NeoPixel` (`Color`, `ColorHSV`, brightness), `DHT` (DHT11/22), `Keypad`, `EEPROM` (`read/write/update/get/put`), `Wire`.
+- **Timing:** the board runs on its own clock in microseconds: `delay(1000)` is one second, a busy loop takes time, a slow baud rate slows `Serial.print` down once its 64-byte buffer is full. An endless loop never freezes the page.
+- **Parts:** LED, RGB LED, push button, slide switch, potentiometer, light sensor (LDR), TMP36, PIR, buzzer, servo, LCD 16×2, LCD I2C, OLED, NeoPixel ring/strip, ultrasonic HC-SR04, DHT22, 7-segment digit, keypad 4×4. Click a part to choose its pins; drag it to move it. If the code creates an LCD, OLED, NeoPixel, DHT, keypad or servo that the bench lacks, the part is added with the code's pins.
+- **Bench:** drag to turn the view, Shift-drag or two fingers to move it, wheel or pinch to zoom; **3D/Top** switches to a top view. 16 examples (blink, LCD, weather station, OLED animation, button, PWM, servo, ultrasonic, NeoPixel rainbow, traffic light, keypad lock, Serial calculator, 7-segment, melody, RGB fade, PIR alarm). The code and bench are saved on the device; **⬇ .ino** downloads the sketch for the Arduino IDE.
+- **Not included:** your own classes, pointers other than `char*` text, templates, other libraries. This is a simulator of the Arduino language and libraries, not of the AVR chip: to run the exact machine code, see "Exact AVR simulation" in `BACKEND.md`.
+
+Code: `js/ino-cc.js` (compiler), `js/ino-rt.js` (Uno runtime, libraries, 5×7 font), `js/sim3d.js` (screen, 3D bench with three.js from `vendor/three-sim.min.js`, loaded only when the screen opens). The compiler and runtime have no DOM and run in Node.
+
 ## Tests
 
 ```
@@ -225,6 +240,8 @@ node tests/ink.test.js    # handwriting reader on synthetic handwriting + equati
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
 node tests/dev.test.js    # developer tools: programmer, IEEE 754 (2000 random half floats), CRC check values, MD5/SHA vs. Node crypto, timers/UART/I²C;
                           # exported C/JS/Python checked against math.js, logic exported to C (gcc), Verilog (iverilog) and VHDL (ghdl), SPICE vs. ngspice when installed
+node tests/ino.test.js    # Arduino: AVR integer sizes, operators, functions, arrays, structs, String, sprintf, Serial in/out, time, pins, LCD/OLED/servo/
+                          # NeoPixel/DHT/keypad/EEPROM, interrupts, error messages, and every example of the simulator (190 checks)
 node tests/ml.test.js     # Lab: language, numerics, strings, symbolic, control, figures and the worker host (430+ checks); 216 expressions compared with GNU Octave when installed
 python3 tests/ui_test.py  # the whole site in a real browser (Playwright): every screen on a laptop, iPhone 13, Pixel 7, iPhone SE and a phone held sideways;
                           # answers, undo/redo, library, themes, contrast, keyboard, nothing hidden under the bottom bar (BASE_URL=… to test the live site);

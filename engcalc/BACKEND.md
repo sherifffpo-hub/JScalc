@@ -148,3 +148,18 @@ Tables `profiles, courses, slots, attendance, studylog, lectures, exams, tasks` 
 the RLS policy `user_id = auth.uid()`; `projects` + `project_members` + `messages / files / saved` with the
 policy "is a row in project_members"; Storage bucket `projects` with the same check; Realtime Presence on a
 channel named `room:<code>` for the study table.
+
+## Exact AVR simulation (optional, for the Arduino screen)
+
+The Arduino screen compiles sketches in the browser with its own compiler (`js/ino-cc.js`), which covers the
+Arduino language and the common libraries. To run *any* sketch with *any* library exactly as the chip does:
+
+1. A small compile server with `arduino-cli` (it brings avr-gcc and the libraries):
+   `POST /compile {code, libraries[]}` → runs `arduino-cli compile --fqbn arduino:avr:uno --output-dir out` in a
+   sandbox (container, no network, 10 s and 256 MB limits) and returns `out/sketch.ino.hex` or the gcc errors.
+   A Cloud Run / Fly.io container is enough; cache by a hash of the code.
+2. In the page, run the HEX on [avr8js](https://github.com/wokwi/avr8js) (an ATmega328P emulator in JavaScript,
+   MIT licence): load the HEX into program memory, step the CPU in `requestAnimationFrame` slices, and connect its
+   ports, USART, timers and TWI (I2C) to the same parts on the 3D bench (they only need pin levels, PWM duty and
+   the bytes sent to the LCD/OLED controllers).
+3. Keep the built-in compiler as the offline fallback: it needs no server and starts at once.
