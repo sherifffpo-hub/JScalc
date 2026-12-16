@@ -9,10 +9,14 @@ A study system for engineering students: your own character with XP, levels and 
 
 ## Study system
 
-The site opens on **Home**. The bottom bar (left bar on a laptop) is: Home · Tasks · Courses · Focus · Stats · Room · Projects · Tools.
-The round button at the top left is **Me** (your character, settings, accounts).
+The calculator is still the base: the site opens on the **Calculator**. The side bar (bottom bar on a phone) has two groups:
 
-- **Character.** The first visit asks for a name and a character: gender, 10 skin tones, 13 hair styles (hijab and bald included), 15 hair colours, eyes and eye colour, eyebrows, mouth, facial hair, glasses, headphones/cap/earrings/freckles, 5 kinds of clothes and their colours. 🎲 makes a random one. Change it any time under Me.
+- **Calculator**: Calc, Graph, Solve, Lab, Circuits, Logic, Mech, Tools, Dev, Notes.
+- **Study life**: Today, Tasks, Courses, Calendar, Focus, Stats, Study room, Projects, Me.
+
+Tapping a group opens it as a **mind map**: the group in the middle with a branch to each app (a ring on a laptop, a tree on a phone). On a laptop the open group also lists its apps under it in the side bar; on a phone the bar shows the two groups and the app in use. The study side asks for an account (name, university, character) the first time you go in; the round button at the top left is **Me**.
+
+- **Character.** The first visit to Study life asks for a name, university and faculty/major (shown on your card) and a character: gender, 10 skin tones, 15 hair styles (middle part, long middle part, hijab and bald included), 15 hair colours, eyes and eye colour, eyebrows, mouth, facial hair, glasses, headphones/cap/earrings/freckles, 5 kinds of clothes and their colours. 🎲 makes a random one. Change it any time under Me.
 - **XP and levels.** Level *L* needs round(80·L^1.35) XP; ranks E (level 1) · D (10) · C (20) · B (35) · A (50) · S (70). XP is recomputed from your data, so editing or deleting something fixes the total by itself, and it never goes below 0. A **+N XP** pop-up shows each change and a LEVEL UP screen shows each new level.
 
 | Action | XP |
@@ -29,6 +33,7 @@ The round button at the top left is **Me** (your character, settings, accounts).
 - **Home.** Your character card (level bar, rank, INT, streak, today's minutes), today's quests (classes with Present / Absent / Cancelled, today's tasks, due reviews, exams in the next 3 days, the daily-minutes goal), a quick "add task", and **What to study first** (a priority from absences not made up, days since you last studied it, a near exam and how ready you are).
 - **Tasks.** Title, Easy / Medium / Hard, course, due date and time, "No penalty". Tabs Today · Upcoming · Missed · Done · All. A missed task you really did can be fixed with "✓ I did it on time". Swipe left (or ×) to delete, with Undo for 5 s.
 - **Courses.** Add courses (code, name, colour, university or extra) and the weekly timetable (day, time, lecture/lab/tutorial, room). A course page shows the letter grade so far, syllabus %, attendance and absences allowed (weekly classes × 14 × limit %, warns one before the limit), hours studied, the **Exam boss** for the next exam (its HP is 1 − readiness; readiness = 0.75 × lectures + 0.25 × exam to-do), midterm (20 marks, 25 %), final (40, 40 %) and coursework (sharing the coursework %), each with date, time, marks, weight, score and its own to-do list, the score you need in the final for your target letter, and the syllabus: tap a lecture to cycle Not started → Studied → Revised; review reminders follow; "+ Several" adds lectures 1–N; ▶ starts a focus session on that lecture.
+- **Lectures and calendar.** Each lecture can have a date, start and end time and a room (✎ edits them). **Calendar** shows the month with every class from the weekly timetable (with its room), dated lectures, exams, task deadlines and review days; tap a day for its agenda and add your own items (section, study group…) with time and room. Set the term start and end under Me so classes only appear inside the term.
 - **Focus.** Pomodoro 25/5 × 4, Pomodoro 50/10 × 3, Deep 120, Free (stops by itself after 4 h) and Custom. Only work time counts. The timer is saved as timestamps, so it keeps going through a reload or a locked phone; the screen stays awake, a bell rings between phases and the tab title shows the time left. Under 1 minute nothing is logged. When a session ends it offers to mark the lecture Studied. The study log can be added to by hand, edited and swiped away.
 - **Stats.** Today, this week, streak, total hours, sessions, average session; minutes per day (14 days) and per week (8 weeks), XP per day, time by course, a grades table, exam results with the 50 % line, syllabus bars and the ranks.
 - **Study room.** Create a room or join with its code. Everyone sits at one table with their character studying on a laptop; pausing the timer closes the laptop and the character naps (zZ); leaving picks the laptop up and walks away. "Show demo friends" fills the table to show how it looks.
@@ -37,7 +42,7 @@ The round button at the top left is **Me** (your character, settings, accounts).
 
 **Today the data stays on the device** (localStorage and IndexedDB), and the study room and projects reach the other tabs and accounts of the same browser. Putting them online for friends on other devices only means replacing `js/cloud.js`: the full plan (Firebase Auth + Firestore + Storage + Realtime Database, data model and security rules, or Supabase) is in `BACKEND.md`.
 
-Code: `js/study-core.js` (the engine, no DOM, tested in Node), `js/cloud.js` (accounts and storage), `js/avatar.js` (characters), `js/study.js` (Home, Tasks, Courses, Focus, Stats, Me), `js/social.js` (Study room, Projects, Tools).
+Code: `js/study-core.js` (the engine, no DOM, tested in Node), `js/cloud.js` (accounts and storage), `js/avatar.js` (characters), `js/study.js` (Home, Tasks, Courses, Focus, Stats, Me), `js/social.js` (Study room, Projects, the mind maps).
 
 ## Look: space
 

@@ -22,11 +22,12 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STUDY = ['home', 'tasks', 'courses', 'focus', 'stats', 'room', 'projects', 'hub', 'me']
+MAPS = ['hub', 'study']
+STUDY = ['home', 'tasks', 'courses', 'calendar', 'focus', 'stats', 'room', 'projects', 'me']
 ENG = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'mech', 'tools', 'dev', 'lab']
-APPS = STUDY + ENG
+APPS = MAPS + STUDY + ENG
 TITLES = {'home': 'Home', 'tasks': 'Tasks', 'courses': 'Courses', 'focus': 'Focus', 'stats': 'Stats',
-          'room': 'Study room', 'projects': 'Projects', 'hub': 'Tools', 'me': 'Me',
+          'room': 'Study room', 'projects': 'Projects', 'hub': 'Calculator & tools', 'study': 'Study life', 'calendar': 'Calendar', 'me': 'Me',
           'calc': 'Calculator', 'graph': 'Function Graphs', 'solve': 'Equation Solver',
           'circuit': 'Logic Circuit Simulator', 'elec': 'Electric Circuit Solver',
           'notes': 'Notes', 'mech': 'Machine Design', 'tools': 'Engineering Tools',
@@ -77,15 +78,14 @@ def open_page(browser, base, **ctx):
 
 
 def go(pg, app):
-    """Open a screen the way a person does: the dock, the Tools hub for the engineering apps, the header for Me."""
+    """Open a screen the way a person does: a group on the side bar, then its branch on the mind map."""
     pg.evaluate("document.querySelectorAll('.sovl:not(#onb) [data-close]').forEach(b => b.click())")  # close a level-up
-    if app == 'me':
-        pg.click('#mebtn')
-    elif app in ENG:
-        pg.click('#dock [data-app="hub"]')
-        pg.click(f'#v-hub [data-app="{app}"]')
-    else:
+    if app in MAPS:
         pg.click(f'#dock [data-app="{app}"]')
+    else:
+        m = 'hub' if app in ENG else 'study'
+        pg.click(f'#dock [data-app="{m}"]')
+        pg.click(f'#v-{m} .mm-n[data-app="{app}"]')
     pg.wait_for_timeout(350)
 
 
@@ -121,8 +121,16 @@ def desktop(browser, base):
         check(f'{a}: view shown', pg.locator(f'#v-{a}.act').count() == 1)
         check(f'{a}: title', pg.text_content('#title') == TITLES[a], pg.text_content('#title'))
         check(f'{a}: hash', pg.evaluate('location.hash') == '#' + a, pg.evaluate('location.hash'))
-        if a != 'me':
-            check(f'{a}: dock marks current', pg.get_attribute(f'#dock [data-app="{a if a in STUDY else "hub"}"]', 'aria-current') == 'page')
+        check(f'{a}: dock marks current', pg.get_attribute(f'#dock [data-app="{a}"]', 'aria-current') == 'page')
+        cat = a if a in MAPS else 'hub' if a in ENG else 'study'
+        check(f'{a}: its group is open', pg.locator(f'#dock .cat.on[data-app="{cat}"]').count() == 1)
+        if a in MAPS:
+            n = pg.locator(f'#v-{a} .mm-n').count()
+            check(f'{a}: mind map branches', n == (10 if a == 'hub' else 9), str(n))
+            ov = pg.evaluate(f"""(() => {{ const ns = [...document.querySelectorAll('#v-{a} .mm-n, #v-{a} .mm-c')].map(e => e.getBoundingClientRect());
+              let o = 0; for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {{ const p = ns[i], q = ns[j];
+              if (p.left < q.right - 2 && q.left < p.right - 2 && p.top < q.bottom - 2 && q.top < p.bottom - 2) o++; }} return o; }})()""")
+            check(f'{a}: mind map nodes do not overlap', ov == 0, str(ov))
 
     # calculator: units, live preview, history
     go(pg, 'calc')
@@ -377,8 +385,11 @@ def study(browser, base):
     print('Study system (fresh device)')
     c, pg, errs, bad = open_page(browser, base, viewport={'width': 1280, 'height': 800}, _fresh=True)
     pg.on('dialog', lambda d: d.accept())
-    check('study: sign-up shows on first visit', pg.locator('#onb').count() == 1)
-    check('study: default route is home', pg.evaluate('location.hash') == '#home', pg.evaluate('location.hash'))
+    check('study: opens on the calculator', pg.evaluate('location.hash') == '#calc' and pg.locator('#onb').count() == 0, pg.evaluate('location.hash'))
+    pg.click('#dock [data-app="study"]')
+    pg.click('#v-study .mm-n[data-app="tasks"]')
+    pg.wait_for_timeout(200)
+    check('study: sign-up shows when entering Study life', pg.locator('#onb').count() == 1)
     opts = pg.locator('#onbc [data-k]').count()
     check('study: character editor has many options', opts >= 80, str(opts))
     pg.click('#onbc [data-k=skin] >> nth=6')
@@ -386,12 +397,18 @@ def study(browser, base):
     pg.click('#onbgo')
     check('study: name is required', pg.locator('#onb').count() == 1)
     pg.fill('#onbn', 'Sara <b>')
+    pg.fill('#onbu', 'Cairo University')
+    pg.click('#onbc [data-k=hairStyle][data-v=middle]')
     pg.click('#onbgo')
     pg.wait_for_timeout(300)
     check('study: account created', pg.locator('#onb').count() == 0 and pg.evaluate('EC.auth.current().name') == 'Sara <b>')
-    check('study: name is escaped', pg.locator('.pc-name b').count() == 0 and 'Sara <b>' in pg.text_content('.pc-name'))
     look = pg.evaluate('EC.auth.current().avatar')
-    check('study: character saved', look.get('hairStyle') == 'curly', str(look))
+    check('study: character saved', look.get('hairStyle') == 'middle', str(look))
+    check('study: university saved', pg.evaluate('EC.auth.current().uni') == 'Cairo University')
+    check('study: goes on to the chosen screen', pg.evaluate('location.hash') == '#tasks', pg.evaluate('location.hash'))
+    go(pg, 'home')
+    check('study: name is escaped', pg.locator('.pc-name b').count() == 0 and 'Sara <b>' in pg.text_content('.pc-name'))
+    check('study: university on the card', 'Cairo University' in pg.text_content('.pc-uni'))
     check('study: header shows the face', pg.locator('#mebtn svg').count() == 1)
     xp = lambda: pg.evaluate('EC.studyCore.computeXP(EC.study.data(), Date.now()).total')
     # tasks and XP by difficulty
@@ -424,6 +441,18 @@ def study(browser, base):
     pg.click('#lmany')
     pg.wait_for_timeout(150)
     check('study: lectures added', pg.locator('.lrow').count() == 4)
+    pg.fill('#lt', 'Integrals')
+    pg.fill('#ld', pg.evaluate('EC.studyCore.dstr(Date.now())'))
+    pg.fill('#lf', '09:00')
+    pg.fill('#lr', 'B204')
+    pg.click('#ladd')
+    pg.wait_for_timeout(150)
+    check('study: lecture with date, time and room', 'Room B204' in pg.text_content('.llist'), pg.text_content('.llist')[-120:])
+    pg.click('[data-ledit] >> nth=0')
+    pg.fill('.lform [data-lf=room]', 'C101')
+    pg.click('.lform [data-lsave]')
+    pg.wait_for_timeout(150)
+    check('study: lecture edited', 'Room C101' in pg.text_content('.llist'))
     x0 = xp()
     pg.click('[data-lcyc] >> nth=0')
     pg.wait_for_timeout(150)
@@ -433,6 +462,16 @@ def study(browser, base):
     pg.wait_for_timeout(200)
     check('study: level-up shown', pg.locator('.sovl.lvup').count() == 1)
     check('study: grade shown', pg.text_content('.gbox b').strip() not in ('', '–'), pg.text_content('.gbox'))
+    # calendar: today's class, the dated lecture and a new event
+    go(pg, 'calendar')
+    ag = pg.text_content('.agenda')
+    check('study: calendar shows class and lecture', 'Lecture' in ag and 'Room B204' in ag, ag[:200])
+    pg.fill('#evt', 'Study group')
+    pg.fill('#evr', 'Library')
+    pg.click('#evadd')
+    pg.wait_for_timeout(150)
+    check('study: calendar event added', 'Study group' in pg.text_content('.agenda'))
+    check('study: month grid', pg.locator('.cal-d').count() == 42)
     # attendance from home
     go(pg, 'home')
     x0 = xp()

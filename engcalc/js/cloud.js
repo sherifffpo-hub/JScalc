@@ -19,8 +19,8 @@ const emit = (scope, col) => listeners.forEach(f => { try { f(scope, col); } cat
 EC.auth = {
   accounts: () => LS.get('ec.accounts', []),
   current(){ const id = LS.get('ec.uid', null); return this.accounts().find(a => a.uid === id) || null; },
-  signUp(name, avatar){
-    const a = {uid: uid(), name: String(name).trim().slice(0, 32) || 'Student', avatar, created: Date.now()};
+  signUp(name, avatar, extra = {}){
+    const a = {uid: uid(), name: String(name).trim().slice(0, 32) || 'Student', uni: String(extra.uni || '').slice(0, 80), major: String(extra.major || '').slice(0, 80), avatar, created: Date.now()};
     LS.set('ec.accounts', this.accounts().concat([a])); LS.set('ec.uid', a.uid); emit('auth'); return a;
   },
   signIn(id){ if (this.accounts().some(a => a.uid === id)){ LS.set('ec.uid', id); emit('auth'); } },

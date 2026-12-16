@@ -8,7 +8,7 @@ const OPTS = {
   gender: [['male', 'Male'], ['female', 'Female'], ['other', 'Other']],
   skin: ['#ffe0c7', '#f9d1b0', '#f1c27d', '#e0ac69', '#c68642', '#a86b3c', '#8d5524', '#6b3e1e', '#4a2b14', '#f5d6c6'],
   hair: ['#111111', '#2b1b12', '#4a2c17', '#6f4626', '#a0612f', '#c9873e', '#e6c27a', '#f1e2b3', '#b9b9b9', '#ffffff', '#b2342c', '#e2557a', '#7b4fd1', '#2f7fd8', '#2aa876'],
-  hairStyle: [['short', 'Short'], ['buzz', 'Buzz'], ['spiky', 'Spiky'], ['curly', 'Curly'], ['side', 'Side part'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['bun', 'Bun'], ['bob', 'Bob'], ['afro', 'Afro'], ['braids', 'Braids'], ['hijab', 'Hijab'], ['bald', 'Bald']],
+  hairStyle: [['short', 'Short'], ['buzz', 'Buzz'], ['spiky', 'Spiky'], ['curly', 'Curly'], ['side', 'Side part'], ['middle', 'Middle part'], ['middlelong', 'Long middle part'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['bun', 'Bun'], ['bob', 'Bob'], ['afro', 'Afro'], ['braids', 'Braids'], ['hijab', 'Hijab'], ['bald', 'Bald']],
   eyes: [['round', 'Round'], ['happy', 'Happy'], ['wide', 'Wide'], ['calm', 'Calm'], ['wink', 'Wink']],
   eyeColor: ['#2b1b12', '#5a3a1a', '#3d6b2e', '#2f6fb0', '#6b6b6b', '#111111'],
   brows: [['soft', 'Soft'], ['thick', 'Thick'], ['raised', 'Raised'], ['none', 'None']],
@@ -29,7 +29,8 @@ const random = () => { const pick = a => a[Math.floor(Math.random() * a.length)]
 function hairBack(L){
   const c = L.hair, d = shade(c, 0.8);
   switch (L.hairStyle){
-    case 'long': return `<path d="M33 48 Q30 92 40 104 L80 104 Q90 92 87 48 Z" fill="${d}"/>`;
+    case 'long': case 'middlelong': return `<path d="M33 48 Q30 92 40 104 L80 104 Q90 92 87 48 Z" fill="${d}"/>`;
+    case 'middle': return `<path d="M33 46 Q30 72 37 80 L83 80 Q90 72 87 46 Z" fill="${d}"/>`;
     case 'bob': return `<path d="M34 46 Q31 76 40 82 L80 82 Q89 76 86 46 Z" fill="${d}"/>`;
     case 'ponytail': return `<path d="M82 44 Q102 52 96 88 Q92 96 88 86 Q94 62 80 52 Z" fill="${d}"/>`;
     case 'afro': return `<circle cx="60" cy="44" r="36" fill="${c}"/>`;
@@ -46,6 +47,7 @@ function hairFront(L){
     case 'buzz': return `<path d="M37 42 Q38 24 60 23 Q82 24 83 42 Q72 32 60 32 Q48 32 37 42 Z" fill="${c}" opacity=".85"/>`;
     case 'spiky': return `<path d="M36 46 L34 30 L42 34 L44 18 L52 30 L58 14 L64 29 L72 17 L75 32 L84 27 L84 46 Q74 34 60 34 Q46 34 36 46 Z" fill="${c}"/>`;
     case 'curly': return `<g fill="${c}">${[[38, 38], [44, 28], [53, 23], [63, 22], [73, 26], [81, 34], [84, 44], [36, 46]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8"/>`).join('')}</g>`;
+    case 'middle': case 'middlelong': return `<path d="M35 52 Q32 20 60 20 Q88 20 85 52 Q83 36 74 31 Q64 28 60 23 Q56 28 46 31 Q37 36 35 52 Z" fill="${c}"/><path d="M60 23 Q56 34 46 40 Q40 44 37 56" stroke="${shade(c, 0.75)}" stroke-width="1.4" fill="none"/><path d="M60 23 Q64 34 74 40 Q80 44 83 56" stroke="${shade(c, 0.75)}" stroke-width="1.4" fill="none"/>`;
     case 'side': return `<path d="M36 48 Q33 22 60 21 Q87 22 84 44 Q78 30 52 33 Q42 36 36 48 Z" fill="${c}"/><path d="M52 33 Q58 26 70 26" stroke="${shade(c, 0.7)}" stroke-width="1.5" fill="none"/>`;
     case 'long': case 'ponytail': case 'bun': case 'braids': return `<path d="M35 50 Q33 21 60 20 Q87 21 85 50 Q82 34 68 31 Q58 38 40 36 Q36 42 35 50 Z" fill="${c}"/>`;
     case 'bob': return `<path d="M34 54 Q32 20 60 20 Q88 20 86 54 Q84 36 72 32 Q60 36 46 34 Q38 40 34 54 Z" fill="${c}"/>`;

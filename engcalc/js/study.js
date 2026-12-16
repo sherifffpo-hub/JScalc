@@ -15,7 +15,7 @@ function data(){
   const settings = Object.assign({}, C.DEFAULT_SETTINGS, db.getVal('settings', {}));
   let first = db.getVal('firstUse', null); if (!first && EC.auth.current()){ first = today(); db.setVal('firstUse', first); }
   return {courses: db.all('courses').sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.code).localeCompare(b.code)), slots: db.all('slots'), attendance: db.all('attendance'), studylog: db.all('studylog'),
-    lectures: db.all('lectures'), exams: db.all('exams'), tasks: db.all('tasks'), settings, firstUse: first};
+    lectures: db.all('lectures'), exams: db.all('exams'), tasks: db.all('tasks'), events: db.all('events'), settings, firstUse: first};
 }
 const courseOf = (D, id) => D.courses.find(c => c.id === id);
 const cName = (D, id) => { const c = courseOf(D, id); return c ? (c.code || c.name) : ''; };
@@ -105,7 +105,7 @@ const courseOpts = (D, cur, none = 'No course') => `<option value="">${none}</op
 function profileCard(D, x){
   const me = EC.auth.current(), lv = C.levelOf(x.total), r = C.rankOf(lv.level), mins = C.minutesByDay(D.studylog)[today()] || 0;
   return `<div class="card pcard"><button class="pc-av" data-go="me" aria-label="Edit your character">${A.svg(me && me.avatar, {pose: 'stand'})}</button><div class="pc-info">
-    <div class="pc-name">${esc(me ? me.name : 'Student')}</div>
+    <div class="pc-name">${esc(me ? me.name : 'Student')}</div>${me && (me.uni || me.major) ? `<div class="pc-uni">🎓 ${esc([me.uni, me.major].filter(Boolean).join(' · '))}</div>` : ''}
     <div class="rank" style="--rk:${r.color}">Rank ${r.rank} · ${r.title}</div>
     <div class="pc-lv"><b>Level ${lv.level}</b><span>${lv.into} / ${lv.need} XP</span></div>
     <div class="xpbar" role="progressbar" aria-label="Level progress" aria-valuenow="${Math.round(lv.pct * 100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${(lv.pct * 100).toFixed(1)}%;background:${r.color}"></i></div>
@@ -257,8 +257,9 @@ function renderCourse(D, c){
     ${examCard(mid)}${examCard(fin)}
     <div class="card"><div class="ch"><h2>Coursework</h2></div>${cw.map(examCard).join('') || '<p class="mut">Quizzes, assignments, projects…</p>'}<div class="row"><input class="inp" id="cwt" placeholder="e.g. Quiz 1" aria-label="Coursework title"><input class="inp" id="cwm" inputmode="decimal" placeholder="Full mark" value="10" aria-label="Full mark"><button class="btn" id="cwadd">+ Add</button></div></div>
     <div class="card"><div class="ch"><h2>Syllabus</h2><span class="mut">${lecs.length} lectures</span></div>
-      <div class="llist">${lecs.map(l => { const nr = C.nextReview(l), due = C.reviewDue(l, t); return `<div class="lrow" data-swipe="lectures:${esc(l.id)}"><button class="lst s${l.status || 0}" data-lcyc="${esc(l.id)}" title="Tap: Not started → Studied → Revised">${statusL[l.status || 0]}</button><div class="tt"><div class="tti">Lecture ${esc(l.n)}${l.title ? ' – ' + esc(l.title) : ''}</div><div class="tmeta">${(l.status || 0) ? ((l.reviews || []).length >= 3 ? '<span class="ok">reviews done ✓</span>' : nr ? `<span class="${due ? 'warn' : ''}">review ${nr.k + 1}/3 ${due ? 'due now' : when(nr.date)}</span>` : '') : ''}</div></div>${due ? `<button class="btn sm" data-rev="${esc(l.id)}">✓ Review</button>` : ''}<button class="btn sm" data-focus="${esc(c.id)}" data-lec="${esc(l.id)}" aria-label="Focus on this lecture">▶</button>${delBtn('lectures', l.id)}</div>`; }).join('') || '<p class="mut">Add the lectures of this course.</p>'}</div>
-      <div class="row"><input class="inp" id="lt" placeholder="Lecture title (optional)" aria-label="Lecture title"><button class="btn" id="ladd">+ Lecture</button><input class="inp sm4" id="lfrom" inputmode="numeric" placeholder="1" aria-label="From"><span>–</span><input class="inp sm4" id="lto" inputmode="numeric" placeholder="8" aria-label="To"><button class="btn" id="lmany">+ Several</button></div>
+      <div class="llist">${lecs.map(l => { const nr = C.nextReview(l), due = C.reviewDue(l, t); return `<div class="lrow" data-swipe="lectures:${esc(l.id)}"><button class="lst s${l.status || 0}" data-lcyc="${esc(l.id)}" title="Tap: Not started → Studied → Revised">${statusL[l.status || 0]}</button><div class="tt"><div class="tti">Lecture ${esc(l.n)}${l.title ? ' – ' + esc(l.title) : ''}</div><div class="tmeta">${lecWhen(l)}${(l.status || 0) ? ((l.reviews || []).length >= 3 ? '<span class="ok">reviews done ✓</span>' : nr ? `<span class="${due ? 'warn' : ''}">review ${nr.k + 1}/3 ${due ? 'due now' : when(nr.date)}</span>` : '') : ''}</div></div>${due ? `<button class="btn sm" data-rev="${esc(l.id)}">✓ Review</button>` : ''}<button class="btn sm" data-ledit="${esc(l.id)}" aria-label="Edit lecture ${esc(l.n)}">✎</button><button class="btn sm" data-focus="${esc(c.id)}" data-lec="${esc(l.id)}" aria-label="Focus on this lecture">▶</button>${delBtn('lectures', l.id)}</div>${UI.lecEdit === l.id ? lecForm(l) : ''}`; }).join('') || '<p class="mut">Add the lectures of this course.</p>'}</div>
+      <div class="lnew"><input class="inp" id="lt" placeholder="Lecture title (optional)" aria-label="Lecture title"><label class="field">Date<input class="inp" type="date" id="ld"></label><label class="field">From<input class="inp" type="time" id="lf"></label><label class="field">To<input class="inp" type="time" id="lto2"></label><input class="inp" id="lr" placeholder="Room (e.g. B204)" aria-label="Room"><button class="btn pri" id="ladd">+ Lecture</button></div>
+      <div class="row"><span class="mut small">or add many at once:</span><input class="inp sm4" id="lfrom" inputmode="numeric" placeholder="1" aria-label="From"><span>–</span><input class="inp sm4" id="lto" inputmode="numeric" placeholder="8" aria-label="To"><button class="btn" id="lmany">+ Several</button></div>
     </div>
   </div></div>`;
 }
@@ -272,7 +273,9 @@ vCourses.addEventListener('click', e => {
   if (b.hasAttribute('data-back')){ UI.courseOpen = null; renderCourses(); return; }
   if (b.dataset.lcyc){ const l = db.get('lectures', b.dataset.lcyc); if (!l) return; const n = C.cycleLecture(l, today()); if (n.status === 0){ act(() => db.put('lectures', n), 'Reset to Not started'); EC.toast('Lecture reset', 'Undo', () => act(() => db.put('lectures', l), 'Restored')); } else act(() => db.put('lectures', n), n.status === 1 ? 'Studied · review quest in 1 day' : 'Revised'); return; }
   if (b.dataset.rev){ review(b.dataset.rev); return; }
-  if (c && b.id === 'ladd'){ const lecs = D.lectures.filter(l => l.course === c.id), n = lecs.reduce((m, l) => Math.max(m, +l.n || 0), 0) + 1; db.put('lectures', {course: c.id, n, title: $('#lt').value.trim(), status: 0, studiedAt: null, revisedAt: null, reviews: []}); return; }
+  if (b.dataset.ledit){ UI.lecEdit = UI.lecEdit === b.dataset.ledit ? null : b.dataset.ledit; renderCourses(); return; }
+  if (b.dataset.lsave){ const l = db.get('lectures', b.dataset.lsave), f = b.closest('.lform'); if (!l || !f) return; const v = k => f.querySelector(`[data-lf="${k}"]`).value; UI.lecEdit = null; db.put('lectures', Object.assign({}, l, {title: v('title').trim().slice(0, 120), date: v('date'), from: v('from'), to: v('to'), room: v('room').trim().slice(0, 40)})); EC.toast('Lecture saved'); return; }
+  if (c && b.id === 'ladd'){ const lecs = D.lectures.filter(l => l.course === c.id), n = lecs.reduce((m, l) => Math.max(m, +l.n || 0), 0) + 1; db.put('lectures', {course: c.id, n, title: $('#lt').value.trim(), date: $('#ld').value, from: $('#lf').value, to: $('#lto2').value, room: $('#lr').value.trim().slice(0, 40), status: 0, studiedAt: null, revisedAt: null, reviews: []}); return; }
   if (c && b.id === 'lmany'){ const a = parseInt($('#lfrom').value || '1', 10), z = parseInt($('#lto').value, 10); if (!(z >= a) || z - a > 200){ $('#lto').focus(); return; } const have = new Set(D.lectures.filter(l => l.course === c.id).map(l => +l.n)); const docs = db.all('lectures'); for (let n = a; n <= z; n++) if (!have.has(n)) docs.push({id: EC.uid(), course: c.id, n, title: '', status: 0, studiedAt: null, revisedAt: null, reviews: []}); db.replace('lectures', docs); EC.toast(`Lectures ${a}–${z} added`); return; }
   if (c && b.id === 'cwadd'){ const title = $('#cwt').value.trim() || 'Coursework'; db.put('exams', {course: c.id, kind: 'cw', title, date: '', time: '', max: +$('#cwm').value || 10, weight: null, score: '', todo: []}); return; }
   const ex = b.closest('[data-exam]');
@@ -295,6 +298,60 @@ vCourses.addEventListener('change', e => {
     act(() => db.put('exams', Object.assign({}, cur, {[ef]: v})), ef === 'score' && v !== '' ? 'Grade saved' : '');
   }
 });
+
+function lecWhen(l){
+  const p = [];
+  if (l.date) p.push('📅 ' + new Date(C.dparse(l.date)).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}));
+  if (l.from) p.push('🕘 ' + l.from + (l.to ? '–' + l.to : ''));
+  if (l.room) p.push('📍 Room ' + l.room);
+  return p.map(x => `<span>${esc(x)}</span>`).join('');
+}
+function lecForm(l){
+  return `<div class="lform"><label class="field">Title<input class="inp" data-lf="title" value="${esc(l.title || '')}"></label><label class="field">Date<input class="inp" type="date" data-lf="date" value="${esc(l.date || '')}"></label><label class="field">From<input class="inp" type="time" data-lf="from" value="${esc(l.from || '')}"></label><label class="field">To<input class="inp" type="time" data-lf="to" value="${esc(l.to || '')}"></label><label class="field">Room<input class="inp" data-lf="room" value="${esc(l.room || '')}"></label><button class="btn pri" data-lsave="${esc(l.id)}">Save</button><button class="btn" data-ledit="${esc(l.id)}">Cancel</button></div>`;
+}
+
+/* =================================================== CALENDAR =================================================== */
+const vCal = $('#v-calendar');
+// everything with a date: classes from the weekly timetable, dated lectures, exams, task deadlines, reviews and own events
+function eventsOn(D, d){
+  const wd = new Date(C.dparse(d)).getDay(), out = [], st = D.settings;
+  const inTerm = (!st.semStart || d >= st.semStart) && (!st.semEnd || d <= st.semEnd);
+  if (inTerm) for (const s of D.slots) if (+s.day === wd){ const a = db.get('attendance', `${d}_${s.id}`); out.push({k: 'class', t: s.from, to: s.to, title: `${cName(D, s.course)} ${s.type || 'Class'}`, room: s.room, color: cColor(D, s.course), note: a ? a.status : ''}); }
+  for (const l of D.lectures) if (l.date === d) out.push({k: 'lecture', t: l.from || '', to: l.to, title: `${cName(D, l.course)} · Lecture ${l.n}${l.title ? ' – ' + l.title : ''}`, room: l.room, color: cColor(D, l.course)});
+  for (const l of D.lectures){ const r = C.nextReview(l); if (r && r.date === d) out.push({k: 'review', t: '', title: `Review ${cName(D, l.course)} lecture ${l.n} (${r.k + 1}/3)`, color: 'var(--g4)'}); }
+  for (const e of D.exams) if (e.date === d) out.push({k: 'exam', t: e.time || '', title: `${cName(D, e.course)} ${e.title || 'Exam'}`, color: '#e05561', note: C.graded(e) ? `${e.score}/${C.examMax(e)}` : ''});
+  for (const k of D.tasks) if (k.end && C.dstr(k.end) === d) out.push({k: 'task', t: timeOf(k.end), title: k.title, color: k.done ? '#2aa876' : '#e8a33c', note: k.done ? 'done' : ''});
+  for (const ev of D.events || []) if (ev.date === d) out.push({k: 'event', t: ev.from || '', to: ev.to, title: ev.title, room: ev.room, color: ev.course ? cColor(D, ev.course) : 'var(--acc)', id: ev.id});
+  return out.sort((a, b) => (a.t || '99') < (b.t || '99') ? -1 : 1);
+}
+const KIND = {class: '🏫 Class', lecture: '📖 Lecture', review: '🔁 Review', exam: '📝 Exam', task: '✓ Task', event: '★ Event'};
+function renderCalendar(){
+  const D = data(), t = today();
+  D.events = db.all('events');
+  if (!UI.calMonth) UI.calMonth = t.slice(0, 7);
+  if (!UI.calDay) UI.calDay = t;
+  const [y, m] = UI.calMonth.split('-').map(Number), first = new Date(y, m - 1, 1), start = C.addDays(C.dstr(first.getTime()), -first.getDay());
+  const cells = [...Array(42)].map((_, i) => C.addDays(start, i));
+  const sel = eventsOn(D, UI.calDay);
+  vCal.innerHTML = `<div class="scroll"><div class="wrapc">
+    <div class="card"><div class="ch"><div class="row"><button class="btn sm" data-cm="-1" aria-label="Previous month">‹</button><h2>${first.toLocaleDateString(undefined, {month: 'long', year: 'numeric'})}</h2><button class="btn sm" data-cm="1" aria-label="Next month">›</button></div><button class="btn sm" data-cm="0">Today</button></div>
+      <div class="cal" role="grid" aria-label="Month">${DAYS.map(d => `<div class="cal-h" role="columnheader">${d}</div>`).join('')}${cells.map(d => { const ev = eventsOn(D, d); return `<button class="cal-d${d.slice(0, 7) !== UI.calMonth ? ' out' : ''}${d === t ? ' now' : ''}${d === UI.calDay ? ' sel' : ''}" data-cday="${d}" aria-label="${d}: ${ev.length} item${ev.length === 1 ? '' : 's'}" aria-pressed="${d === UI.calDay}"><span class="cal-n">${+d.slice(8)}</span><span class="cal-ev">${ev.slice(0, 3).map(e => `<i style="--c:${e.color}">${esc((e.t ? e.t + ' ' : '') + e.title)}</i>`).join('')}${ev.length > 3 ? `<b>+${ev.length - 3}</b>` : ''}</span><span class="cal-dots">${ev.slice(0, 5).map(e => `<i style="background:${e.color}"></i>`).join('')}</span></button>`; }).join('')}</div>
+      <div class="cal-key mut small">${Object.values(KIND).join(' · ')}</div></div>
+    <div class="card"><div class="ch"><h2>${new Date(C.dparse(UI.calDay)).toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h2><span class="mut">${when(UI.calDay)}</span></div>
+      <div class="agenda">${sel.map(e => `<div class="trow"><span class="qdot" style="background:${e.color}"></span><div class="tt"><div class="tti">${esc(e.title)}</div><div class="tmeta"><span>${KIND[e.k]}</span>${e.t ? `<span>🕘 ${esc(e.t)}${e.to ? '–' + esc(e.to) : ''}</span>` : ''}${e.room ? `<span>📍 Room ${esc(e.room)}</span>` : ''}${e.note ? `<span>${esc(e.note)}</span>` : ''}</div></div>${e.id ? delBtn('events', e.id) : ''}</div>`).join('') || '<p class="empty">Nothing on this day.</p>'}</div>
+      <div class="lnew"><input class="inp" id="evt" placeholder="Add to this day (e.g. Section, Study group)" aria-label="Event title"><label class="field">From<input class="inp" type="time" id="evf"></label><label class="field">To<input class="inp" type="time" id="evto"></label><input class="inp" id="evr" placeholder="Room" aria-label="Room"><select class="inp" id="evc" aria-label="Course">${courseOpts(D, '', 'No course')}</select><button class="btn pri" id="evadd">+ Add</button></div>
+      <p class="mut small">Classes come from the weekly timetable (Courses), lectures with a date from each course's syllabus, plus exams, task deadlines and review days.</p></div>
+  </div></div>`;
+}
+vCal.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cm != null){ const d = +b.dataset.cm; if (!d){ UI.calMonth = today().slice(0, 7); UI.calDay = today(); } else { const [y, m] = UI.calMonth.split('-').map(Number), n = new Date(y, m - 1 + d, 1); UI.calMonth = C.dstr(n.getTime()).slice(0, 7); } renderCalendar(); return; }
+  if (b.dataset.cday){ UI.calDay = b.dataset.cday; if (UI.calDay.slice(0, 7) !== UI.calMonth) UI.calMonth = UI.calDay.slice(0, 7); renderCalendar(); return; }
+  if (b.id === 'evadd'){ const title = $('#evt').value.trim(); if (!title){ $('#evt').focus(); return; } $('#evt').value = ''; db.put('events', {title: title.slice(0, 120), date: UI.calDay, from: $('#evf').value, to: $('#evto').value, room: $('#evr').value.trim().slice(0, 40), course: $('#evc').value}); EC.toast('Added to the calendar'); return; }
+  common(b);
+});
+vCal.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'evt') $('#evadd').click(); });
+EC.study.eventsOn = eventsOn;
 
 /* =================================================== FOCUS =================================================== */
 const vFocus = $('#v-focus');
@@ -413,8 +470,8 @@ const vMe = $('#v-me');
 function renderMe(){
   const me = EC.auth.current(), D = data();
   vMe.innerHTML = `<div class="scroll"><div class="wrapc">
-    <div class="card"><div class="ch"><h2>My character</h2></div><label class="field">Name<input class="inp" id="mename" value="${esc(me ? me.name : '')}" maxlength="32"></label><div id="mecr"></div><button class="btn pri" id="mesave">Save character</button></div>
-    <div class="card"><div class="ch"><h2>Settings</h2></div><div class="row"><label class="field">Daily goal (min)<input class="inp" id="sdm" inputmode="numeric" value="${D.settings.dailyMin}"></label><label class="field">Absence limit %<input class="inp" id="sal" inputmode="numeric" value="${D.settings.absenceLimit}"></label></div>
+    <div class="card"><div class="ch"><h2>My character</h2></div><div class="row"><label class="field grow">Name<input class="inp" id="mename" value="${esc(me ? me.name : '')}" maxlength="32"></label><label class="field grow">University<input class="inp" id="meuni" value="${esc(me && me.uni || '')}" maxlength="80" placeholder="e.g. Cairo University"></label><label class="field grow">Faculty / major<input class="inp" id="memaj" value="${esc(me && me.major || '')}" maxlength="80" placeholder="e.g. Mechatronics"></label></div><div id="mecr"></div><button class="btn pri" id="mesave">Save character</button></div>
+    <div class="card"><div class="ch"><h2>Settings</h2></div><div class="row"><label class="field">Daily goal (min)<input class="inp" id="sdm" inputmode="numeric" value="${D.settings.dailyMin}"></label><label class="field">Absence limit %<input class="inp" id="sal" inputmode="numeric" value="${D.settings.absenceLimit}"></label><label class="field">Term starts<input class="inp" type="date" id="sss" value="${esc(D.settings.semStart || '')}"></label><label class="field">Term ends<input class="inp" type="date" id="sse" value="${esc(D.settings.semEnd || '')}"></label></div>
       <label class="field">Grade scale (letter minimum, …)<input class="inp" id="ssc" value="${esc(D.settings.scale.map(([l, m]) => l + ' ' + m).join(', '))}"></label><button class="btn" id="sset">Save settings</button></div>
     <div class="card"><div class="ch"><h2>Accounts on this device</h2></div>${EC.auth.accounts().map(a => `<div class="trow"><span class="avf">${A.face(a.avatar, 34)}</span><div class="tt"><div class="tti">${esc(a.name)}${me && a.uid === me.uid ? ' <span class="tb ok">signed in</span>' : ''}</div></div>${me && a.uid === me.uid ? '' : `<button class="btn sm" data-signin="${esc(a.uid)}">Switch</button>`}</div>`).join('')}
       <div class="row"><button class="btn" id="mnew">+ New account</button><button class="btn" id="mout">Sign out</button><button class="btn" id="mexp">Export my data</button><button class="btn" id="mimp">Import</button><input type="file" id="mimpf" accept=".json" hidden><button class="btn danger" id="mdel">Delete this account</button></div>
@@ -422,40 +479,40 @@ function renderMe(){
   </div></div>`;
   let look = me ? me.avatar : A.DEF;
   A.creator($('#mecr'), look, l => { look = l; });
-  $('#mesave').onclick = () => { EC.auth.update({name: $('#mename').value.trim() || 'Student', avatar: look}); EC.toast('Character saved'); };
+  $('#mesave').onclick = () => { EC.auth.update({name: $('#mename').value.trim() || 'Student', uni: $('#meuni').value.trim(), major: $('#memaj').value.trim(), avatar: look}); EC.toast('Character saved'); };
 }
 vMe.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'sset'){ const scale = $('#ssc').value.split(',').map(p => p.trim().split(/\s+/)).filter(p => p.length === 2 && isFinite(+p[1])).map(([l, m]) => [l, +m]).sort((a, z) => z[1] - a[1]); db.setVal('settings', {dailyMin: Math.max(1, +$('#sdm').value || 60), absenceLimit: Math.max(0, Math.min(100, +$('#sal').value || 25)), scale: scale.length ? scale : C.DEFAULT_SETTINGS.scale}); EC.toast('Settings saved'); return; }
+  if (b.id === 'sset'){ const scale = $('#ssc').value.split(',').map(p => p.trim().split(/\s+/)).filter(p => p.length === 2 && isFinite(+p[1])).map(([l, m]) => [l, +m]).sort((a, z) => z[1] - a[1]); db.setVal('settings', {semStart: $('#sss').value, semEnd: $('#sse').value, dailyMin: Math.max(1, +$('#sdm').value || 60), absenceLimit: Math.max(0, Math.min(100, +$('#sal').value || 25)), scale: scale.length ? scale : C.DEFAULT_SETTINGS.scale}); EC.toast('Settings saved'); return; }
   if (b.dataset.signin){ EC.auth.signIn(b.dataset.signin); EC.go('home'); return; }
   if (b.id === 'mnew'){ EC.study.onboard(true); return; }
-  if (b.id === 'mout'){ EC.auth.signOut(); EC.study.onboard(); return; }
-  if (b.id === 'mdel'){ const me = EC.auth.current(); if (me && confirm(`Delete ${me.name} and all of their data on this device?`)){ EC.auth.remove(me.uid); EC.study.onboard(); } return; }
+  if (b.id === 'mout'){ EC.auth.signOut(); EC.go('study'); return; }
+  if (b.id === 'mdel'){ const me = EC.auth.current(); if (me && confirm(`Delete ${me.name} and all of their data on this device?`)){ EC.auth.remove(me.uid); EC.go('study'); } return; }
   if (b.id === 'mexp'){ const D = data(), me = EC.auth.current(); const blob = new Blob([JSON.stringify({app: 'JScalc study', v: 1, account: {name: me.name, avatar: me.avatar}, data: D}, null, 1)], {type: 'application/json'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'jscalc-study.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); return; }
   if (b.id === 'mimp'){ $('#mimpf').click(); return; }
 });
 vMe.addEventListener('change', async e => {
   if (e.target.id !== 'mimpf' || !e.target.files[0]) return;
-  try { const j = JSON.parse(await e.target.files[0].text()), d = j.data || {}; if (!confirm('Replace your study data with this file?')) return; for (const k of ['courses', 'slots', 'attendance', 'studylog', 'lectures', 'exams', 'tasks']) if (Array.isArray(d[k])) db.replace(k, d[k]); if (d.settings) db.setVal('settings', d.settings); EC.toast('Imported'); }
+  try { const j = JSON.parse(await e.target.files[0].text()), d = j.data || {}; if (!confirm('Replace your study data with this file?')) return; for (const k of ['courses', 'slots', 'attendance', 'studylog', 'lectures', 'exams', 'tasks', 'events']) if (Array.isArray(d[k])) db.replace(k, d[k]); if (d.settings) db.setVal('settings', d.settings); EC.toast('Imported'); }
   catch (er){ EC.toast('That file could not be read'); }
 });
 
 /* =================================================== sign-up =================================================== */
-EC.study.onboard = (adding) => {
+EC.study.onboard = (adding, target) => {
   if (document.getElementById('onb')) return;
   const accs = EC.auth.accounts(), o = document.createElement('div'); o.id = 'onb'; o.className = 'sovl sv onb';
   o.innerHTML = `<div class="sovl-in onb-in" role="dialog" aria-modal="true" aria-labelledby="onbh"><h2 id="onbh">${adding ? 'New account' : 'Welcome to JScalc'}</h2><p class="mut">Your study system: tasks, courses, focus timer, XP and levels. First, make your character.</p>
     ${!adding && accs.length ? `<div class="onb-acc"><div class="mut small">Sign in as</div>${accs.map(a => `<button class="btn" data-acc="${esc(a.uid)}"><span class="avf">${A.face(a.avatar, 30)}</span>${esc(a.name)}</button>`).join('')}</div><div class="mut small">or create a new one:</div>` : ''}
-    <label class="field">Your name<input class="inp" id="onbn" maxlength="32" placeholder="e.g. Sara" autocomplete="nickname"></label><div id="onbc"></div>
-    <div class="row"><button class="btn pri" id="onbgo">Create my character</button>${adding ? '<button class="btn" id="onbx">Cancel</button>' : ''}</div></div>`;
+    <div class="row"><label class="field grow">Your name<input class="inp" id="onbn" maxlength="32" placeholder="e.g. Sara" autocomplete="nickname"></label><label class="field grow">University<input class="inp" id="onbu" maxlength="80" placeholder="e.g. Cairo University" autocomplete="organization"></label><label class="field grow">Faculty / major (optional)<input class="inp" id="onbm" maxlength="80" placeholder="e.g. Mechatronics"></label></div><div id="onbc"></div>
+    <div class="row"><button class="btn pri" id="onbgo">Create my character</button><button class="btn" id="onbx">${adding ? 'Cancel' : 'Not now'}</button></div></div>`;
   document.body.appendChild(o);
   let look = A.random();
   A.creator(o.querySelector('#onbc'), look, l => { look = l; });
   o.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.acc){ EC.auth.signIn(b.dataset.acc); o.remove(); EC.go('home'); }
+    if (b.dataset.acc){ EC.auth.signIn(b.dataset.acc); o.remove(); EC.go(target || 'home'); }
     if (b.id === 'onbx') o.remove();
-    if (b.id === 'onbgo'){ const n = o.querySelector('#onbn').value.trim(); if (!n){ o.querySelector('#onbn').focus(); return; } EC.auth.signUp(n, look); o.remove(); EC.go('home'); EC.toast(`Welcome, ${n}!`); }
+    if (b.id === 'onbgo'){ const n = o.querySelector('#onbn').value.trim(); if (!n){ o.querySelector('#onbn').focus(); return; } EC.auth.signUp(n, look, {uni: o.querySelector('#onbu').value.trim(), major: o.querySelector('#onbm').value.trim()}); o.remove(); EC.go(target || 'home'); EC.toast(`Welcome, ${n}!`); }
   });
   setTimeout(() => o.querySelector('#onbn').focus(), 50);
 };
@@ -467,9 +524,9 @@ EC.keepTyping = (root, draw) => {
   draw();
   if (keep){ const el = document.getElementById(keep.id); if (el){ el.value = keep.v; el.focus({preventScroll: true}); try { el.setSelectionRange(keep.s, keep.e); } catch (x){} } }
 };
-[vHome, vTasks, vCourses, vFocus, vStats].forEach(v => swipe(v, swipeDel));
+[vHome, vTasks, vCourses, vFocus, vStats, vCal].forEach(v => swipe(v, swipeDel));
 vStats.addEventListener('click', e => { const b = e.target.closest('button'); if (b) common(b); });
-const RENDER = {home: renderHome, tasks: renderTasks, courses: renderCourses, focus: renderFocus, stats: renderStats, me: renderMe};
+const RENDER = {home: renderHome, tasks: renderTasks, courses: renderCourses, focus: renderFocus, stats: renderStats, me: renderMe, calendar: renderCalendar};
 EC.study.render = app => { if (RENDER[app]) RENDER[app](); };
 const active = () => { const v = document.querySelector('.view.act'); return v ? v.id.slice(2) : ''; };
 let rt = 0;
@@ -486,6 +543,5 @@ EC.onData((scope, col) => {
 function updateMe(){ const b = document.getElementById('mebtn'), me = EC.auth.current(); if (b) b.innerHTML = me ? A.face(me.avatar, 30) : '👤'; }
 setInterval(() => { const a = active(); if (a === 'tasks' || a === 'home') { const D = data(), now = Date.now(); const sig = D.tasks.map(k => C.taskStatus(k, now)).join(); if (sig !== EC.study._sig){ EC.study._sig = sig; EC.keepTyping(document.getElementById('v-' + a), RENDER[a]); } } }, 30000);
 updateMe();
-if (!EC.auth.current()) setTimeout(() => EC.study.onboard(), 0);
 lastLevel = xpState().lv.level;
 })();

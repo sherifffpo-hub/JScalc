@@ -204,21 +204,58 @@ vProj.addEventListener('dragover', e => { if (e.target.closest('#fdrop')){ e.pre
 vProj.addEventListener('dragleave', e => { const d = e.target.closest('#fdrop'); if (d) d.classList.remove('over'); });
 vProj.addEventListener('drop', e => { const d = e.target.closest('#fdrop'); if (!d) return; e.preventDefault(); d.classList.remove('over'); upload([...e.dataTransfer.files]); });
 
-/* =================================================== TOOLS HUB =================================================== */
-const vHub = $('#v-hub');
-const APPS = [['calc', 'Calculator', 'Scientific calculator with steps'], ['graph', 'Graphs', 'Plot functions in 2D and 3D'], ['solve', 'Solver', 'Equations, systems and steps'], ['lab', 'Lab', 'MATLAB-style scripts and plots'], ['elec', 'Circuits', 'Solve electric circuits'], ['circuit', 'Logic', 'Logic gate simulator'], ['mech', 'Machine design', 'Shafts, gears, bearings…'], ['tools', 'Engineering tools', 'Units, constants, converters'], ['dev', 'Developer tools', 'Bases, bits, encoders'], ['notes', 'Notes', 'Handwritten notes with recognition']];
-function drawHub(){
-  const icon = id => { const b = document.querySelector(`#dock-old [data-app="${id}"] svg`); return b ? b.outerHTML : ''; };
-  vHub.innerHTML = `<div class="scroll"><div class="wrapc"><p class="mut">Engineering tools for studying and homework.</p><div class="hub">${APPS.map(([id, n, d]) => `<button class="card hubb" data-app="${id}">${icon(id)}<b>${n}</b><span>${d}</span></button>`).join('')}</div></div></div>`;
+/* =================================================== MIND MAPS =================================================== */
+// "Calculator" and "Study life" open as a mind map: the group in the middle, a branch to every app
+const MAPS = {
+  hub: {title: 'Calculator', sub: 'Engineering tools', items: [['calc', 'Calculator', 'Scientific calculator with steps'], ['graph', 'Graphs', 'Plot functions in 2D and 3D'], ['solve', 'Solver', 'Equations, systems, matrices'], ['lab', 'Lab', 'MATLAB-style scripts and plots'], ['elec', 'Circuits', 'Solve electric circuits'], ['circuit', 'Logic', 'Logic gates and truth tables'], ['mech', 'Machine design', 'Shafts, gears, bearings…'], ['tools', 'Engineering tools', 'Units, constants, converters'], ['dev', 'Developer tools', 'Bases, bits, encoders'], ['notes', 'Notes', 'Handwriting with recognition']]},
+  study: {title: 'Study life', sub: 'Your study system', items: [['home', 'Today', 'Quests, level and what to study'], ['tasks', 'Tasks', 'To-do list with XP'], ['courses', 'Courses', 'Timetable, syllabus, exams'], ['calendar', 'Calendar', 'Classes, rooms, exams, deadlines'], ['focus', 'Focus', 'Pomodoro timer and study log'], ['stats', 'Stats', 'Charts and grades'], ['room', 'Study room', 'Study at one table with friends'], ['projects', 'Projects', 'Team chat, files, saved items'], ['me', 'Me', 'Character, university, settings']]}
+};
+const mapRO = {};
+function drawMap(id){
+  const v = $('#v-' + id), M = MAPS[id], icon = a => { const b = document.querySelector(`#dock [data-app="${a}"] svg`); return b ? b.outerHTML : ''; };
+  const cat = document.querySelector(`#dock .cat[data-app="${id}"] svg`), u = me();
+  const extra = id === 'study' && u ? `<span class="mm-me">${A.face(u.avatar, 44)}</span>` : '';
+  v.innerHTML = `<div class="scroll"><div class="mm" role="navigation" aria-label="${M.title}"><svg class="mm-lines" aria-hidden="true"></svg>
+    <button class="mm-c" data-mmc>${extra || (cat ? cat.outerHTML : '')}<b>${M.title}</b><span>${id === 'study' && u ? esc(u.name) : M.sub}</span></button>
+    ${M.items.map(([a, n, d], i) => `<button class="mm-n" data-app="${a}" style="--i:${i}">${icon(a)}<b>${n}</b><span>${d}</span></button>`).join('')}</div></div>`;
+  const mm = v.querySelector('.mm');
+  layout(mm);
+  if (!mapRO[id] && window.ResizeObserver){ mapRO[id] = new ResizeObserver(() => { const m = v.querySelector('.mm'); if (m && v.classList.contains('act')) layout(m, true); }); mapRO[id].observe(v); }
 }
-vHub.addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (b) EC.go(b.dataset.app); });
+function layout(mm, still){
+  const W = mm.clientWidth, nodes = [...mm.querySelectorAll('.mm-n')], c = mm.querySelector('.mm-c'), svg = mm.querySelector('.mm-lines'), n = nodes.length;
+  const wide = W >= 700;
+  let H, cx, cy, pos;
+  if (wide){
+    H = Math.max(520, Math.min(720, W * 0.62)); cx = W / 2; cy = H / 2;
+    const rx = W / 2 - 100, ry = H / 2 - 56;
+    pos = nodes.map((_, i) => { const t = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
+  } else {
+    cx = W / 2; cy = 56; const rows = Math.ceil(n / 2), gap = 104;
+    pos = nodes.map((_, i) => [i % 2 ? W * 0.75 : W * 0.25, 170 + Math.floor(i / 2) * gap]);
+    H = 170 + (rows - 1) * gap + 70;
+  }
+  mm.style.height = H + 'px';
+  c.style.left = cx + 'px'; c.style.top = cy + 'px';
+  nodes.forEach((b, i) => { b.style.left = pos[i][0] + 'px'; b.style.top = pos[i][1] + 'px'; });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.innerHTML = pos.map(([x, y], i) => {
+    const d = wide ? `M${cx} ${cy} Q${(cx + x) / 2 + (y - cy) * 0.18} ${(cy + y) / 2 - (x - cx) * 0.18} ${x} ${y}` : `M${cx} ${cy + 40} C${cx} ${y} ${cx} ${y} ${x} ${y}`;
+    return `<path d="${d}" pathLength="1" style="--i:${i}"/>`;
+  }).join('');
+  mm.classList.toggle('still', !!still);
+}
+['hub', 'study'].forEach(id => $('#v-' + id).addEventListener('click', e => {
+  const b = e.target.closest('[data-app]'); if (b){ EC.go(b.dataset.app); return; }
+  if (e.target.closest('[data-mmc]')) EC.go(id === 'hub' ? 'calc' : 'home');
+}));
 
 /* ---------- re-render on changes ---------- */
 let rt = 0;
 EC.onData((scope, col) => {
-  if (scope === 'auth'){ if (active() === 'room') drawRoom(); if (active() === 'projects') drawProjects(); return; }
+  if (scope === 'auth'){ if (active() === 'study') drawMap('study'); if (active() === 'room') drawRoom(); if (active() === 'projects') drawProjects(); return; }
   if (scope !== 'ec.s.' || active() !== 'projects') return;
   clearTimeout(rt); rt = setTimeout(() => EC.keepTyping(vProj, drawProjects), 30);
 });
-EC.social = {drawRoom, drawProjects, drawHub, room: R, TAB};
+EC.social = {drawRoom, drawProjects, drawMap, room: R, TAB};
 })();
