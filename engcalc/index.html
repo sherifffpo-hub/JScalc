@@ -599,6 +599,41 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;g
 /* ---------- Lab (MATLAB-style) ---------- */
 #v-sim{gap:0}
 .simbar .btn{min-height:36px;padding:5px 11px}
+.bb2{position:absolute;inset:0;z-index:21;display:flex;flex-direction:column;background:#0b1220;color:#e5e7eb}
+.bb2[hidden]{display:none}
+.b2main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr);direction:ltr}
+.b2board{overflow:auto;padding:12px;display:flex;justify-content:center;align-items:flex-start;background:radial-gradient(circle at 50% 0,#14213d,#0b1220 70%)}
+.b2svg{flex:none;max-width:none;font-family:ui-monospace,Menlo,monospace}
+.b2bb{fill:#f4f2ec;stroke:#d6d2c4}.b2ch{fill:#e2ded2}
+.b2h{fill:#3a3f44}.b2cl,.b2rn{fill:#8d8778;font-size:11px;text-anchor:middle}.b2cl{font-size:13px;font-weight:600}
+.b2rl{font-size:15px;font-weight:700;text-anchor:middle}.b2rl.rp{fill:#d32f2f}.b2rl.rn{fill:#1565c0}
+.b2w{fill:none;stroke-width:4;stroke-linecap:round;opacity:.92}
+.b2halo{fill:none;stroke:#f5b942;stroke-width:13;stroke-linecap:round;opacity:.75}
+.b2halo2{fill:#f5b94233;stroke:#f5b942;stroke-width:3}
+.b2ring{fill:none;stroke:#e65100;stroke-width:2.5}
+.b2tag text{fill:#fff;font-size:10px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#0004;stroke-width:2}
+.b2pn{fill:#cfd8dc;font-size:8.5px;text-anchor:middle}.b2ic{fill:#eceff1;font-size:12px;font-weight:700;text-anchor:middle;letter-spacing:.05em}
+.b2on{fill:#b71c1c;font-size:10px;font-weight:700;text-anchor:end}
+.b2sw{cursor:pointer}.b2sw:focus{outline:none}.b2sw:focus rect:first-child{stroke:#ffd54f;stroke-width:2}
+.b2psut{fill:#fff;font-size:15px;font-weight:700;text-anchor:middle}.b2psus{fill:#c8e6c9;font-size:10px;text-anchor:middle}.b2psup{fill:#fff;font-size:13px;font-weight:700;text-anchor:middle}
+.b2led{fill:#37474f;font-size:11px;font-weight:700}
+.b2side{overflow:auto;padding:14px 16px;border-left:1px solid var(--line);background:var(--glass2,var(--panel));font-size:14px;line-height:1.5}
+.b2k{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8}
+.b2t{margin:4px 0 8px;font:700 18px/1.3 system-ui,sans-serif;color:#fff}
+.b2d ul{margin:6px 0;padding-left:20px}.b2d li{margin:2px 0}
+.bh{display:inline-block;font:700 12px ui-monospace,monospace;background:#facc15;color:#111;border-radius:4px;padding:0 5px}
+.bsig{color:#94a3b8;font-size:12px;margin-left:4px}
+b.rp{color:#ef5350}b.rn{color:#64b5f6}
+.b2nav{display:flex;gap:8px;margin:12px 0}
+.b2steps{margin:6px 0 10px;padding-left:28px;font-size:13px;color:#94a3b8}
+.b2steps button{all:unset;cursor:pointer;padding:1px 4px;border-radius:4px}.b2steps button:hover,.b2steps button:focus-visible{background:#ffffff14;outline:1px solid #ffffff30}
+.b2steps li.cur{color:#ffd54f;font-weight:700}.b2steps li.done{color:#cbd5e1}
+.b2ok{color:#81c784;font-weight:600}.b2bad{color:#ef9a9a;font-weight:600}
+.b2tt summary{cursor:pointer;color:#cbd5e1;font-size:13px}
+.b2tt table{border-collapse:collapse;margin-top:6px;font:12px ui-monospace,monospace}
+.b2tt td,.b2tt th{padding:2px 7px;text-align:center;border-bottom:1px solid #ffffff12}.b2tt .sep{width:6px;border-left:1px solid #ffffff40;padding:0}
+.b2tt tr.on td{background:#facc1533;color:#fff}
+@media (max-width:860px){.bb2 .l3hint{display:none}.b2nav{position:sticky;bottom:-14px;margin:10px -16px 0;padding:8px 16px;background:#0f172a;border-top:1px solid #ffffff1a;z-index:1}.bb2 .l3bar b{font-size:12px}.b2board{padding:6px}.b2main{grid-template-columns:1fr;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}.b2side{border-left:0;border-top:1px solid var(--line)}}
 .l3d{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#0b1220}
 .l3d[hidden]{display:none}
 .l3bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--glass2,var(--panel));direction:ltr}
@@ -630,7 +665,7 @@ details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;g
 .simpal .pthumb:empty:not([style]){background:radial-gradient(circle,#ffffff14,transparent 70%)}
 .simpal .ctool{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:thin}
 .arcall{position:absolute;z-index:3;transform:translate(-4px,-100%);margin-top:-6px;display:flex;align-items:flex-end;gap:0;padding:0;border:0;background:none;cursor:pointer;pointer-events:none;color:var(--hi,#7fd3ff);filter:drop-shadow(0 4px 10px #0008)}
-.spbench .arcall{left:0;top:0}
+.spbench .arcall{left:0;top:0}.arcall[hidden]{display:none}
 .arcall .arrow{width:70px;height:46px;fill:none;stroke:currentColor;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;animation:arpulse 1.6s ease-in-out infinite}
 .arcall .badge{pointer-events:auto;display:flex;align-items:center;gap:6px;margin:0 0 30px -8px;padding:6px 11px;border-radius:999px;background:linear-gradient(135deg,#0d47a1,#00838f);color:#fff;font:700 13px var(--mono);border:1px solid #ffffff55}
 .arcall .badge b{font-size:15px;color:#ffe082}
@@ -1123,38 +1158,39 @@ body.study #angle{display:none}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/core.js?v=20261216f"></script>
+<script src="js/core.js?v=20261216g"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261216f"></script>
-<script src="js/logic.js?v=20261216f"></script>
-<script src="js/keyboard.js?v=20261216f"></script>
-<script src="js/calc.js?v=20261216f"></script>
-<script src="js/graph.js?v=20261216f"></script>
-<script src="js/solve.js?v=20261216f"></script>
+<script src="js/space.js?v=20261216g"></script>
+<script src="js/logic.js?v=20261216g"></script>
+<script src="js/keyboard.js?v=20261216g"></script>
+<script src="js/calc.js?v=20261216g"></script>
+<script src="js/graph.js?v=20261216g"></script>
+<script src="js/solve.js?v=20261216g"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/devcalc.js?v=20261216f"></script>
-<script src="js/circuit.js?v=20261216f"></script>
-<script src="js/logic3d.js?v=20261216f"></script>
-<script src="js/elecsolve.js?v=20261216f"></script>
-<script src="js/elec.js?v=20261216f"></script>
-<script src="js/complib.js?v=20261216f"></script>
-<script src="js/hwnet.js?v=20261216f"></script>
-<script src="js/ink.js?v=20261216f"></script>
-<script src="js/reco.js?v=20261216f"></script>
-<script src="js/notes.js?v=20261216f"></script>
-<script src="js/mechcalc.js?v=20261216f"></script>
-<script src="js/mech.js?v=20261216f"></script>
-<script src="js/tools.js?v=20261216f"></script>
-<script src="js/dev.js?v=20261216f"></script>
-<script src="js/lab-fig.js?v=20261216f"></script>
-<script src="js/lab.js?v=20261216f"></script>
-<script src="js/sim3d.js?v=20261216f"></script>
-<script src="js/study-core.js?v=20261216f"></script>
-<script src="js/cloud.js?v=20261216f"></script>
-<script src="js/avatar.js?v=20261216f"></script>
-<script src="js/study.js?v=20261216f"></script>
-<script src="js/social.js?v=20261216f"></script>
-<script src="js/app.js?v=20261216f"></script>
+<script src="js/devcalc.js?v=20261216g"></script>
+<script src="js/circuit.js?v=20261216g"></script>
+<script src="js/logic3d.js?v=20261216g"></script>
+<script src="js/bb2d.js?v=20261216g"></script>
+<script src="js/elecsolve.js?v=20261216g"></script>
+<script src="js/elec.js?v=20261216g"></script>
+<script src="js/complib.js?v=20261216g"></script>
+<script src="js/hwnet.js?v=20261216g"></script>
+<script src="js/ink.js?v=20261216g"></script>
+<script src="js/reco.js?v=20261216g"></script>
+<script src="js/notes.js?v=20261216g"></script>
+<script src="js/mechcalc.js?v=20261216g"></script>
+<script src="js/mech.js?v=20261216g"></script>
+<script src="js/tools.js?v=20261216g"></script>
+<script src="js/dev.js?v=20261216g"></script>
+<script src="js/lab-fig.js?v=20261216g"></script>
+<script src="js/lab.js?v=20261216g"></script>
+<script src="js/sim3d.js?v=20261216g"></script>
+<script src="js/study-core.js?v=20261216g"></script>
+<script src="js/cloud.js?v=20261216g"></script>
+<script src="js/avatar.js?v=20261216g"></script>
+<script src="js/study.js?v=20261216g"></script>
+<script src="js/social.js?v=20261216g"></script>
+<script src="js/app.js?v=20261216g"></script>
 </body>
 </html>

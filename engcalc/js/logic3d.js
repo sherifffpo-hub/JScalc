@@ -221,7 +221,7 @@ function show(){
 function hide(){ box.hidden = true; open = false; }
 box.querySelector('#l3x').onclick = hide;
 box.querySelector('#l3fit').onclick = () => fit();
-box.querySelector('#l3bb').onclick = () => { hide(); toBreadboard(); };
+box.querySelector('#l3bb').onclick = () => { hide(); EC.bb2d ? EC.bb2d.open() : toBreadboard(); };
 box.querySelector('#l3ino').onclick = () => { hide(); toArduino(); };
 document.addEventListener('keydown', e => { if (open && e.key === 'Escape') hide(); });
 
@@ -335,17 +335,9 @@ function breadboard(C){
   const step = (t, d) => { steps.push({t, d}); return steps.length - 1; };
   const wire = (a, b, c, st) => wires.push({a, b, c, step: st});
   const RED = 0xe53935, BLK = 0x212121, COLS = [0x1e88e5, 0x43a047, 0xfdd835, 0xfb8c00, 0x8e24aa, 0x00acc1, 0xf06292, 0x8d6e63, 0xffffff];
-  // step 0: power to the rails
-  const s0 = step('Power the rails', '');
-  const p5 = railHole('bp', 1), pg = railHole('bn', 1), b5a = railHole('bp', 3), b5b = railHole('tp', 3), bga = railHole('bn', 4), bgb = railHole('tn', 4);
-  wire('h:5V', 'bb:' + p5, RED, s0); wire('h:GND', 'bb:' + pg, BLK, s0); wire('bb:' + b5a, 'bb:' + b5b, RED, s0); wire('bb:' + bga, 'bb:' + bgb, BLK, s0);
-  let pd = `Arduino <b>5V</b> → ${H(p5)} (bottom + rail) and <b>GND</b> → ${H(pg)} (bottom − rail). Then join the rails: ${H(b5a)} → ${H(b5b)} (+) and ${H(bga)} → ${H(bgb)} (−). Red is +5 V, black is ground.`;
-  if (N > 63){
-    const x = [['bp', 'tp'], ['bn', 'tn']].flatMap(([b, t]) => [[b, railHole(b, 62), railHole(b, 65)], [t, railHole(t, 62), railHole(t, 65)]]);
-    x.forEach(([r, a, b]) => wire('bb:' + a, 'bb:' + b, r.endsWith('p') ? RED : BLK, s0));
-    pd += ` This long board's rails stop in the middle, so bridge them too: ${x.map(([, a, b]) => H(a) + '→' + H(b)).join(', ')}.`;
-  }
-  steps[s0].d = pd;
+  // step 0: the MB102 power module feeds all four rails (no Arduino)
+  const s0 = step('Power module on the rails', `Push the MB102 power module onto the left end of the board, its pins in both pairs of rails, both jumpers on <b>5V</b>. Every + rail (red line) is now 5 V and every − rail (blue line) is ground. No Arduino: the chips do the logic.`);
+
   // where each signal can be picked up: the strip it is on
   const at = {};     // signal id -> [{side, c, hole it sits in}]
   const sink = [];   // [{sig, side, c, what}]
@@ -414,7 +406,7 @@ function breadboard(C){
   });
   sink.filter(k => k.sig == null).forEach(k => unwired.push(k.what));
   steps.push({t: 'Try it', d: `Flip the switches on the bench (click them) and watch the LEDs follow the truth table.${unwired.length ? ` <b>Not connected in the drawing:</b> ${unwired.join(', ')}; an open input reads as 0 here, but on a real chip it floats, so tie it to ground.` : ''} Press <b>Show all</b> to see every part at once.`});
-  return {code: '// Built from the Logic screen: the chips do the logic, the Arduino only gives 5 V and GND.\nvoid setup() {\n}\n\nvoid loop() {\n}\n', parts, wires, bb: {size, wires: 'manual', split: false},
+  return {code: '// Built from the Logic screen with chips only: there is no Arduino on this bench.\nvoid setup() {\n}\n\nvoid loop() {\n}\n', parts, wires, bb: {size, wires: 'manual', split: false, mcu: false},
     guide: {title: 'Logic on a breadboard', steps, cur: 0, open: true}, chips: chips.map(c => c.chip), ledSteps};
 }
 const q2c = (c, n) => n <= 7 ? c + n - 1 : c + 14 - n;

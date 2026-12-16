@@ -471,7 +471,8 @@ if (!S || typeof S.code !== 'string' || !Array.isArray(S.parts)) S = {code: EX.b
 let nextId = 1;
 const norm = p => { const T = TYPES[p.t]; p.id = p.id || 'p' + (nextId++); p.p = Object.assign({}, T.props, ...T.pins.map(([k, , d]) => ({[k]: d})), p.p); p.state = {}; return p; };
 S.parts = S.parts.filter(p => TYPES[p.t]).map(norm);
-S.bb = Object.assign({size: 'half', color: 'white', split: false, wires: 'auto', style: 'arc'}, S.bb || {});
+S.bb = Object.assign({size: 'half', color: 'white', split: false, wires: 'auto', style: 'arc', mcu: true}, S.bb || {});
+const mcu = () => S.bb.mcu !== false;   // false: no Arduino, an MB102 power module feeds the rails
 if (!Array.isArray(S.wires)) S.wires = [];
 if (S.guide && !Array.isArray(S.guide.steps)) S.guide = null;
 let wid = 1; S.wires.forEach(w => { wid = Math.max(wid, (parseInt(String(w.id).slice(1), 10) || 0) + 1); });
@@ -774,7 +775,25 @@ function setBB(){
 const heightAt = (x, z) => (BB.n && Math.abs(x - BB.x) < BB.w / 2 && Math.abs(z - BB.z) < BB.d / 2) ? BB.h : 0;
 function holeNear(x, z, tol){ let best = null, bd = tol * tol; for (const h of HOLEL){ const d = (h.x - x) * (h.x - x) + (h.z - z) * (h.z - z); if (d < bd){ bd = d; best = h; } } return best; }
 const railName = id => ({tn: '− top rail', tp: '+ top rail', bn: '− bottom rail', bp: '+ bottom rail'})[id.slice(0, 2)];
+function buildPSU(){
+  if (board.psu){ scene.remove(board.psu); board.psu.traverse(o => { if (o.geometry) o.geometry.dispose(); }); board.psu = null; }
+  if (board.g){ board.g.visible = mcu(); }
+  if (mcu() || !BB.n) return;
+  // MB102: a green board on the left end of the breadboard, its pins in both pairs of rails
+  const g = new T.Group(), x0 = BB.x - BB.w / 2, w = 26;
+  const pcb = new T.Mesh(new T.BoxGeometry(w, 1.6, BB.d), new T.MeshStandardMaterial({color: 0x1b5e20, roughness: .6})); pcb.position.set(x0 - w / 2 + 3, BB.h + 5, BB.z); g.add(pcb);
+  const blk = new T.MeshStandardMaterial({color: 0x202020, roughness: .5}), met = new T.MeshStandardMaterial({color: 0xb0b6bd, metalness: .7, roughness: .35});
+  const jack = new T.Mesh(new T.BoxGeometry(12, 9, 9), blk); jack.position.set(x0 - w + 8, BB.h + 10, BB.z - 6); g.add(jack);
+  const usb = new T.Mesh(new T.BoxGeometry(6, 3, 8), met); usb.position.set(x0 - w + 6, BB.h + 7.3, BB.z + 9); g.add(usb);
+  const sw = new T.Mesh(new T.BoxGeometry(5, 4, 5), new T.MeshStandardMaterial({color: 0xeeeeee})); sw.position.set(x0 - 6, BB.h + 7.8, BB.z + 2); g.add(sw);
+  const led = new T.Mesh(new T.SphereGeometry(1.2, 12, 8), new T.MeshStandardMaterial({color: 0x330000, emissive: 0xff2020, emissiveIntensity: 2})); led.position.set(x0 - 13, BB.h + 6.4, BB.z + 4); g.add(led);
+  for (const zz of [-8.5, -7.5, 7.5, 8.5]){ const pin = new T.Mesh(new T.BoxGeometry(.7, 5, .7), met); pin.position.set(x0 + 2.2, BB.h + 2, BB.z + zz * P); g.add(pin); }
+  const t = flatText('MB102 · 5 V', 2.6, '#ffffff'); t.position.set(x0 - w / 2 + 2, BB.h + 5.9, BB.z - 1); t.rotation.z = Math.PI / 2; g.add(t);
+  const t2 = flatText('both rails 5 V', 1.6, '#c8e6c9'); t2.position.set(x0 - w / 2 + 6.5, BB.h + 5.9, BB.z - 1); t2.rotation.z = Math.PI / 2; g.add(t2);
+  board.psu = g; scene.add(g); dirty = true;
+}
 function buildBB(){
+  buildPSU();
   if (board.bb){ scene.remove(board.bb); board.bb.geometry.dispose(); [].concat(board.bb.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); board.bb = null; }
   if (!BB.n) return;
   const C = BBCOLS[S.bb.color] || BBCOLS.white;
@@ -1326,17 +1345,23 @@ function placeCam(){
 // frame the board and every part: the closest view that keeps all of them on the screen
 function fitView(){
   if (!ready) return;
-  const bx = new T.Box3().setFromObject(board.g);
+  const bx = mcu() ? new T.Box3().setFromObject(board.g) : new T.Box3();
   if (board.bb) bx.expandByObject(board.bb);
+  if (board.psu) bx.expandByObject(board.psu);
+  if (bx.isEmpty()) bx.setFromObject(board.g);
   for (const [, M] of meshes) bx.expandByObject(M.g);
-  cam.tx = (bx.min.x + bx.max.x) / 2; cam.tz = (bx.min.z + bx.max.z) / 2;
+  const cx = (bx.min.x + bx.max.x) / 2, cz = (bx.min.z + bx.max.z) / 2, gp = guidePad();
+  const aim = () => { const s2 = gp * cam.dist * Math.tan(camera.fov * Math.PI / 360) * camera.aspect; cam.tx = cx - Math.cos(cam.yaw) * s2; cam.tz = cz + Math.sin(cam.yaw) * s2; };
+  aim();
   const pts = [];
   for (const x of [bx.min.x, bx.max.x]) for (const y of [0, bx.max.y + 12]) for (const z of [bx.min.z, bx.max.z]) pts.push(new T.Vector3(x, y, z));
-  const fits = () => { placeCam(); camera.updateMatrixWorld(); return pts.every(q => { const v = q.clone().project(camera); return Math.abs(v.x) < .9 && Math.abs(v.y) < .86 && v.z < 1; }); };
+  const fits = () => { aim(); placeCam(); camera.updateMatrixWorld(); return pts.every(q => { const v = q.clone().project(camera); return Math.abs(v.x - gp) < .9 * (1 - gp) && Math.abs(v.y) < .86 && v.z < 1; }); };
   let lo = 60, hi = 2400;
   for (let i = 0; i < 22; i++){ cam.dist = (lo + hi) / 2; if (fits()) hi = cam.dist; else lo = cam.dist; }
-  cam.dist = hi; placeCam();
+  cam.dist = hi; aim(); placeCam();
 }
+// the part of the bench's width (from the left) that the step-by-step guide covers: the view keeps the parts beside it
+function guidePad(){ if (!gel || gel.hidden) return 0; const r = stage.getBoundingClientRect(), g = gel.getBoundingClientRect(); return r.width > 700 && g.width ? Math.min(.45, (g.right - r.left + 8) / r.width) : 0; }
 function resize(){
   if (!ready) return;
   const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
@@ -1361,7 +1386,7 @@ function bindPointer(){
     moved = false; start = last = {x: e.clientX, y: e.clientY};
     if (ptrs.size === 2){ const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); mode = 'pinch'; releaseAll(); return; }
     raycaster.setFromCamera(ndc(e), camera);
-    const hs = raycaster.intersectObjects(pick.concat(board.pick || [], wirePick, board.bb ? [board.bb] : []), false);
+    const hs = raycaster.intersectObjects(pick.concat(mcu() ? board.pick || [] : [], wirePick, board.bb ? [board.bb] : []), false);
     // a part under a wire still gets the press: wires arch over parts
     const h = hs[0] && hs[0].object.userData.wire ? hs.find(x => x.object.userData.part) || hs[0] : hs[0];
     const hp = h && h.object.userData.part;
@@ -1635,7 +1660,7 @@ const HDRKEYS = Array.from({length: 20}, (_, i) => String(i)).concat(['5V', '3V3
 function connPoints(){
   const out = [];
   for (const h of HOLEL) out.push({key: 'bb:' + h.id, v: new T.Vector3(h.x, BB.h, h.z)});
-  for (const k of HDRKEYS) out.push({key: 'h:' + k, v: hdrPos(k)});
+  if (mcu()) for (const k of HDRKEYS) out.push({key: 'h:' + k, v: hdrPos(k)});
   for (const p of S.parts){
     const M = meshes.get(p.id); if (!M) continue;
     for (const k in M.A){ const w = anchorWorld(p, k); if (BB.n && heightAt(w.x, w.z) && holeNear(w.x, w.z, .9)) continue; out.push({key: 'p:' + p.id + ':' + k, v: w}); }
@@ -1737,7 +1762,7 @@ function autoWires(){
   const from = (p, k) => { const h = inH[p.id + ':' + k]; const f = h && freeIn(h.strip); return f ? 'bb:' + f.id : 'p:' + p.id + ':' + k; };
   const railNear = (pre, x) => { let best = null, bd = Infinity; for (const q of HOLEL) if (q.id.startsWith(pre) && /^\d/.test(q.id.slice(2)) && !occ.has(q.id)){ const d = Math.abs(q.x - x); if (d < bd){ bd = d; best = q; } } if (best) occ.add(best.id); return best; };
   let railsFed = false;
-  const feed = () => { if (railsFed) return; railsFed = true; const p5 = railNear('bp', -1e9), g5 = railNear('bn', -1e9), t5 = railNear('tp', -1e9), tg = railNear('tn', -1e9); if (!p5 || !g5) return; W.push(['h:5V', 'bb:' + p5.id, 0xe53935], ['h:GND', 'bb:' + g5.id, 0x212121]); const p6 = railNear('bp', -1e9), g6 = railNear('bn', -1e9); if (t5 && p6) W.push(['bb:' + p6.id, 'bb:' + t5.id, 0xe53935]); if (tg && g6) W.push(['bb:' + g6.id, 'bb:' + tg.id, 0x212121]); };
+  const feed = () => { if (railsFed) return; railsFed = true; if (!mcu()) return; const p5 = railNear('bp', -1e9), g5 = railNear('bn', -1e9), t5 = railNear('tp', -1e9), tg = railNear('tn', -1e9); if (!p5 || !g5) return; W.push(['h:5V', 'bb:' + p5.id, 0xe53935], ['h:GND', 'bb:' + g5.id, 0x212121]); const p6 = railNear('bp', -1e9), g6 = railNear('bn', -1e9); if (t5 && p6) W.push(['bb:' + p6.id, 'bb:' + t5.id, 0xe53935]); if (tg && g6) W.push(['bb:' + g6.id, 'bb:' + tg.id, 0x212121]); };
   for (const p of parts){
     const M = meshes.get(p.id); if (!M) continue; const T2 = TYPES[p.t];
     for (const [k] of T2.pins){ const q = p.p[k]; if (!M.A[k] || q < 0 || q > 19) continue; W.push([from(p, k), 'h:' + q, SIGCOL[q % 20]]); }
@@ -1771,6 +1796,7 @@ function buildNets(){
     for (const k in M.A){ const key = 'p:' + p.id + ':' + k; f(key); const w = anchorWorld(p, k); if (BB.n && heightAt(w.x, w.z)){ const h = holeNear(w.x, w.z, .9); if (h) u(key, 'S:' + h.strip); } }
     if (PASS.has(p.t) && M.A.pin && M.A.k) u('p:' + p.id + ':pin', 'p:' + p.id + ':k');
   }
+  if (!mcu()) for (const k of ['', '2']){ u('S:bp' + k, '5V'); u('S:tp' + k, '5V'); u('S:bn' + k, 'GND'); u('S:tn' + k, 'GND'); }   // the power module feeds every rail
   for (const w of S.wires){ if (!shown(w)) continue; const a = endNode(w.a), b = endNode(w.b); if (a && b && endPos(w.a) && endPos(w.b)) u(a, b); }
   const rootPin = new Map(); for (let i = 0; i < 20; i++){ const r = f('h' + i); if (!rootPin.has(r)) rootPin.set(r, i); }
   const cnt = new Map(); for (const x of [...par.keys()]){ if (x.startsWith('S:')) continue; const r = f(x); cnt.set(r, (cnt.get(r) || 0) + 1); }   // a pin alone in its strip is not wired
@@ -1847,6 +1873,7 @@ function openBB(){
   <label class="sfield"><span>Size</span><select class="inp" data-bo="size">${Object.entries(BBSIZES).map(([k, z]) => `<option value="${k}">${esc(z.name)}</option>`).join('')}</select></label>
   <label class="sfield"><span>Colour</span><select class="inp" data-bo="color">${Object.entries(BBCOLS).map(([k, c]) => `<option value="${k}">${c[0]}</option>`).join('')}</select></label>
   <label class="sfield"><span>Rails cut in the middle</span><select class="inp" data-bo="split"><option value="0">No</option><option value="1">Yes (bridge them)</option></select></label>
+  <label class="sfield"><span>Power from</span><select class="inp" data-bo="mcu"><option value="1">The Arduino (5V, GND)</option><option value="0">MB102 module, no Arduino</option></select></label>
   <label class="sfield"><span>Connections</span><select class="inp" data-bo="wires"><option value="auto">Automatic (pin list)</option><option value="manual">My wires (draw)</option></select></label>
   <label class="sfield"><span>Wire look</span><select class="inp" data-bo="style"><option value="arc">Jumper (arched)</option><option value="flat">Flat, in steps</option></select></label>
   <p class="sfix">Press a hole of the breadboard, a pin of the Arduino or a part's pin, and drag to another one to lay a wire. Zoom in when the holes are small. Click a wire to change its colour or delete it.</p>
@@ -1856,13 +1883,14 @@ function openBB(){
 }
 function syncBBPanel(){
   if (props.hidden || props.dataset.kind !== 'bb') return;
-  props.querySelectorAll('[data-bo]').forEach(el => { const k = el.dataset.bo; el.value = k === 'split' ? (S.bb.split ? '1' : '0') : S.bb[k]; });
+  props.querySelectorAll('[data-bo]').forEach(el => { const k = el.dataset.bo; el.value = k === 'split' ? (S.bb.split ? '1' : '0') : k === 'mcu' ? (mcu() ? '1' : '0') : S.bb[k]; });
   const st = props.querySelector('[data-bstat]'); if (st) st.textContent = manual() ? `${S.wires.length} wire${S.wires.length === 1 ? '' : 's'} drawn.` : 'The wires follow each part\'s pin list.';
 }
 props.addEventListener('change', e => {
   const el = e.target.closest('[data-bo]'); if (!el) return;
   const k = el.dataset.bo, val = el.value;
   if (k === 'wires'){ if (val === 'manual') toManual(); else { S.bb.wires = 'auto'; rebuildAll(); } }
+  else if (k === 'mcu'){ S.bb.mcu = val === '1'; if (!S.bb.mcu && !manual()) toManual(true); if (ready){ buildBB(); rebuildAll(); fitView(); } placeCall(); }
   else { S.bb[k] = k === 'split' ? val === '1' : val; if (k === 'style') rebuildWires(); else if (ready){ setBB(); buildBB(); for (const p of S.parts) snapPart(p); rebuildAll(); if (k === 'size') fitView(); } }
   save(); syncBBPanel();
 });
@@ -1899,7 +1927,9 @@ function focusGuide(){
   if (!halo || !halo.children.length) return;
   const bx = new T.Box3(); halo.children.forEach(m => bx.expandByPoint(m.position));
   const span = Math.max(bx.max.x - bx.min.x, bx.max.z - bx.min.z);
-  cam.tx = (bx.min.x + bx.max.x) / 2; cam.tz = (bx.min.z + bx.max.z) / 2; cam.dist = Math.min(900, Math.max(110, span * 1.5 + 60));
+  cam.dist = Math.min(900, Math.max(110, span * 1.5 + 60));
+  const gp = guidePad(), s2 = gp * cam.dist * Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
+  cam.tx = (bx.min.x + bx.max.x) / 2 - Math.cos(cam.yaw) * s2; cam.tz = (bx.min.z + bx.max.z) / 2 + Math.sin(cam.yaw) * s2;
   placeCam(); dirty = true;
 }
 function showGuide(){
@@ -1923,7 +1953,7 @@ gel.addEventListener('click', e => {
   const k = b.dataset.g;
   if (k === 'prev') guideGo(S.guide.cur - 1);
   if (k === 'next') guideGo(S.guide.cur + 1);
-  if (k === 'all') guideGo(S.guide.steps.length - 1);
+  if (k === 'all'){ guideGo(S.guide.steps.length - 1); if (ready) fitView(); }
   if (k === 'x'){ S.guide.open = false; if (ready) rebuildAll(); showGuide(); save(); }
 });
 gel.addEventListener('change', e => { if (e.target.dataset.g === 'jump') guideGo(+e.target.value); });
@@ -2034,7 +2064,7 @@ function placeCall(){
   const open = grid.classList.contains('code');
   const w = new T.Vector3(9, 6, 8); w.project(camera);
   const r = stage.getBoundingClientRect(), x = (w.x + 1) / 2 * r.width, y = (1 - w.y) / 2 * r.height;
-  const vis = !open && w.z < 1 && x > 0 && x < r.width && y > 0 && y < r.height;
+  const vis = mcu() && !open && w.z < 1 && x > 0 && x < r.width && y > 0 && y < r.height;
   call.hidden = !vis;
   if (vis){
     // the badge goes to the side of the chip where no part is, so it never covers a button or a knob
@@ -2103,7 +2133,7 @@ $('#arex').addEventListener('change', e => {
   const ex = EX[k];
   S.code = ex.code; src.value = S.code; errLine = 0; errBox.hidden = true; paint();
   S.parts = ex.parts.map(p => norm(JSON.parse(JSON.stringify(p))));
-  S.bb.wires = 'auto'; S.wires = []; S.guide = null; showGuide();
+  S.bb.wires = 'auto'; S.bb.mcu = true; S.wires = []; S.guide = null; showGuide(); if (ready) buildBB();
   select(null);
   if (ready){ rebuildAll(); fitView(); }
   save();
@@ -2138,7 +2168,7 @@ EC.sim = {
   // replace the sketch and the bench, then run (used by the Logic screen)
   load(code, parts){
     stop(); S.code = code; src.value = code; errLine = 0; errBox.hidden = true; paint();
-    S.bb.wires = 'auto'; S.wires = []; S.guide = null; showGuide();
+    S.bb.wires = 'auto'; S.bb.mcu = true; S.wires = []; S.guide = null; showGuide(); if (ready) buildBB();
     S.parts = parts.map(q => norm(JSON.parse(JSON.stringify(q)))); select(null);
     const go = () => { rebuildAll(); fitView(); save(); run(); };
     if (ready) go(); else { save(); loadScripts().then(() => { if (!ready && !initTried){ initTried = true; init3d(); } fitView(); run(); }); }
@@ -2146,11 +2176,11 @@ EC.sim = {
   // a whole project: sketch, parts placed by hole, wires, breadboard and a step-by-step guide (from the Logic screen)
   loadProject(pr){
     stop(); S.code = pr.code; src.value = pr.code; errLine = 0; errBox.hidden = true; paint();
-    S.bb = Object.assign({size: 'half', color: 'white', split: false, wires: 'manual', style: 'arc'}, pr.bb || {});
+    S.bb = Object.assign({size: 'half', color: 'white', split: false, wires: 'manual', style: 'arc', mcu: true}, pr.bb || {});
     S.guide = pr.guide ? Object.assign({cur: 0, open: true}, JSON.parse(JSON.stringify(pr.guide))) : null;
     S.wires = (pr.wires || []).map(w => Object.assign({id: 'w' + (wid++)}, w));
     S.parts = pr.parts.map(q => norm(JSON.parse(JSON.stringify(q)))); select(null);
-    const go = () => { setBB(); buildBB(); S.parts.forEach(placeAt); rebuildAll(); fitView(); showGuide(); save(); run(); };
+    const go = () => { setBB(); buildBB(); S.parts.forEach(placeAt); rebuildAll(); showGuide(); fitView(); save(); run(); placeCall(); };
     if (ready) go(); else loadScripts().then(() => { if (!ready && !initTried){ initTried = true; init3d(); } go(); });
   },
   bbInfo: () => ({n: BB.n, rails: BB.rails, railHas, sizes: Object.keys(BBSIZES)}),
