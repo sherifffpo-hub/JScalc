@@ -64,6 +64,15 @@ The whole app floats in deep space: a live 3D starfield (three.js, `js/space.js`
   - Machine Design shows its inputs and results in one column.
   - Buttons and fields are larger for fingers.
 
+## Private server (study room and projects with a friend)
+
+Me → **Private server**: you and one friend enter the same access code and then share the study room (you see each other studying, on a break or leaving), projects with their chat, files (up to 6 MB each) and saved items, each on your own device. Your courses, timetable, tasks and other study data stay on your device.
+
+- The first person to open it sets the code (at least 8 characters). Only its bcrypt hash is stored on the server; the code is not in the site's code.
+- The server takes 2 members. If a browser's data is cleared it needs the code again; a member can free the old seat from the same card. **Change code** sets a new one.
+- Without the code nothing can be read or written: the tables are closed to the browser and every call checks the code on the server (20 wrong codes in 10 minutes lock it for 10 minutes).
+- It runs on Supabase: `server/private-server.sql` holds the tables and the `jsc_*` functions, `js/cloud.js` (`EC.server`) does the syncing (writes wait and are sent again when the connection comes back) and the live channel, `js/server-ui.js` the card.
+
 ## Logic circuit simulator ("Logic" screen)
 
 Parts are in five groups (the buttons above the parts bar):

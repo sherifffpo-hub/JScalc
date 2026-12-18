@@ -1,5 +1,7 @@
 # Going online: accounts, sync, friends
 
+> **Now:** a small private server for two people is in place (README → Private server, `server/private-server.sql`, `EC.server` in `js/cloud.js`). It shares the study room, projects, chat and files by access code. The full plan below (accounts and every user's data online) is still for later.
+
 Today the study system keeps everything on the device:
 
 | What | Where it lives now | File |

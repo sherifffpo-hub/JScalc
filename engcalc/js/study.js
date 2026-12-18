@@ -477,8 +477,10 @@ function renderMe(){
       <label class="field">Grade scale (letter minimum, …)<input class="inp" id="ssc" value="${esc(D.settings.scale.map(([l, m]) => l + ' ' + m).join(', '))}"></label><button class="btn" id="sset">Save settings</button></div>
     <div class="card"><div class="ch"><h2>Accounts on this device</h2></div>${EC.auth.accounts().map(a => `<div class="trow"><span class="avf">${A.face(a.avatar, 34)}</span><div class="tt"><div class="tti">${esc(a.name)}${me && a.uid === me.uid ? ' <span class="tb ok">signed in</span>' : ''}</div></div>${me && a.uid === me.uid ? '' : `<button class="btn sm" data-signin="${esc(a.uid)}">Switch</button>`}</div>`).join('')}
       <div class="row"><button class="btn" id="mnew">+ New account</button><button class="btn" id="mout">Sign out</button><button class="btn" id="mexp">Export my data</button><button class="btn" id="mimp">Import</button><input type="file" id="mimpf" accept=".json" hidden><button class="btn danger" id="mdel">Delete this account</button></div>
-      <p class="mut small">Accounts are saved on this device for now. Signing in from any device comes with the online version (see BACKEND.md).</p></div>
+      <p class="mut small">Accounts and your study data are saved on this device. To study and work on projects with a friend on another device, use the private server below.</p></div>
+    <div class="card" id="srvc"></div>
   </div></div>`;
+  if (EC.serverCard) EC.serverCard($('#srvc'));
   let look = me ? me.avatar : A.DEF;
   A.creator($('#mecr'), look, l => { look = l; });
   $('#mesave').onclick = () => { EC.auth.update({name: $('#mename').value.trim() || 'Student', uni: $('#meuni').value.trim(), major: $('#memaj').value.trim(), avatar: look}); EC.toast('Character saved'); };

@@ -71,7 +71,7 @@ function drawRoom(){
     vRoom.innerHTML = `<div class="scroll"><div class="wrapc"><div class="card"><div class="ch"><h2>Study room</h2></div>
       <p>Sit at one table with your friends. Everyone's character studies on a laptop; when someone pauses, their character closes the laptop and naps, and when they leave, they pick up the laptop and walk away.</p>
       <div class="row"><button class="btn pri" id="rmnew">Create a room</button><input class="inp" id="rmcode" placeholder="Room code" aria-label="Room code" maxlength="12" autocapitalize="characters"><button class="btn" id="rmjoin">Join</button></div>
-      <p class="mut small">Today the room works between tabs on this device. Friends on other devices join once the online version is set up (BACKEND.md).</p></div>
+      <p class="mut small">${EC.server && EC.server.on() ? '🔒 Private server is on: your friend on the server joins this room from their device with the same room code.' : 'Without the private server the room works between tabs on this device. To study with a friend on another device, open the private server (Me → Private server) with your access code.'}</p></div>
       <div class="room-demo">${A.svg(u.avatar, {pose: 'study'})}${A.svg(A.random(), {pose: 'sleep'})}${A.svg(A.random(), {pose: 'study'})}</div></div></div>`;
     return;
   }
@@ -116,8 +116,9 @@ const vProj = $('#v-projects');
 const S = EC.shared;
 const P = {open: null, tab: 'chat', folder: ''};
 const myProjects = () => { const u = me(); return u ? S.all('projects').filter(p => (p.members || []).includes(u.uid)).sort((a, b) => (b.last || b.created) - (a.last || a.created)) : []; };
-const nameOf = uid => { const a = EC.auth.accounts().find(x => x.uid === uid); return a ? a.name : 'Someone'; };
-const faceOf = (uid, n = 30) => { const a = EC.auth.accounts().find(x => x.uid === uid); return A.face(a ? a.avatar : A.DEF, n); };
+const who = uid => (EC.server ? EC.server.person(uid) : EC.auth.accounts().find(x => x.uid === uid));
+const nameOf = uid => { const a = who(uid); return a ? a.name : 'Someone'; };
+const faceOf = (uid, n = 30) => { const a = who(uid); return A.face(a && a.avatar ? a.avatar : A.DEF, n); };
 const touch = p => S.put('projects', Object.assign({}, S.get('projects', p.id), {last: Date.now()}));
 const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 function drawProjects(){
