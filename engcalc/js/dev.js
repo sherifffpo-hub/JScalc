@@ -416,7 +416,7 @@ EC.exprCodeView = (items, o = {}) => EC.codeView({id: 'expr', title: o.title || 
 /* logic drawing -> Verilog / VHDL / C */
 const byLab = (a, b) => a.lab.localeCompare(b.lab, 'en', {numeric: true});
 function logicNet(){
-  const C = EC.circuit.get(), src = {};
+  const C = EC.circuit.flat(), src = {};
   C.wires.forEach(w => { (src[w.b] = src[w.b] || [])[w.p] = w.a; });
   const ins = C.parts.filter(p => p.t === 'IN').sort(byLab), outs = C.parts.filter(p => p.t === 'OUT').sort(byLab);
   const net = {ins: ins.map(p => p.lab), inIds: ins.map(p => p.id), outs: outs.map(p => ({lab: p.lab, src: (src[p.id] || [])[0]})),
@@ -432,6 +432,7 @@ function logicNet(){
 const LOGIC_LANGS = [{key: 'verilog', label: 'Verilog', file: 'circuit.v'}, {key: 'vhdl', label: 'VHDL', file: 'circuit.vhd'}, {key: 'c', label: 'C', file: 'circuit.c'}];
 const ccode = $('#ccode');
 if (ccode) ccode.addEventListener('click', () => {
+  if (EC.circuit.seqOk && !EC.circuit.seqOk()) return;
   const {net, mins} = logicNet();
   if (!net.outs.length){ EC.toast('Add at least one OUT to export the circuit'); return; }
   EC.codeView({id: 'logic', title: 'Logic circuit → code', note: `${net.ins.length} inputs · ${net.outs.length} outputs · ${net.gates.length} gates`, langs: LOGIC_LANGS,

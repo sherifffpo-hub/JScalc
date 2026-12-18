@@ -14,7 +14,7 @@ const railHas = r => r % 6 !== 1;   // rails come in groups of five with a gap
 
 /* ---------- the layout: which part goes in which hole, and the wires ---------- */
 function plan(C){
-  C = C || EC.circuit.get();
+  C = C || EC.circuit.flat();
   const ins = C.parts.filter(p => p.t === 'IN').sort((a, b) => a.y - b.y || a.x - b.x);
   const outs = C.parts.filter(p => p.t === 'OUT').sort((a, b) => a.y - b.y || a.x - b.x);
   const gates = C.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT');
@@ -174,7 +174,7 @@ const boardEl = box.querySelector('#b2board'), side = box.querySelector('#b2side
 let PL = null, cur = 0, all = false, zoom = 1, isOpen = false;
 
 function svg(){
-  const {N, parts, wires} = PL, V = EC.circuit.sim(), C = EC.circuit.get();
+  const {N, parts, wires} = PL, V = EC.circuit.sim(), C = EC.circuit.flat();
   const vis = o => all || o.step <= cur, now = o => !all && o.step === cur;
   const hi = new Set();
   const H = [];
@@ -252,7 +252,7 @@ function svg(){
   return H.join('');
 }
 function panel(){
-  const st = PL.steps[cur], last = PL.steps.length - 1, C = EC.circuit.get();
+  const st = PL.steps[cur], last = PL.steps.length - 1, C = EC.circuit.flat();
   const ins = PL.ins, outs = PL.outs;
   let tt = '';
   if (ins.length <= 5){

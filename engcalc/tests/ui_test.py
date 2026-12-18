@@ -416,6 +416,35 @@ void loop(){}`, [{t:'sr595',id:'s',x:100,z:0,p:{}},{t:'ic',id:'i',x:60,z:70,p:{}
     pg.click('[data-ser=mon]')
     pg.click('#arlab'); pg.wait_for_timeout(1800)
     check('sim: → Lab sends the serial numbers to the Lab', pg.evaluate("location.hash").endswith('lab') and 'serial' in pg.inner_text('#lout'), pg.inner_text('#lout')[-160:])
+    # logic: the part groups (plexers, arithmetic, flip-flops, displays)
+    go(pg, 'circuit')
+    pg.click('.ccats [data-cat=mem]'); pg.wait_for_timeout(150)
+    check('logic: Flip-flops group lists D / JK / T flip-flops and a counter', all(pg.locator(f'#v-circuit .pal[data-t={t}]').count() == 1 for t in ['DFF', 'JKFF', 'TFF', 'CNT4']))
+    n0 = pg.evaluate('EC.circuit.get().parts.length')
+    pg.click('#v-circuit .pal[data-t=DFF]'); bx = pg.locator('#csvg').bounding_box(); pg.mouse.click(bx['x'] + bx['width'] * .4, bx['y'] + bx['height'] * .5); pg.wait_for_timeout(200)
+    check('logic: tap D FF then the sheet places a flip-flop', pg.evaluate('EC.circuit.get().parts.length') == n0 + 1 and pg.evaluate('EC.circuit.get().parts.slice(-1)[0].t') == 'DFF')
+    pg.click('.ccats [data-cat=gates]')
+    bad = pg.evaluate("""(() => { const L = EC.circuit, out = [];
+      for (const t of Object.keys(L.DEF)){ const D = L.DEF[t]; if (D.seq || !D.f || ['IN','OUT','CLK'].includes(t)) continue;
+        const p = {id: 1, t, x: 300, y: 40, lab: '', n: D.gate ? 3 : undefined}, sp = L.spec(p), P = [p], W = []; let id = 2;
+        const ins = sp.ins.map((nm, i) => { const q = {id: id++, t: 'IN', x: 40, y: 40 + i * 50, lab: 'I' + String(i).padStart(2, '0'), v: 0}; P.push(q); W.push({id: 900 + W.length, a: q.id, b: 1, p: i}); return q; });
+        const outs = sp.outs.map((nm, j) => { const q = {id: id++, t: 'OUT', x: 600, y: 40 + j * 50, lab: 'O' + j, v: 0}; P.push(q); W.push({id: 900 + W.length, a: 1, o: j, b: q.id, p: 0}); return q; });
+        L.set({parts: P, wires: W});
+        for (let m = 0; m < Math.min(1 << ins.length, 512); m++){ const over = {}, I = []; ins.forEach((q, i) => { over[q.id] = (m >> (ins.length - 1 - i)) & 1; I.push(over[q.id]); });
+          const want = D.f(I, p), a = L.run(over).V, f = L.sim(over); outs.forEach((q, j) => { if (a[q.id] !== want[j] || f[q.id] !== want[j]) out.push(t + ':' + m); }); } }
+      return out.slice(0, 5); })()""")
+    check('logic: every MUX / decoder / encoder / adder / comparator works, also as plain gates', bad == [], bad)
+    pg.evaluate("EC.circuit.load('cnt')")
+    cnt = pg.evaluate("(() => { const L = EC.circuit, C = L.get(), ck = C.parts.find(p => p.t === 'CLK'); for (let i = 0; i < 10; i++) L.toggle(ck.id); const V = L.run().V; return C.parts.filter(p => p.t === 'OUT').map(p => V[p.id]).join(''); })()")
+    check('logic: 4-bit counter counts 5 clock edges (Q3..Q0 = 0101)', cnt == '01010', cnt)
+    check('logic: clocked circuits show a timing diagram', pg.locator('#tseq').is_visible() and pg.locator('#tseq svg path').count() >= 5)
+    pg.click('#c3d'); pg.wait_for_timeout(300)
+    check('logic: flip-flop circuits explain that 3D / chips need plain gates', 'only in this simulator' in pg.inner_text('body') and not pg.evaluate("!!document.querySelector('.l3d:not([hidden])')"))
+    q = "(() => { const C = EC.circuit.get(), V = EC.circuit.run().V; return C.parts.filter(p => p.t === 'OUT').map(p => V[p.id]).join(''); })()"
+    b4 = pg.evaluate(q); pg.click('#cclk'); pg.wait_for_timeout(1600); pg.click('#cclk')
+    check('logic: ▶ Clock runs the clock by itself', pg.evaluate(q) != b4 and pg.locator('#tseq svg').count() == 1, b4 + ' -> ' + pg.evaluate(q))
+    pg.evaluate("EC.circuit.load('add4')")
+    check('logic: 4-bit adder turns into plain gates for the chips view', pg.evaluate("EC.bb2d.plan().check.ok"), pg.evaluate("JSON.stringify(EC.bb2d.plan().check).slice(0, 200)"))
     go(pg, 'circuit'); pg.evaluate("EC.circuit.load('fa')")
     pg.click('#c3d'); pg.wait_for_function('EC.logic3d.ready', timeout=15000); pg.wait_for_timeout(600)
     ins = pg.evaluate("EC.circuit.get().parts.filter(q => q.t === 'IN').map(q => q.id)")

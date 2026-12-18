@@ -91,7 +91,7 @@ function tubeAlong(pts, r, m){
 function build(){
   if (root){ scene.remove(root); root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); }); }
   root = new T.Group(); scene.add(root); partM = new Map(); wireM = []; hits = [];
-  const L = EC.circuit, C = L.get(), TY = L.TYPES;
+  const L = EC.circuit, C = L.flat(), TY = L.TYPES;
   if (!C.parts.length){ root.add(text('Draw a circuit in the Logic screen first', 20, '#cfd8dc')); return; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   C.parts.forEach(p => { x0 = Math.min(x0, p.x - 40); y0 = Math.min(y0, p.y - 30); x1 = Math.max(x1, p.x + TY[p.t].w + 60); y1 = Math.max(y1, p.y + TY[p.t].h + 50); });
@@ -148,7 +148,7 @@ function build(){
   }
   // wires follow the same right-angle paths as the drawing, each lifted a little so crossings stay apart
   C.wires.forEach((w, i) => {
-    const pts2 = L.wpoints(w); if (!pts2 || pts2.length < 2) return;
+    const pts2 = L.wpoints(w, C); if (!pts2 || pts2.length < 2) return;
     const h = 5 + (i % 6) * 1.6;
     const pts = [new T.Vector3(pts2[0][0], 3, pts2[0][1])].concat(pts2.map(([x, y]) => new T.Vector3(x, h, y)), [new T.Vector3(pts2[pts2.length - 1][0], 3, pts2[pts2.length - 1][1])]);
     const m = new T.MeshStandardMaterial({color: 0x546e7a, emissive: 0xffb300, emissiveIntensity: 0, roughness: .4, metalness: .3});
@@ -228,7 +228,7 @@ document.addEventListener('keydown', e => { if (open && e.key === 'Escape') hide
 /* ---------- Logic → Arduino sketch ---------- */
 const BIN = {AND: (a, b) => `${a} && ${b}`, OR: (a, b) => `${a} || ${b}`, XOR: (a, b) => `${a} != ${b}`, NAND: (a, b) => `!(${a} && ${b})`, NOR: (a, b) => `!(${a} || ${b})`, XNOR: (a, b) => `${a} == ${b}`, NOT: a => `!${a}`};
 function sketch(C){
-  C = C || EC.circuit.get();
+  C = C || EC.circuit.flat();
   const used = new Set(), ident = (s, d) => { let b = String(s || d).replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1') || d; if (/^(HIGH|LOW|INPUT|OUTPUT|A\d|D\d+)$/.test(b)) b = 'in' + b; let n = b, k = 2; while (used.has(n)) n = b + '_' + (k++); used.add(n); return n; };
   const ins = C.parts.filter(p => p.t === 'IN').sort((a, b) => a.y - b.y || a.x - b.x);
   const outs = C.parts.filter(p => p.t === 'OUT').sort((a, b) => a.y - b.y || a.x - b.x);
@@ -298,7 +298,7 @@ const CHIPOF = {AND: '74HC08', OR: '74HC32', XOR: '74HC86', NAND: '74HC00', NOR:
 const PINNAMES = t => t === 'NOT' ? ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'] : t === 'NOR' ? ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'] : ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
 const SIZES = [['half', 30], ['full', 63], ['long', 126]];
 function breadboard(C){
-  C = C || EC.circuit.get();
+  C = C || EC.circuit.flat();
   const ins = C.parts.filter(p => p.t === 'IN').sort((a, b) => a.y - b.y || a.x - b.x);
   const outs = C.parts.filter(p => p.t === 'OUT').sort((a, b) => a.y - b.y || a.x - b.x);
   const gates = C.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT' && CHIPOF[p.t === 'XNOR' ? 'XOR' : p.t]);

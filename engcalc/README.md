@@ -64,6 +64,20 @@ The whole app floats in deep space: a live 3D starfield (three.js, `js/space.js`
   - Machine Design shows its inputs and results in one column.
   - Buttons and fields are larger for fingers.
 
+## Logic circuit simulator ("Logic" screen)
+
+Parts are in five groups (the buttons above the parts bar):
+
+- **Gates:** IN, OUT, NOT, buffer, AND, OR, XOR, NAND, NOR, XNOR. Select a gate to give it 2, 3 or 4 inputs.
+- **MUX & decoders:** MUX 2×1, 4×1, 8×1, DEMUX 1×4, decoders 2×4 and 3×8 with enable (EN is 1 when it is not wired), priority encoders 4×2 and 8×3 with a valid output V, and a BCD / hex to 7-segment decoder.
+- **Arithmetic:** half adder, full adder, 4-bit adder, 4-bit adder / subtractor (M = 1 gives A − B in 2's complement) and a 4-bit magnitude comparator (A>B, A=B, A<B).
+- **Flip-flops:** SR latch, D latch, D, JK, T and SR flip-flops (rising edge, outputs Q and Q'), a 4-bit register and a 4-bit shift register (both with CLR), and a 4-bit up counter with EN, CLR and carry out.
+- **Clock & displays:** a clock (tap it for one edge, or press **▶ Clock** to let it tick twice a second), constants 0 and 1, a 7-segment display (one input per segment) and a hex digit display (4 inputs).
+
+Blocks have several outputs, so a wire starts from the output pin you drag from. Gates settle first; then every flip-flop whose clock went from 0 to 1 takes its next state at the same moment, so ripple counters (each Q' clocking the next T flip-flop) and shift registers work. Clocked circuits get a **timing diagram** above the truth table; the table uses the states the flip-flops hold now. Examples: decoder 2×4, 4-bit adder, BCD → 7-segment, D and JK flip-flops, 4-bit counter, ripple counter and shift register.
+
+Code export, the 3D view, the 74HC chips on a breadboard and the Arduino sketch take each block apart into plain 2-input gates first (adders and comparators gate by gate, the other blocks from their minimised truth tables), so these work with every combinational part. Flip-flops, latches, registers and counters run only in the simulator.
+
 ## Matrices ("Solve → Matrices")
 
 Add up to eight named matrices (A–H) with **+ Add matrix**, type each one as `[1,2;3,4]` and see a live preview; ✕ removes it. Then pick **which** matrix each operation works on:
