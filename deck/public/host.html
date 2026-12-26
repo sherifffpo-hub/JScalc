@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JSDeck on this laptop</title>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="deck.css"></head>
+<body>
+<main class="host">
+  <header><div class="brand">JS<b>DECK</b></div></header>
+  <div id="qr" class="qr off">Loading</div>
+  <div class="steps">
+    <h1 id="title">Pair your iPad</h1>
+    <p id="text" role="status"></p>
+    <div id="manual" hidden><p>Or open this address on the iPad and type the code:</p><div class="addr" id="addr"></div><div class="digits" id="code"></div></div>
+    <div class="acts"><button class="btn pri" id="pair">Pair a device</button><button class="btn" id="forget">Remove this device</button></div>
+    <div><h2>Keys</h2><div class="rows" id="keys"></div></div>
+    <details><summary>The iPad cannot open the page</summary><ul>
+      <li>Check that the iPad and the laptop are on the same Wi-Fi, not a guest network.</li>
+      <li>Run <b>allow-ipad.bat</b> in the deck folder once. It lets the local network through Windows Firewall on port 8787.</li>
+      <li>Turn off any VPN on the iPad and the laptop.</li>
+      <li id="others"></li></ul></details>
+  </div>
+</main>
+<script src="qrcode.js"></script><script src="host.js"></script>
+</body></html>

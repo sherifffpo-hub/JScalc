@@ -1,0 +1,9 @@
+[
+  { "id": "claude",   "label": "Claude",             "icon": "claude",   "names": ["Claude"], "uri": "claude", "process": ["claude"] },
+  { "id": "edge",     "label": "Edge",               "icon": "edge",     "names": ["Microsoft Edge"], "uri": "microsoft-edge", "process": ["msedge"] },
+  { "id": "vs",       "label": "Visual Studio",      "icon": "vs",       "names": ["Visual Studio 20??", "Visual Studio 20?? *", "Visual Studio"], "process": ["devenv"] },
+  { "id": "vscode",   "label": "VS Code",            "icon": "vscode",   "names": ["Visual Studio Code", "Visual Studio Code*"], "uri": "vscode", "process": ["Code", "Code - Insiders"] },
+  { "id": "telegram", "label": "Telegram",           "icon": "telegram", "names": ["Telegram", "Telegram Desktop"], "uri": "tg", "process": ["Telegram"] },
+  { "id": "whatsapp", "label": "WhatsApp",           "icon": "whatsapp", "names": ["WhatsApp", "WhatsApp Beta"], "uri": "whatsapp", "process": ["WhatsApp", "WhatsApp.Root"] },
+  { "id": "files",    "label": "File Explorer",      "icon": "files",    "run": "explorer.exe", "process": ["explorer"] }
+]

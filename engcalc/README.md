@@ -5,6 +5,7 @@ A study system for engineering students: your own character with XP, levels and 
 - Try it on any device: open `index.html` in a browser.
 - Run it on the device (Raspberry Pi): see `HARDWARE.md`, then run `pi/setup.sh`.
 - Parts and cost: `BOM.md`.
+- Open laptop apps and watch the laptop's readings from an iPad: see `../deck/README.md`.
 - Code: `js/core.js` (math engine), `js/logic.js` (Boolean simplification), and one file per app.
 
 ## Study system

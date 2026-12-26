@@ -1,0 +1,8 @@
+{
+  "name": "jsdeck",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Turns an iPad into a launcher and live monitor for a Windows laptop on the same Wi-Fi",
+  "scripts": { "start": "node server.js", "demo": "node server.js --demo", "test": "node --test tests/*.test.js" },
+  "engines": { "node": ">=18" }
+}
