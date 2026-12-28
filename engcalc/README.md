@@ -215,7 +215,9 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 - **Couplings, keys and standards:** parallel keys, sleeve and flange couplings, ISO metric threads, preferred fits, GD&T position.
 - **Also:** tolerance stack-up (worst case and statistical), Rz and Rq, spring buckling, surge and fatigue, screw and bolt body stress, joint separation, Goodman / Gerber / Soderberg / ASME lines. Fasteners and weld lines can be placed by tapping or dragging on the drawing.
 
-Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node) and `js/mech.js` (screen).
+- **Types & symbols:** 183 labelled drawings: thread forms, bolts, screws, nuts, washers, rivets and riveted joints, welds and weld symbols, springs, keys, couplings, fits. Every symbol on a drawing (pitch, lead, core diameter, throat …) is explained next to it, and each calculator shows the drawing of its own type.
+
+Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` and `js/mechui.js` (drawings) and `js/mech.js` (screen).
 
 ## Materials, Electrical and Mechatronics calculators
 
@@ -225,9 +227,20 @@ Three screens built from the same worksheet (`js/sheet.js`): pick a problem, loa
 - **Electrical** (`js/calc-electric.js`): Ohm's law from any two values, dividers, Δ–Y, source transformation; phasors, impedance, resonance, AC power and power-factor correction; C and L combinations, magnetic circuits, mutual inductance, transformers.
 - **Mechatronics** (`js/calc-mecha.js`): sensor scaling and linearity, Wheatstone and strain-gauge bridges, op-amp circuits, RC filters, RMS and dB; ADC codes and aliasing; first- and second-order response, mass–spring–damper, block diagrams with poles and step response; DC motor, gears, stepper, PWM, servo, differential drive, H-bridge, relay driver; timers, baud rate, Arduino pins.
 
+- **From the course sheets** (`js/calc-course.js`): beams with any loads (reactions, V and M diagrams, stress, deflection, largest load allowed), compound sections, shafts (power, torque, hollow against solid, twist), a finite-element plate with a hole or notches, a phase-diagram reader (Cu–Ni, Pb–Sn, Cu–Ag, Mg–Pb, Fe–C) with compositions, fractions, masses and cooling path, Miller indices of planes and directions; cylinders, pumps and orifices, position from three beacons, braking distance, 555 timer, DAC, Ziegler–Nichols tuning.
+
+## Search
+
+The magnifier in the header (also `Ctrl+K` or `/`) searches every screen, calculator, machine-design type and library part. Code: `js/find.js`.
+
+## How answers are written
+
+Every step is on its own line and every fraction is stacked (`js/fracview.js`). A problem that has no solution says so; a limit of the program is named as a limit.
+
 ## Tools, solver and graph extras
 
 - **Calc** explains an error in plain words (which units do not match, which bracket is missing) and lists the variables and functions you defined.
+- **Equations with steps** (`js/eqsteps.js`): linear and quadratic equations, higher powers by whole and fractional roots, fractions, square roots, absolute values, powers with the unknown above, and logarithms. Roots are exact, values that are not allowed are listed, and every root is put back into the equation. Other equations are solved numerically.
 - **Solve:** when no root is found it offers a range ten times wider; Taylor series of any order up to 8 with the Lagrange remainder and a check at a chosen x.
 - **Calculus** (`js/calcint.js`): the **Antiderivative** card works out an indefinite integral with every step written out — the power rule, standard forms, u-substitution, by parts (including the two-round e^(ax)·sin bx case), partial fractions (repeated quadratics too), trigonometric integrals, trigonometric, root, logarithm, exponential and half-angle substitutions, and the named special functions (erf, erfi, Si, Ci, Ei, li, Fresnel) where nothing elementary exists — and prints the rule it used, then checks the answer by differentiating it. An integral outside those rules says so rather than printing a guess. The **Numerical integration** card does the left, right and midpoint Riemann sums, the trapezoid rule and Simpson's rule with n as an input: it prints h, every partition point with f at that point, the sum put into its formula, and the result against the exact value. `integ(f, x)` in the Calculator returns the same antiderivative, and `riemann(f, x, a, b, n, left|right|mid)`, `trapz(f, x, a, b, n)` and `simpson(f, x, a, b, n)` give the sums there.
 - **Tools:** signed and unsigned range and two's complement steps, 5-variable K-map (two linked maps), measured values against the calculated ones with the error, `.xlsx` export (`js/xlsx.js`), separate electrical quantities, 5-band resistors, thermal voltage at any temperature.
@@ -236,7 +249,7 @@ Three screens built from the same worksheet (`js/sheet.js`): pick a problem, loa
 ## Linear algebra and Practice
 
 - **Calculus** screen (`js/calcmore.js`): first-order differential equations with steps (separable, linear with an integrating factor, Bernoulli, homogeneous, exact and nearly exact), second order with constant coefficients (undetermined coefficients with resonance, variation of parameters), starting values, Euler / Heun / midpoint / RK4 tables with the error; definite and improper integrals (infinite limits, unbounded points at the ends or inside, divergence, principal value); double and triple integrals in x-y-z, polar, cylindrical and spherical coordinates. Each closed answer is checked against the equation or a numerical value; when there is no closed form it says so and gives the number.
-- **Linear algebra** (`js/linalg.js`): systems by Gauss–Jordan, back substitution or Cramer, inverse, determinant, LU, Gauss–Seidel; rank, null space, independence, coordinates, dot, cross, lengths, unit vectors, angle, projection, Gram–Schmidt; eigenvalues, diagonalization, powers, Markov chains; matrix operations and the Hill cipher. Every row operation is written out, and rational entries stay exact fractions. Grids go up to 6 × 6 and accept a paste from a spreadsheet. **Solve** opens the same matrix or system here with its steps. `js/linmore.js` adds QR, SVD (rank, condition number, pseudo-inverse, low-rank approximation), least squares, curve fitting with R², and matrices with letters in them (determinant, inverse, Cramer, and the values of k that give no solution or infinitely many). Grids go up to 8 × 8.
+- **Linear algebra** (`js/linalg.js`): systems by Gauss–Jordan, back substitution or Cramer, inverse, determinant, LU, Gauss–Seidel; rank, null space, independence, coordinates, dot, cross, lengths, unit vectors, angle, projection, Gram–Schmidt; eigenvalues, diagonalization, powers, Markov chains; questions that give only the size and rank, the eigenvalues, or the determinants; matrix operations and the Hill cipher. Every row operation is written out, and rational entries stay exact fractions. Grids go up to 6 × 6 and accept a paste from a spreadsheet. **Solve** opens the same matrix or system here with its steps. `js/linmore.js` adds QR, SVD (rank, condition number, pseudo-inverse, low-rank approximation), least squares, curve fitting with R², and matrices with letters in them (determinant, inverse, Cramer, and the values of k that give no solution or infinitely many). Grids go up to 8 × 8.
 - **Practice** (`js/practgen.js`, `js/practice.js`): new numbers for any calculator item, matrix problem or one of 13 circuits. The answer is marked within 2 % (prefixes such as `4.7k` work) with a hint for a wrong sign or power of ten; the worked steps open on request, and a score is kept per topic on the device. A first try is what counts.
 
 ## Mobile Robots ("Robots" screen)
@@ -346,6 +359,11 @@ Code: `js/ino-cc.js` (compiler), `js/ino-rt.js` (Uno runtime, libraries, 5×7 fo
 ```
 node tests/calcint.test.js # antiderivatives against their textbook answers and by differentiating them back; every numerical rule against values worked out by hand
 node tests/calcmore.test.js # differential equations against Runge–Kutta, improper and multiple integrals against known values (add 1, 2 or 3 to run a third)
+node tests/eqsteps.test.js # equations with steps: exact roots, refused roots, 300 random polynomials
+node tests/textbook.test.js # 302 answers from course sheets and textbooks
+node tests/course.test.js # beams, shafts, phase diagrams, Miller indices, fluid power, navigation
+node tests/mechfig.test.js # machine-design drawings and their symbol tables
+node tests/ineq.test.js   # inequalities and general trigonometric solutions
 node tests/linalg.test.js # matrices against their definitions, and Practice marking
 node tests/calcs.test.js  # materials, electrical, mechatronics and machine calculators
 node tests/mech.test.js   # machine design vs. the lecture answers (163 checks)

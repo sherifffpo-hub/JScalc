@@ -14,6 +14,7 @@ document.querySelectorAll('button svg, .pal svg').forEach(s => s.setAttribute('a
 const STUDY = new Set(['study', 'home', 'tasks', 'courses', 'calendar', 'focus', 'stats', 'room', 'projects', 'me']);
 const SHORT = {linalg: 'Matrices', materials: 'Materials', ecalc: 'Electrical', elec: 'Circuits', circuit: 'Logic', calc: 'Calculator'};
 EC.go = app => {
+  if (EC.lib) EC.lib.close(); // a window belongs to the screen it was opened from
   if (!TITLES[app]) app = 'calc';
   const cat = STUDY.has(app) ? 'study' : 'hub';
   // the study side needs an account: the first visit there asks for a name and a character

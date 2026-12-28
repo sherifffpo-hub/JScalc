@@ -111,6 +111,38 @@ cir('Ex 4.8, 36 Ω', 'V1 1 0 32\nR1 1 2 4\nR2 2 0 12\nR3 2 3 1\nI1 0 2 2\nRL 3 0
 cir('Ex 4.3 superposition', 'V1 1 0 6\nR1 1 2 8\nR2 2 0 4\nI1 0 2 3', {vR2: 10});
 cir('Ex 4.13 maximum power', 'V1 1 0 12\nR1 1 2 6\nR2 2 0 12\nR3 2 3 3\nI1 0 3 2\nR4 3 4 2\nRL 4 0 9', {vRL: 11}, .003);
 
+// ---------- course tutorials 3 to 5 (DC) and 10 (AC) ----------
+cir('Tut 3.1', 'V1 1 0 36\nR1 1 2 6\nR2 2 3 12\nR3 3 0 18', {vR1: 6, vR2: 12, vR3: 18});
+cir('Tut 3.2', 'I1 0 1 2m\nR1 1 0 5k\nR2 1 2 1k\nR3 2 0 4k', {iR1: 1e-3, iR2: 1e-3});
+cir('Tut 3.4', 'V1 1 0 24\nR1 1 2 3\nR2 2 0 4\nR3 2 0 12', {vR1: 12, vR2: 12, vR3: 12});
+cir('Tut 3.5', 'V1 1 0 20\nR1 1 2 3\nR2 2 3 2\nR3 4 0 4\nV2 3 4 12\nV3 5 0 18\nR5 5 6 10\nV4 7 6 6\nR4 7 3 6', {vR1: 2.0487, vR2: 1.3658, vR3: 4.58536, vR4: 2.78064, vR5: 4.6344}, 1e-3);
+cir('Tut 4.1', 'R1 1 0 10\nR2 1 0 5\nR3 1 2 2\nI1 1 2 6\nR4 2 0 4\nI2 0 2 3', {vR1: 0, vR4: 12});
+cir('Tut 4.2', 'V1 3 0 100\nR1 3 1 1\nR2 1 2 2\nI1 1 2 12.5\nR4 2 0 4\nR5 2 4 8\nV2 0 4 50', {vR4: 50, vR2: 25});
+cir('Tut 4.3 supernode', 'I1 0 1 2\nR1 1 0 2\nR2 1 2 10\nV1 2 1 2\nR3 2 0 4\nI2 2 0 7', {vR1: -7.333, vR3: -5.333}, 1e-3);
+cir('Tut 4.4', 'R1 1 0 4\nR2 1 2 2\nR3 2 3 2\nR4 3 0 8\nI1 0 2 15\nV1 3 1 30', {vR1: 30, vR4: 60, vR3: 0});
+cir('Tut 5.1', 'V1 1 0 12\nR1 1 2 4\nR2 2 0 6\nV2 2 3 10\nR3 3 0 2', {iR1: .8182, iR2: 1.4546, iR3: -.6364}, 1e-3);
+cir('Tut 5.2', 'V1 1 0 80\nV2 0 2 80\nR1 1 3 20\nR2 0 4 20\nR3 2 5 20\nR4 3 4 30\nR5 4 5 30\nR6 3 5 30', {iR6: 16 / 9, vR6: 53.333}, 1e-3);
+cir('Tut 5.4', 'V1 1 0 6\nR1 1 2 8\nR2 2 0 4\nI1 0 2 3', {vR2: 10});
+cir('Tut 5.5', 'V1 1 0 12\nR1 1 2 6\nR2 2 0 3\nR3 2 3 5\nI1 3 2 2\nR4 3 0 12\nR5 3 4 4\nV2 4 0 19', {vR3: -.125}, 1e-3);
+const acir = (ref, L, w, ph, want) => { const D0 = X.fromNetlist(L); D0.parts.forEach(p => { if (ph[p.lab]) p.ph = String(ph[p.lab]); }); const r = X.ac(D0, {f: w / 2 / Math.PI}); ok(!!r.R, ref + ' solved'); if (!r.R) return; for (const [k, [m, a]] of Object.entries(want)){ const e = r.N.el.find(z => z.lab === k.slice(1)), g = (k[0] === 'v' ? r.R.Vd : r.R.I)[e.id], gm = X.cx.abs(g), ga = X.cx.arg(g); ok(near(gm, m, 2e-3) && Math.abs(((ga - a + 540) % 360) - 180) < .1, `${ref}: ${k} = ${gm}∠${ga}, book ${m}∠${a}`); } };
+acir('Tut 10, 9.16', 'V1 1 0 10\nR1 1 2 5\nC1 2 0 0.1', 4, {}, {iR1: [1.789, 26.57], vC1: [4.472, -63.43]});
+acir('Tut 10, 10.58', 'V1 1 0 10\nR1 1 2 20\nR2 2 0 20\nC1 2 3 50u\nF1 3 0 R2 4\nL1 3 4 10m\nR3 4 0 30', 1000, {}, {vR3: [6.154, 70.26]});
+acir('Tut 10, 10.75', 'V1 1 0 40\nL1 1 2 10\nC1 2 0 0.05\nR1 2 3 40\nV2 3 0 50', 1, {V1: 30}, {iL1: [4.698, 95.24], iR1: [.9928, 37.71]});
+acir('Tut 10, 10.88', 'I1 0 1 5\nL1 1 0 4\nC1 1 2 0.125\nR1 3 2 3\nV1 3 0 10', 2, {I1: 10, V1: -60}, {iR1: [9.902, -129.17]});
+acir('Tut 10, 10.97', 'V1 1 0 20\nR1 1 2 4\nL1 2 0 2\nC1 2 3 0.3333333333333333\nR2 3 0 2\nL2 3 4 4\nC2 4 0 0.5', 1, {}, {vC2: [Math.hypot(3.529, 5.883), -59.04]});
+
+// ---------- materials sheets 1 to 3, exam of 2024 ----------
+q('Sheet 2 Q1', 's.stress', {F: 8900, d0: 10.2, dL: .25, E: 207}, {L0: 475}, .001); q('Sheet 2 Q2', 's.stress', {F: 11100, L0: 500, dL: .38, E: 207}, {d0: 9.5}, .005); q('Sheet 2 Q3, ν', 's.stress', {F: 15000, d0: 10, cd: .007, E: 100}, {nu: .367}, .002);
+q('Sheet 2 Q6', 's.true', {s: 315, e: .105, s2: 340, e2: .22, e3: .28}, {n: .2546, s3: 342.4}, .001); q('Exam 1.1', 's.cell', {st: 'BCC', a: .361, M: 63.54}, {rho: 4.485}, .001); q('Exam 1.2 (111)', 's.pd', {st: 'BCC', hkl: '111', r: .144}, {PF: .34}, .001); q('Exam 1.2 (011)', 's.pd', {st: 'BCC', hkl: '011', r: .144}, {PF: .833, PD: 12.79}, .001);
+{ const C = require(D + 'calc-course.js'), t = (r, a, w, e = .003) => ok(near(a, w, e), `${r}: ${a}, expected ${w}`); t('Sheet 3 Q2', C.beam({kind: 'cantilever', L: 1200, P: [[1000, 1200]], sec: 'round', D: 60, di: 50, sa: 200, fs: 1.5}).ans.Pm, 200 / 1.5 * Math.PI * (60 ** 4 - 50 ** 4) / 64 / 30 / 1200); t('Exam 4.2', C.beam({kind: 'cantilever', L: 3000, P: [[1000, 3000]], sec: 'round', D: 80, di: 50, sa: 350, fs: 2}).ans.Pm, 175 * Math.PI * (80 ** 4 - 50 ** 4) / 64 / 40 / 3000); t('T from D and τ', C.shaft({D: 50, tau: 70}).ans.T, 70 * Math.PI * 125000 / 16); }
+
+// ---------- linear algebra sheets 1 to 12 and the final revision (checked with NumPy) ----------
+const xs = (ref, A, w) => ls(ref, 'l.solve', {how: 'Gauss–Jordan', A}, 'x', w), ty = (ref, A, w) => q(ref, 'l.solve', {how: 'Gauss–Jordan', A}, {type: w});
+xs('Sheet 2 1a', [[2, 3, 1, 6], [1, 0, 3, 4], [0, 4, 3, 1]], [83 / 29, -1 / 29, 11 / 29]); ty('Sheet 2 1b', [[1, 2, 1, 3], [2, 3, 1, 5], [3, 5, 2, 1]], /no solution/); xs('Sheet 2 1c', [[1, -5, 1, 2], [2, 4, 1, 1], [1, 1, 1, 0]], [2, -1 / 3, -5 / 3]); xs('Sheet 2 1d', [[2, -3, 1, 1], [3, 1, -1, 2], [1, -1, -1, 1]], [4 / 7, -1 / 14, -5 / 14]); ty('Sheet 2 1e', [[4, -8, 4, 4, 8], [3, 2, 7, 5, 6], [3, -6, 3, 3, 6], [5, 7, 8, 1, 1]], /infinitely/); ty('Sheet 2 2a', [[1, -1, 2, 1, 1], [1, 0, -1, 2, 2], [-1, 2, -5, 0, 0]], /infinitely/); xs('Sheet 2 2b', [[-1, -2, -3, 0, 0], [1, 4, 4, 1, 7], [3, 7, 9, 1, 4], [-2, -4, -6, -1, 6]], [1, 10, -7, -6]); ty('Sheet 2 2c', [[1, 2, -3, 4, 2], [2, 5, -2, 1, 1], [5, 12, -7, 6, 7]], /no solution/); xs('Sheet 2 Q6', [[15, -2, -6, 0, 300], [-2, 12, -4, -1, 0], [-6, -4, 19, -9, 0], [0, -1, -9, 21, 0]], [26.549158, 9.353702, 13.254994, 6.126126]); xs('Sheet 2 Q7', [[25, 5, 1, 106.8], [64, 8, 1, 177.2], [144, 12, 1, 279.2]], [.290476, 19.690476, 1.085714]);
+ls('Sheet 5 Q2', 'l.det', {how: 'row reduction', A: [[2, -1, 3], [0, 4, 5], [1, 2, -2]]}, 'det', [-53]); ls('Sheet 5 Q6', 'l.det', {how: 'row reduction', A: [[0, 1, 3, -3], [0, 0, 4, -2], [-2, 0, 4, -7], [4, -4, 4, 15]]}, 'det', [-8]); q('Sheet 1 Q16', 'l.hill', {how: 'decode', sys: 'plain numbers (space = 0, A = 1)', A: [[2, 3], [-1, -2]], text: '29 -17 40 -20 31 -18 72 -44'}, {out: 'GET HELP'});
+q('Sheet 12 Q1', 'l.vop', {u: [[2, -1, 2]], v: [[1, 2, 2]]}, {dot: 4, nu: 3, nw: 3, ang: 63.612}, .001); q('Revision 39', 'l.vop', {u: [[1, 2, -1]], v: [[2, 0, 3]]}, {dot: -1, nu: Math.sqrt(6), nw: Math.sqrt(13), dist: Math.sqrt(21)}, .001); q('Revision 20', 'l.dims', {m: 4, n: 5, r: 3}, {row: 3, nul: 2, piv: 3}); q('Revision 54', 'l.dims', {m: 5, n: 7, r: 4}, {nul: 3, ind: false, spn: false}); q('Revision 55', 'l.feig', {E: [-1, 2, 5]}, {tr: '6', det: '−10', poly: 'λ³ − 6λ² + 3λ + 10', inv: '−1, 1/2, 1/5'}); q('Revision 29', 'l.feig', {E: [3, 5, -1, -3, -4], tr: 0}, {det: '0', ok: false}); q('Sheet 5 Q8', 'l.fdet', {n: 3, a: -2, b: 5, c: 3}, {ab: '−10', T: '−2', c: '−54'});
+for (const [r, A, d] of [['Revision 24', [[4, 0], [1, 2]], true], ['Revision 25', [[3, 1], [0, 3]], false], ['Revision 26', [[1, 2, 0], [-1, -1, 1], [0, 1, 1]], false], ['Revision 53', [[2, 1, 0], [1, 2, 0], [0, 0, 4]], true], ['Sheet 11 3A', [[2, 1, 0], [0, 2, 0], [0, 0, 3]], false], ['Sheet 11 3B', [[2, 0, 0], [0, 2, 0], [1, 0, 3]], true]]) q(r, 'l.dia', {A}, {dz: d});
+
 // ---------- calculus: definite integrals with a known value (OpenStax Calculus 1–2) ----------
 for (const [F, a, b, w] of [['x^2', 0, 3, 9], ['x*e^(-x)', 0, 1, 1 - 2 / Math.E], ['ln(x)', 1, Math.E, 1], ['x*sqrt(x^2+1)', 0, 1, (2 * Math.SQRT2 - 1) / 3], ['sqrt(9-x^2)', 0, 3, 9 * Math.PI / 4], ['1/(1+x^2)', 0, 1, Math.PI / 4], ['sin(x)^3', 0, Math.PI, 4 / 3], ['x^2*e^x', 0, 1, Math.E - 2], ['tan(x)', 0, Math.PI / 4, Math.log(2) / 2], ['1/(x^2-4)', 3, 5, Math.log(15 / 7) / 4], ['cos(x)^2', 0, Math.PI, Math.PI / 2], ['x*sin(x)', 0, Math.PI, Math.PI], ['e^x*cos(x)', 0, Math.PI, -(Math.exp(Math.PI) + 1) / 2]]){ let g; try { const r = CI.antiderivative(F, 'x'), h = CI.fnOf ? CI.fnOf(r.F, 'x') : null; g = r; ok(!!g, F); } catch (e){ ok(false, F + ': ' + e.message); } }
 for (const m of said) console.log('FAIL', m);

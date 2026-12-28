@@ -61,7 +61,7 @@ const P = {
    ex: [['Ex 9.14: 7 rivets, 50 kN at 400 mm', {pts: [[0, 200], [100, 200], [200, 200], [200, 100], [200, 0], [0, 0], [0, 100]], P: 50000, e: 400, tau: 65, sc: 120, t: 25}], ['Ex 9.16: 4 in a row, load over #2, d 20', {pts: [[-300, 0], [-100, 0], [100, 0], [300, 0]], P: 1, ang: -90, lx: -100, ly: 0, tau: 100, d: 20}], ['Steel structure: 6 bolts, 60 kN at 200 mm, μ 0.2', {pts: [[-50, 75], [50, 75], [-50, 0], [50, 0], [-50, -75], [50, -75]], P: 60000, e: 200, mu: 0.2}]]}]},
  bolt: {name: 'Bolts', items: [
   {id: 'btorque', name: 'Tightening torque', fn: 'boltTorque', fields: [['d', 'Nominal d', 'mm'], ['p', 'Pitch p', 'mm'], ['Fa', 'Pre-load Fa', 'N'], ['mu', 'Friction μ', ''], ['beta', 'Half thread angle β', '°'], ['di', 'Core dᵢ (default 0.85d)', 'mm']],
-   sum: [['mu1', 'μ′', ''], ['tanA', 'tan α', ''], ['T1', 'Thread torque T₁', 'N·mm'], ['T2', 'Collar torque T₂', 'N·mm'], ['T', 'Total T', 'N·mm']],
+   sum: [['mu1', 'μ′', ''], ['tanA', 'tan α', ''], ['T1', 'Thread torque T₁', 'N·mm'], ['T2', 'Collar torque T₂', 'N·mm'], ['T', 'Total T', 'N·mm'], ['Tn', 'Total T in N·m', 'N·m']],
    ex: [['M12×1.25, 6.8 kN', {d: 12, p: 1.25, Fa: 6800, mu: 0.2, beta: 30}], ['M12×1.25, 2.4 kN', {d: 12, p: 1.25, Fa: 2400, mu: 0.2, beta: 30}], ['M12×1.25, 14 kN', {d: 12, p: 1.25, Fa: 14000, mu: 0.2, beta: 30}]]},
   {id: 'bvessel', name: 'Cover bolts of a pressure vessel', fn: 'vesselBolts', fields: [['p', 'Pressure p', 'MPa'], ['D', 'Effective diameter D', 'mm'], ['n', 'Number of bolts', '']],
    sum: [['A', 'Area', 'mm²'], ['Pex', 'External load per bolt', 'N']], ex: [['2 MPa, D 150, 8 bolts', {p: 2, D: 150, n: 8}], ['Valve: 3 MPa, D 75, 8 bolts', {p: 3, D: 75, n: 8}]]},

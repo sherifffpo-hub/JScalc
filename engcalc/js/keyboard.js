@@ -63,8 +63,12 @@ kb.build = (el, opt = {}) => {
 };
 // sheet keyboard for inputs outside Calc
 const sheet = () => document.getElementById('kbsheet');
-kb.show = t => { kb.target = t; const s = sheet(); s.classList.add('show'); s.setAttribute('aria-hidden', 'false'); };
-kb.hide = () => { const s = sheet(); s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); };
+// the keys take the bottom of the page: main gives up that height, so Compute can always be scrolled into view
+const room = (on, quiet) => { const m = document.querySelector('main'); if (!m || !on && !m.classList.contains('kbup')) return; m.classList.toggle('kbup', on); if (on) m.style.setProperty('--kbh', sheet().offsetHeight + 'px'); else m.style.removeProperty('--kbh'); if (!quiet) window.dispatchEvent(new Event('resize')); };
+kb.show = t => { kb.target = t; const s = sheet(); s.classList.add('show'); s.setAttribute('aria-hidden', 'false'); room(true); setTimeout(() => { if (kb.target === t && s.classList.contains('show')) try { t.scrollIntoView({block: 'center'}); } catch (e){} }, 0); };
+kb.hide = () => { const s = sheet(); s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); room(false); };
+window.addEventListener('resize', e => { if (e.isTrusted && sheet() && sheet().classList.contains('show')) room(true, true); });
+document.addEventListener('keydown', e => { const s = sheet(), l = document.getElementById('clib'); if (e.key === 'Escape' && s && s.classList.contains('show') && !(l && !l.hidden) && !document.querySelector('dialog[open]')) kb.hide(); });
 document.addEventListener('focusin', e => {
   const t = e.target;
   if (t.matches && t.matches('[data-mk]') && !t.dataset.sys){ t.setAttribute('inputmode', 'none'); kb.show(t); }

@@ -366,7 +366,7 @@ M.boltTorque = ({d, p, Fa, mu = 0.2, beta = 30, di}) => {
   di = di || 0.85 * d;
   const dm = (d + di) / 2, rm1 = dm / 2, rm2 = (1.5 * d + d + 2) / 4, mu1 = mu / Math.cos(rad(beta)), ta = p / (PI * dm);
   const T1 = Fa * rm1 * (mu1 + ta) / (1 - mu1 * ta), T2 = Fa * rm2 * mu, T = T1 + T2;
-  return {ans: {di, dm, rm1, rm2, mu1, tanA: ta, T1, T2, T}, steps: [
+  return {ans: {di, dm, rm1, rm2, mu1, tanA: ta, T1, T2, T, Tn: T / 1000}, steps: [
     step('Geometry', `Core diameter dᵢ ≈ 0.85 d = ${f(di)} mm`, `Mean diameter d_m = (d + dᵢ)/2 = (${f(d)} + ${f(di)})/2 = ${f(dm)} mm`, `Mean radius of the thread r_m1 = d_m/2 = ${f(dm)}/2 = <b>${f(rm1)} mm</b>`, `Flat (head/nut) mean radius r_m2 = (1.5d + (d + 2))/4 = (1.5 × ${f(d)} + ${f(d)} + 2)/4 = <b>${f(rm2)} mm</b>`),
     step('Friction', `μ′ = μ / cos β = ${f(mu)} / cos ${f(beta)}° = <b>${f(mu1)}</b>`, `tan α = p / (π d_m) = ${f(p)} / (π × ${f(dm)}) = <b>${f(ta)}</b>`),
     step('Torques', `Threads: T₁ = F_a r_m1 (μ′ + tan α)/(1 − μ′ tan α) = ${f(Fa)} × ${f(rm1)} × (${f(mu1)} + ${f(ta)})/(1 − ${f(mu1)} × ${f(ta)}) = <b>${f(T1)} N·mm</b>`, `Flat surface: T₂ = F_a r_m2 μ = ${f(Fa)} × ${f(rm2)} × ${f(mu)} = <b>${f(T2)} N·mm</b>`, `Tightening torque T = T₁ + T₂ = <b>${f(T)} N·mm = ${f(T / 1000)} N·m</b>`)]};

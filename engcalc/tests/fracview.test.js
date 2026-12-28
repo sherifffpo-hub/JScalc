@@ -28,5 +28,7 @@ eq('12 km/h', '12 km/h');
 eq('a < b & c', 'a &lt; b &amp; c');
 eq('<b>1/2</b>', '&lt;b&gt;[1 | 2]&lt;/b&gt;');
 n++; if (!/aria-label="1 over 2"/.test(F.fracHTML('1/2'))){ fail++; console.log('FAIL aria-label'); }
+// one step per line: [source, lines on screen, stacked fractions]
+for (const [src, ln, fr] of [['σ = F/A = 100/20 = <b>5 MPa</b>', 3, 2], ['N₁/N₂ = 500/50 = 10', 2, 2], ['P = 5 N/mm²', 1, 0], ['sin(x)/x = 1', 1, 1], ['ε = ΔL/L₀ = 0.38/500', 2, 2], ['x + 2 = 0 ⇒ x = <b>−2</b>', 2, 0], ['v = 12 m/s', 1, 0], ['T = P/ω = 40000/94.25 = 424.4 N·m', 3, 2]]){ const h = F.stepHTML(src), t = h.replace(/<[^>]+>/g, '').trim(); n++; if (t.split('\n').length !== ln || (h.match(/class="frc"/g) || []).length !== fr || /\d\/\d/.test(t)){ fail++; console.log('FAIL steps', src, JSON.stringify(t)); } }
 console.log(`${n - fail}/${n} fraction display checks passed`);
 if (fail) process.exit(1);

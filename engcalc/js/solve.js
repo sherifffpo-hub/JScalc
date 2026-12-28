@@ -33,6 +33,10 @@ eq(){
       }
       const ex = N.eqToExpr(S.eq), pc = N.polyCoeffs(ex, 'x'); if (pc) while (pc.length > 1 && Math.abs(+pc[0]) < 1e-13) pc.shift();
       if (pc && pc.length <= 1){ const c = pc.length ? +pc[0] : 0; out.innerHTML = Math.abs(c) < 1e-12 ? '<b>Every value of x is a solution</b>\nThe two sides are always equal.' : `<b>No solution</b>\nThe unknown cancels out, and what is left is never true (the sides differ by ${C(c)}).${joke}`; return; }
+      // worked by hand rules first: exact roots with their steps
+      let W = null; try { const P = S.eq.split(/(?<![=<>!])=(?!=)/); if (P.length <= 2) W = EC.eqsteps.solve(IQ.nat(P[0]), IQ.nat(P[1] || '0'), 'x'); } catch (e){}
+      if (W && !W.all){ const re = W.roots.filter(q => !q.im), app = q => q.im ? '' : /[√^lo]|\//.test(q.t) ? ` ${/^−?\d+\/\d+$/.test(q.t) && Math.abs(q.x * 1e6 - Math.round(q.x * 1e6)) < 1e-6 ? '=' : '≈'} ${C(+q.x.toPrecision(10))}` : '', nm = i => `x${W.roots.length > 1 ? sub(i + 1) : ''}`; if (re.length) seed = re[0].x;
+        out.innerHTML = (W.none ? `<b>No solution</b>${joke}` : `<b>${W.kind === 'rational' && pc ? `Polynomial of degree ${pc.length - 1}` : `${W.roots.length} solution${W.roots.length > 1 ? 's' : ''}`}</b>` + W.roots.map((q, i) => `<div class="eq">${nm(i)} = ${q.t || cplx({re: q.x, im: q.im})}${app(q)}</div>`).join('')) + `<div id="seqst">${EC.sheet.steps({steps: W.steps})}</div>`; return; }
       if (pc && pc.length > 1){
         const rs = N.polyRoots(pc), deg = pc.length - 1;
         const re = rs.find(r => typeof r === 'number' || (r && Math.abs(r.im || 0) < 1e-12)); if (re != null) seed = typeof re === 'number' ? re : re.re;
