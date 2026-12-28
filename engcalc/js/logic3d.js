@@ -88,10 +88,23 @@ function tubeAlong(pts, r, m){
   g.traverse(o => { o.castShadow = true; });
   return g;
 }
+/* a drawing whose blocks became many gates is laid out again: inputs on the left, then one column for each gate level */
+function spread(C){
+  if (!C.made) return C;
+  const src = {}, lev = {}, TY = EC.circuit.TYPES; C.wires.forEach(w => { (src[w.b] = src[w.b] || []).push(w.a); });
+  const by = {}; C.parts.forEach(p => { by[p.id] = p; });
+  const L = (id, seen) => { if (id in lev) return lev[id]; const p = by[id]; if (!p || p.t === 'IN' || seen.includes(id)) return 0; const v = 1 + Math.max(0, ...(src[id] || []).map(a => by[a] && by[a].t === 'FF' && p.t !== 'OUT' ? 0 : L(a, seen.concat(id)))); return (lev[id] = v); };
+  C.parts.forEach(p => { lev[p.id] = p.t === 'IN' ? 0 : L(p.id, []); });
+  const last = Math.max(...C.parts.map(p => lev[p.id])) + 0, cols = [];
+  C.parts.forEach(p => { const c = p.t === 'OUT' ? last : lev[p.id]; (cols[c] = cols[c] || []).push(p); });
+  const H = q => TY[q.t].h + 36, tall = Math.max(...cols.filter(Boolean).map(c => c.reduce((s, q) => s + H(q), 0))), pos = {};
+  cols.forEach((c, i) => { if (!c) return; let y = (tall - c.reduce((s, q) => s + H(q), 0)) / 2; c.sort((a, b) => a.y - b.y || a.x - b.x).forEach(q => { pos[q.id] = {x: i * 170, y: Math.round(y / 10) * 10}; y += H(q); }); });
+  return Object.assign({}, C, {parts: C.parts.map(p => Object.assign({}, p, pos[p.id]))});
+}
 function build(){
   if (root){ scene.remove(root); root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); }); }
   root = new T.Group(); scene.add(root); partM = new Map(); wireM = []; hits = [];
-  const L = EC.circuit, C = L.flat(), TY = L.TYPES;
+  const L = EC.circuit, C = spread(L.flat()), TY = L.TYPES;
   if (!C.parts.length){ root.add(text('Draw a circuit in the Logic screen first', 20, '#cfd8dc')); return; }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   C.parts.forEach(p => { x0 = Math.min(x0, p.x - 40); y0 = Math.min(y0, p.y - 30); x1 = Math.max(x1, p.x + TY[p.t].w + 60); y1 = Math.max(y1, p.y + TY[p.t].h + 50); });
@@ -125,6 +138,13 @@ function build(){
       const leg = new T.Mesh(new T.BoxGeometry(8, 2, 3), metal); leg.position.set(4, 3, 20); g.add(leg);
       const name = text(p.lab || 'OUT', 18, '#ffe0b2'); name.position.set(58, 1, 20); g.add(name);
       rec.dome = dm; rec.light = light;
+    } else if (p.t === 'FF'){
+      const gm = mat(0x00796b, {roughness: .4}), body = new T.Mesh(new T.BoxGeometry(Tp.w - 24, 16, Tp.h - 12), gm); body.position.set(Tp.w / 2, 8, Tp.h / 2); body.castShadow = true; g.add(body);
+      const top = text('D FF', 14, '#ffffff'); top.position.set(Tp.w / 2, 16.4, 20); g.add(top);
+      const sp = L.spec(p);
+      sp.ins.forEach((nm, i) => { const lg = new T.Mesh(new T.BoxGeometry(14, 2, 3), metal); lg.position.set(7, 3, sp.ip[i]); g.add(lg); const t2 = text(nm, 9, '#b3e5fc'); t2.position.set(17 + nm.length * 3, 16.4, sp.ip[i]); g.add(t2); });
+      const ol = new T.Mesh(new T.BoxGeometry(14, 2, 3), metal); ol.position.set(Tp.w - 7, 3, sp.op[0]); g.add(ol); const t3 = text('Q', 9, '#ffe082'); t3.position.set(Tp.w - 20, 16.4, sp.op[0]); g.add(t3);
+      rec.body = gm;
     } else {
       const ext = new T.ExtrudeGeometry(gateShape(p.t), {depth: 14, bevelEnabled: true, bevelThickness: 1.5, bevelSize: 1.2, bevelSegments: 2, curveSegments: 24});
       const gm = mat(GCOL[p.t] || 0x546e7a, {roughness: .4});
@@ -197,7 +217,7 @@ function bind(){
       const r = el.getBoundingClientRect();
       ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
       const h = ray.intersectObjects(hits, false)[0];
-      if (h){ EC.circuit.toggle(h.object.userData.part); paintVals(); EC.fx.chime && EC.fx.chime(1.4); }
+      if (h){ EC.circuit.toggle(h.object.userData.part); EC.fx.chime && EC.fx.chime(1.4); }
     }
     if (!ptrs.size) mode = null;
   };
@@ -228,7 +248,7 @@ document.addEventListener('keydown', e => { if (open && e.key === 'Escape') hide
 /* ---------- Logic → Arduino sketch ---------- */
 const BIN = {AND: (a, b) => `${a} && ${b}`, OR: (a, b) => `${a} || ${b}`, XOR: (a, b) => `${a} != ${b}`, NAND: (a, b) => `!(${a} && ${b})`, NOR: (a, b) => `!(${a} || ${b})`, XNOR: (a, b) => `${a} == ${b}`, NOT: a => `!${a}`};
 function sketch(C){
-  C = C || EC.circuit.flat();
+  C = C || EC.circuit.flat('ff');
   const used = new Set(), ident = (s, d) => { let b = String(s || d).replace(/[^A-Za-z0-9_]/g, '_').replace(/^(\d)/, '_$1') || d; if (/^(HIGH|LOW|INPUT|OUTPUT|A\d|D\d+)$/.test(b)) b = 'in' + b; let n = b, k = 2; while (used.has(n)) n = b + '_' + (k++); used.add(n); return n; };
   const ins = C.parts.filter(p => p.t === 'IN').sort((a, b) => a.y - b.y || a.x - b.x);
   const outs = C.parts.filter(p => p.t === 'OUT').sort((a, b) => a.y - b.y || a.x - b.x);
@@ -245,13 +265,16 @@ function sketch(C){
   const visit = id => { if (state[id] === 2) return; if (state[id] === 1){ loopy = true; return; } state[id] = 1; (src[id] || []).forEach(a => { if (a != null && gates.some(g => g.id === a)) visit(a); }); state[id] = 2; const g = gates.find(x => x.id === id); if (g) order.push(g); };
   gates.forEach(g => visit(g.id));
   const ref = id => id == null ? 'false' : name[id] || 'false';
+  const memo = gates.some(EC.lseq.isMem), S3 = id => src[id] || [];
+  const core = memo ? EC.lseq.cBody({ins: [], inIds: ins.map(p => p.id), outs: [], gates: gates.map(p => ({id: p.id, t: p.t, a: S3(p.id)[0], b: S3(p.id)[1], c: S3(p.id)[2], st: 0, note: p.note}))}, ref, '  ') : null;
   const pn = p => p >= 14 ? 'A' + (p - 14) : String(p);
   const L = [];
   L.push('// Made from the Logic screen: every input is a slide switch, every output an LED.');
   L.push('// Flip the switches on the bench (or in the Logic 3D view) and watch the LEDs.');
   ins.forEach(p => L.push(`const int PIN_${name[p.id]} = ${pn(pin[p.id])};   // input ${p.lab || ''}`));
   outs.forEach(p => L.push(`const int PIN_${name[p.id]} = ${pn(pin[p.id])};   // output ${p.lab || ''}`));
-  if (loopy) gates.forEach(g => L.push(`bool ${name[g.id]} = false;`));
+  if (core){ L.push('', '// what the circuit remembers'); core.decl.forEach(x => L.push(x)); }
+  else if (loopy) gates.forEach(g => L.push(`bool ${name[g.id]} = false;`));
   L.push('');
   L.push('void setup() {');
   ins.forEach(p => L.push(`  pinMode(PIN_${name[p.id]}, INPUT);`));
@@ -263,7 +286,8 @@ function sketch(C){
   L.push('int last = -1;');
   L.push('void loop() {');
   ins.forEach(p => L.push(`  bool ${name[p.id]} = digitalRead(PIN_${name[p.id]});`));
-  order.forEach(g => { const s = src[g.id] || [], f = BIN[g.t]; L.push(`  ${loopy ? '' : 'bool '}${name[g.id]} = ${g.t === 'NOT' ? f(ref(s[0])) : f(ref(s[0]), ref(s[1]))};   // ${g.t}`); });
+  if (core) core.body.forEach(x => L.push(x));
+  else order.forEach(g => { const s = src[g.id] || [], f = BIN[g.t]; L.push(`  ${loopy ? '' : 'bool '}${name[g.id]} = ${g.t === 'NOT' ? f(ref(s[0])) : f(ref(s[0]), ref(s[1]))};   // ${g.t}`); });
   outs.forEach(p => { const s = src[p.id] || []; L.push(`  digitalWrite(PIN_${name[p.id]}, ${ref(s[0])} ? HIGH : LOW);`); });
   const bits = ins.concat(outs);
   if (bits.length){
@@ -294,14 +318,13 @@ function toArduino(){
 }
 
 /* ---------- the drawing as 74HC chips on a breadboard, with a step-by-step guide ---------- */
-const CHIPOF = {AND: '74HC08', OR: '74HC32', XOR: '74HC86', NAND: '74HC00', NOR: '74HC02', NOT: '74HC04'};
-const PINNAMES = t => t === 'NOT' ? ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'] : t === 'NOR' ? ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'] : ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
+const {CHIPOF, PINNAMES, PER, GPINS, HOLDS} = EC.lseq;
 const SIZES = [['half', 30], ['full', 63], ['long', 126]];
 function breadboard(C){
   C = C || EC.circuit.flat();
   const ins = C.parts.filter(p => p.t === 'IN').sort((a, b) => a.y - b.y || a.x - b.x);
   const outs = C.parts.filter(p => p.t === 'OUT').sort((a, b) => a.y - b.y || a.x - b.x);
-  const gates = C.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT' && CHIPOF[p.t === 'XNOR' ? 'XOR' : p.t]);
+  const gates = C.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT');
   if (!ins.length && !outs.length) throw new Error('Add inputs and outputs to the circuit first');
   const src = {}; C.wires.forEach(w => { (src[w.b] = src[w.b] || [])[w.p] = w.a; });
   const lab = (p, d) => String(p.lab || d);
@@ -309,11 +332,12 @@ function breadboard(C){
   const slots = [];   // {kind, gate, from:[signal ids], sig: signal id it drives}
   gates.forEach(g => {
     if (g.t === 'XNOR'){ slots.push({kind: 'XOR', g, from: [src[g.id] && src[g.id][0], src[g.id] && src[g.id][1]], sig: g.id + '~x'}); slots.push({kind: 'NOT', g, from: [g.id + '~x'], sig: g.id}); }
+    else if (g.t === 'FF') slots.push({kind: 'FF', g, from: [0, 1, 2].map(k => (src[g.id] || [])[k]), sig: g.id});
     else slots.push({kind: g.t, g, from: g.t === 'NOT' ? [src[g.id] && src[g.id][0]] : [src[g.id] && src[g.id][0], src[g.id] && src[g.id][1]], sig: g.id});
   });
   const chips = [];
-  for (const k of ['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR']){
-    const ss = slots.filter(s => s.kind === k), per = k === 'NOT' ? 6 : 4;
+  for (const k of ['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR', 'FF']){
+    const ss = slots.filter(s => s.kind === k), per = PER(k);
     for (let i = 0; i < ss.length; i += per) chips.push({kind: k, chip: CHIPOF[k], gates: ss.slice(i, i + per)});
   }
   // columns from the left: switches, chips, then LEDs
@@ -347,21 +371,25 @@ function breadboard(C){
     const hole = n => n <= 7 ? 'f' + (c + n - 1) : 'e' + (c + 14 - n);
     for (let n = 1; n <= 14; n++) occ.add(hole(n));
     ch.id = 'lb_ic' + i; ch.hole = hole; ch.pin = nm => names.indexOf(nm) + 1;
-    const st = step(`Place chip ${i + 1}: ${ch.chip} (${ch.kind})`, `Push the ${ch.chip} across the middle channel, notch to the left: pin 1 in ${H(hole(1))}, pin 7 in ${H(hole(7))}, pin 8 in ${H(hole(8))}, pin 14 in ${H(hole(14))}. It holds ${ch.kind === 'NOT' ? 'six' : 'four'} ${ch.kind} gates; ${ch.gates.length} ${ch.gates.length === 1 ? 'is' : 'are'} used here.`);
+    const st = step(`Place chip ${i + 1}: ${ch.chip} (${ch.kind})`, `Push the ${ch.chip} across the middle channel, notch to the left: pin 1 in ${H(hole(1))}, pin 7 in ${H(hole(7))}, pin 8 in ${H(hole(8))}, pin 14 in ${H(hole(14))}. It holds ${HOLDS(ch.kind)}; ${ch.gates.length} ${ch.gates.length === 1 ? 'is' : 'are'} used here.`);
     parts.push({t: 'ic', id: ch.id, at: ['v', hole(14)], p: {chip: ch.chip}, step: st});
     ch.gates.forEach((g, j) => {
-      const n = j + 1, y = ch.pin(n + 'Y'), a = ch.pin(n + 'A'), b = ch.kind === 'NOT' ? 0 : ch.pin(n + 'B');
+      const n = j + 1, GP = GPINS(ch.kind), y = ch.pin(n + GP.out), a = ch.pin(n + GP.in[0]), b = GP.in[1] ? ch.pin(n + GP.in[1]) : 0;
       const side = q => q <= 7 ? 'R' : 'L';
-      (at[g.sig] = at[g.sig] || []).push({side: side(y), c: q2c(c, y), what: `${ch.chip} pin ${y} (${n}Y)`});
-      sink.push({sig: g.from[0], side: side(a), c: q2c(c, a), what: `${ch.chip} pin ${a} (${n}A)`});
-      if (b) sink.push({sig: g.from[1], side: side(b), c: q2c(c, b), what: `${ch.chip} pin ${b} (${n}B)`});
+      (at[g.sig] = at[g.sig] || []).push({side: side(y), c: q2c(c, y), what: `${ch.chip} pin ${y} (${n}${GP.out})`});
+      sink.push({sig: g.from[0], side: side(a), c: q2c(c, a), what: `${ch.chip} pin ${a} (${n}${GP.in[0]})`});
+      if (b) sink.push({sig: g.from[1], side: side(b), c: q2c(c, b), what: `${ch.chip} pin ${b} (${n}${GP.in[1]})`});
+      if (ch.kind === 'FF'){ // preset is never used and an unused clear must be 1
+        const cl = ch.pin(n + 'CLR′'), pr = ch.pin(n + 'PRE′'); (ch.ties = ch.ties || []).push([pr, n + 'PRE′', side(pr), q2c(c, pr)]);
+        if (g.from[2] != null) sink.push({sig: g.from[2], side: side(cl), c: q2c(c, cl), what: `${ch.chip} pin ${cl} (${n}CLR′)`}); else ch.ties.push([cl, n + 'CLR′', side(cl), q2c(c, cl)]);
+      }
       g.pins = {y, a, b};
     });
   });
   // the chips' power
   if (chips.length){
     const st = step('Power the chips', '');
-    const L = chips.map(ch => { const v = stripHole('L', ch.c), vr = railHole('tp', ch.c), g = stripHole('R', ch.c + 6), gr = railHole('bn', ch.c + 6); wire('bb:' + v, 'bb:' + vr, RED, st); wire('bb:' + g, 'bb:' + gr, BLK, st); return `${ch.chip}: pin 14 (VCC) ${H(v)} → ${H(vr)}, pin 7 (GND) ${H(g)} → ${H(gr)}`; });
+    const L = chips.map(ch => { const v = stripHole('L', ch.c), vr = railHole('tp', ch.c), g = stripHole('R', ch.c + 6), gr = railHole('bn', ch.c + 6); wire('bb:' + v, 'bb:' + vr, RED, st); wire('bb:' + g, 'bb:' + gr, BLK, st); return `${ch.chip}: pin 14 (VCC) ${H(v)} → ${H(vr)}, pin 7 (GND) ${H(g)} → ${H(gr)}` + (ch.ties || []).map(([n, nm, sd, cc]) => { const h = stripHole(sd, cc), rl = railHole(sd === 'L' ? 'tp' : 'bp', cc); wire('bb:' + h, 'bb:' + rl, RED, st); return `, pin ${n} (${nm}) to +5 V ${H(h)} → ${H(rl)}`; }).join(''); });
     steps[st].d = 'Every chip needs +5 V on pin 14 and ground on pin 7, or it does nothing.<ul>' + L.map(x => `<li>${x}</li>`).join('') + '</ul>';
   }
   // the switches: the middle leg is the signal, one side to +5 V and the other to ground
@@ -419,5 +447,5 @@ function toBreadboard(){
 
 // screen position of a part (used by the tests to click it like a person)
 function screenOf(id){ const r = partM.get(id); if (!r) return null; const v = new T.Vector3(); (r.lever || r.g).getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return {x: b.left + (v.x + 1) / 2 * b.width, y: b.top + (1 - v.y) / 2 * b.height}; }
-EC.logic3d = {show, hide, sketch, toArduino, breadboard, toBreadboard, screenOf, get ready(){ return !!(renderer && root); }, get open(){ return open; }, get scene(){ return scene; }};
+EC.logic3d = {show, hide, sketch, toArduino, breadboard, toBreadboard, screenOf, sync(){ if (open && root) paintVals(); }, get ready(){ return !!(renderer && root); }, get open(){ return open; }, get scene(){ return scene; }};
 })();

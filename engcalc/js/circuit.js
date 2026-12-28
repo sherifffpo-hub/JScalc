@@ -56,7 +56,9 @@ const DEF = {
   SRFF: {cat: 'mem', ins: ['S', 'R', 'CLK'], outs: ['Q', "Q'"], title: 'SR FF', seq: {n: 1, clk: 2, next: (I, s) => [I[0] && !I[1] ? 1 : I[1] && !I[0] ? 0 : s[0]], out: QQ}, tip: 'SR flip-flop (rising edge): S = R = 1 is not allowed'},
   REG4: {cat: 'mem', ins: [...seq('D', 4, true), 'CLK', 'CLR'], outs: seq('Q', 4, true), title: 'REGISTER 4', seq: {n: 4, clk: 4, next: I => I.slice(0, 4).map(b => b | 0), lvl: I => I[5] ? [0, 0, 0, 0] : null, out: s => s.slice()}, tip: '4-bit register: loads D3..D0 on the rising edge, CLR = 1 clears'},
   SHR4: {cat: 'mem', ins: ['SIN', 'CLK', 'CLR'], outs: seq('Q', 4, true), title: 'SHIFT REG', seq: {n: 4, clk: 1, next: (I, s) => [I[0] | 0, s[0], s[1], s[2]], lvl: I => I[2] ? [0, 0, 0, 0] : null, out: s => s.slice()}, tip: '4-bit shift register: SIN enters Q3 and every bit moves one place right on each rising edge'},
-  CNT4: {cat: 'mem', ins: ['EN', 'CLK', 'CLR'], def: {0: 1}, outs: [...seq('Q', 4, true), 'CO'], title: 'COUNTER 4', seq: {n: 4, clk: 1, next: (I, s) => I[0] ? bits((num(s, 0, 4) + 1) & 15, 4) : s.slice(), lvl: I => I[2] ? [0, 0, 0, 0] : null, out: (s, I) => [...s, s.every(b => b) && I && I[0] ? 1 : 0]}, tip: '4-bit binary up counter: counts on each rising edge while EN = 1 (EN = 1 when not wired), CLR = 1 clears'}
+  CNT4: {cat: 'mem', ins: ['EN', 'CLK', 'CLR'], def: {0: 1}, outs: [...seq('Q', 4, true), 'CO'], title: 'COUNTER 4', seq: {n: 4, clk: 1, next: (I, s) => I[0] ? bits((num(s, 0, 4) + 1) & 15, 4) : s.slice(), lvl: I => I[2] ? [0, 0, 0, 0] : null, out: (s, I) => [...s, s.every(b => b) && I && I[0] ? 1 : 0]}, tip: '4-bit binary up counter: counts on each rising edge while EN = 1 (EN = 1 when not wired), CLR = 1 clears'},
+  // only in the drawing turned into gates (code, 3D, chips): one D flip-flop
+  FF: {cat: '', ins: ['D', 'CLK', 'CLR′'], outs: ['Q'], title: 'D FF', f: () => [0]}
 };
 const CATS = [['gates', 'Gates'], ['plex', 'MUX & decoders'], ['arith', 'Arithmetic'], ['mem', 'Flip-flops'], ['io', 'Clock & displays']];
 const isSeq = t => !!(DEF[t] && DEF[t].seq);
@@ -106,13 +108,13 @@ const palHtml = () => Object.keys(DEF).filter(t => DEF[t].cat === cat).map(t => 
 v.innerHTML = `<div class="cbar"><div class="ccats" role="tablist" aria-label="Part groups">${CATS.map(([k, l]) => `<button class="btn sm" role="tab" data-cat="${k}" aria-pressed="${k === cat}">${l}</button>`).join('')}</div><div class="ctool">${palHtml()}
  </div><div class="cact">
  <button class="btn sm ub" id="cundo" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button><button class="btn sm ub" id="credo" title="Redo (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" class="bi"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>Redo</button><button class="btn sm" id="cdel">Delete</button><button class="btn sm" id="cfit">Fit</button><button class="btn sm" id="cclr">Clear All</button>
- <select class="inp" id="cpre" aria-label="Load an example circuit" style="width:auto;min-width:170px;flex:none;min-height:38px;font-size:14px"><option value="">Examples…</option><option value="pg">Parity Generator 4-bit</option><option value="pgc">Parity Generator + Checker</option><option value="ha">Half Adder</option><option value="fa">Full Adder</option><option value="mux">MUX 2×1</option><option value="dec">Decoder 2×4</option><option value="add4">4-bit Adder</option><option value="seg">BCD → 7-segment</option><option value="dff">D Flip-Flop</option><option value="jk">JK Flip-Flop</option><option value="cnt">4-bit Counter</option><option value="ripple">Ripple Counter (T flip-flops)</option><option value="shift">Shift Register</option></select>
+ <select class="inp" id="cpre" aria-label="Load an example circuit" style="width:auto;min-width:170px;flex:none;min-height:38px;font-size:14px"><option value="">Examples…</option><option value="pg">Parity Generator 4-bit</option><option value="pgc">Parity Generator + Checker</option><option value="ha">Half Adder</option><option value="fa">Full Adder</option><option value="haz">Static hazard (glitch)</option><option value="mux">MUX 2×1</option><option value="dec">Decoder 2×4</option><option value="add4">4-bit Adder</option><option value="seg">BCD → 7-segment</option><option value="dff">D Flip-Flop</option><option value="jk">JK Flip-Flop</option><option value="cnt">4-bit Counter</option><option value="ripple">Ripple Counter (T flip-flops)</option><option value="shift">Shift Register</option></select>
  <button class="btn sm" id="cclk" aria-pressed="false" title="Let every CLK tick by itself">▶ Clock</button><button class="btn sm" id="ctt" aria-pressed="true">Truth Table</button><button class="btn sm" id="ccode" title="Export as Verilog, VHDL or C">Code</button><button class="btn sm" id="c3d" title="See this circuit as a 3D board">3D</button><button class="btn sm pri" id="cbb" title="Build this circuit with real 74HC chips on a breadboard (no Arduino), step by step">→ Chips on breadboard</button><button class="btn sm" id="cino" title="Make an Arduino sketch from this circuit and run it in the Arduino simulator (the Arduino does the logic)">→ Arduino code</button>
  <span class="clab" id="clab" hidden><input class="inp" id="clabi" data-mk maxlength="6" aria-label="Label" autocomplete="off" spellcheck="false"></span>
  <span class="clab" id="cnin" hidden><select class="inp" id="cnini" aria-label="Number of inputs" style="width:auto;min-height:36px"><option value="2">2 inputs</option><option value="3">3 inputs</option><option value="4">4 inputs</option></select></span>
 </div></div>
 <div class="cwrap"><svg id="csvg" class="full" style="position:relative;width:100%;height:100%"><defs><pattern id="cgrid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" style="fill:none;stroke:var(--grid);stroke-width:1"/></pattern></defs><rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#cgrid)"/><g id="cw"></g><g id="cp"></g><path id="ctmp" class="wire" style="stroke-dasharray:6 5" d=""/></svg>
- <aside class="tt" id="tt"><div class="exprs" id="tseq" hidden></div><div class="exprs" id="texp"></div><div class="scroll" style="flex:1" id="ttab"></div></aside></div>`;
+ <aside class="tt" id="tt"><div class="exprs" id="tseq" hidden></div><div class="exprs" id="texp"></div><details class="exprs" id="tdly"><summary>Gate delays: critical path, highest clock, glitches</summary><div id="tdlb"></div></details><div class="scroll" style="flex:1" id="ttab"></div></aside></div>`;
 EC.fx.allParts && EC.fx.allParts(v);
 EC.fx.split(v.querySelector('.cwrap'), $('#csvg'), 'logic', 'Truth Table');
 const svg = $('#csvg'), gw = $('#cw'), gp = $('#cp'), tmp = $('#ctmp');
@@ -140,11 +142,13 @@ const srcMap = CC => { const m = {}; CC.wires.forEach(w => { (m[w.b] = m[w.b] ||
 // ---------- simulation ----------
 // gates settle until nothing changes; then every flip-flop whose clock went 0 → 1 takes its next state (all at once), and it settles again.
 // live: keep the new states and clock levels in the parts (the drawing); otherwise work on a copy (truth table).
-function run(over, live){
+// mem: an object that holds the states instead of the drawing (used to try a clock sequence without touching it)
+function run(over, live, mem){
   const src = srcMap(C), O = {}, I = {}, S = {};
   for (const p of C.parts){
     const D = DEF[p.t];
-    if (D.seq){ const s0 = Array.isArray(p.s) && p.s.length === D.seq.n ? p.s.slice() : (D.seq.init || new Array(D.seq.n).fill(0)).slice(); S[p.id] = {s: s0, pc: p.pc == null ? null : p.pc | 0}; O[p.id] = D.seq.out(s0); }
+    if (D.seq && mem){ S[p.id] = mem[p.id] || {s: (D.seq.init || new Array(D.seq.n).fill(0)).slice(), pc: null}; mem[p.id] = S[p.id]; O[p.id] = D.seq.out(S[p.id].s); }
+    else if (D.seq){ const s0 = Array.isArray(p.s) && p.s.length === D.seq.n ? p.s.slice() : (D.seq.init || new Array(D.seq.n).fill(0)).slice(); S[p.id] = {s: s0, pc: p.pc == null ? null : p.pc | 0}; O[p.id] = D.seq.out(s0); }
     else if (p.t === 'IN' || p.t === 'CLK') O[p.id] = [over && p.id in over ? over[p.id] | 0 : p.v | 0];
     else O[p.id] = new Array(Math.max(spec(p).outs.length, 1)).fill(0);
   }
@@ -187,21 +191,24 @@ function run(over, live){
 const simulate = over => run(over, false).V;
 const hasSeq = () => C.parts.some(p => isSeq(p.t));
 // ---------- the same circuit with plain 2-input gates only (for code, 3D, chips and the Arduino) ----------
-let flatKey = '', flatC = null;
-function flat(){
+// mode 'gates' (3D, chips): latches are pairs of NORs and a flip-flop's clear is active low, like a 74HC74.
+// mode 'ff' (code, Arduino, delays): LAT parts and an active-high clear.
+const flatM = {};
+const stBit = q => { const p = part(q.ref[0]), D = p && DEF[p.t].seq; if (!D) return 0; const s = Array.isArray(p.s) && p.s.length === D.n ? p.s : D.init || [0, 0, 0, 0], b = s[q.ref[1] % D.n] | 0; return q.ref[1] >= D.n ? b ^ 1 : b; };
+function flat(mode = 'gates'){
   const key = JSON.stringify([C.parts.map(p => [p.id, p.t, p.n, p.x, p.y, p.lab]), C.wires]);
-  if (key === flatKey && flatC){ flatC.parts.forEach(q => { if (q.t === 'IN'){ const p = part(q.id); if (p) q.v = p.v | 0; } }); return flatC; }
-  flatKey = key; flatC = build();
-  return flatC;
+  const M = flatM[mode] && flatM[mode].key === key ? flatM[mode] : (flatM[mode] = {key, C: build(mode)});
+  M.C.parts.forEach(q => { if (q.t === 'IN'){ const p = part(q.id); if (p) q.v = p.v | 0; } if (q.ref) q.st = stBit(q); });
+  return M.C;
 }
-function build(){
+function build(mode){
   const src = srcMap(C), P = [], W = [], al = {}, pend = []; let fid = 100000;
   const BASIC = {NOT: 1, AND: 1, OR: 1, XOR: 1, NAND: 1, NOR: 1, XNOR: 1};
   const mk = (t, a, b, at, id) => { const g = {id: id || fid++, t, x: at.x, y: at.y, lab: '', v: 0}; P.push(g); if (a) pend.push([a, g.id, 0]); if (b) pend.push([b, g.id, 1]); return {g: g.id}; };
-  const skipped = [];
+  
   for (const p of C.parts){
     const D = DEF[p.t], sp = spec(p), s = src[p.id] || [];
-    if (p.t === 'IN' || p.t === 'CLK'){ P.push({id: p.id, t: 'IN', x: p.x, y: p.y, lab: p.lab || (p.t === 'CLK' ? 'CLK' : ''), v: p.v | 0}); al[p.id + '.0'] = {g: p.id}; continue; }
+    if (p.t === 'IN' || p.t === 'CLK'){ P.push({id: p.id, t: 'IN', x: p.x, y: p.y, lab: p.lab || (p.t === 'CLK' ? 'CLK' : ''), v: p.v | 0, clk: p.t === 'CLK' ? 1 : 0}); al[p.id + '.0'] = {g: p.id}; continue; }
     let k = 0; const at = () => { const q = {x: p.x + (k % 3) * 100, y: p.y + Math.floor(k / 3) * 80}; k++; return q; };
     const o = {}; Object.keys(BASIC).forEach(t => { o[t] = (a, b) => mk(t, a, b, at()); });
     o.c0 = () => mk('AND', null, null, at()); o.c1 = () => mk('NOT', null, null, at());
@@ -210,9 +217,32 @@ function build(){
     o.tree = (t, L) => { L = L.slice(); if (!L.length) return t === 'AND' ? o.c1() : o.c0(); while (L.length > 1){ const nx = []; for (let i = 0; i < L.length; i += 2) nx.push(i + 1 < L.length ? o[t](L[i], L[i + 1]) : L[i]); L = nx; } return L[0]; };
     let one = null; const I = sp.ins.map((_, i) => s[i] ? {n: s[i]} : (sp.def[i] ? (one = one || o.c1()) : null));
     if (p.t === 'OUT'){ P.push({id: p.id, t: 'OUT', x: p.x, y: p.y, lab: p.lab, v: 0}); if (I[0]) pend.push([I[0], p.id, 0]); continue; }
-    if (D.seq || kindOf(p.t) === 'disp'){ if (D.seq) skipped.push(p.t); continue; }
+    if (kindOf(p.t) === 'disp') continue;
     let outs;
-    if (BASIC[p.t] && sp.ins.length <= 2) outs = [mk(p.t, I[0], I[1], p, p.id)];
+    if (D.seq){
+      const bit = (t, k) => { const g = mk(t, null, null, at()), q = P[P.length - 1]; q.ref = [p.id, k]; q.note = (p.lab || D.title || p.t) + (D.seq.n > 1 ? ', bit ' + (D.seq.n - 1 - k) : ''); return g; };
+      const link = (r, g, pin) => { if (r) pend.push([r, g.g, pin]); };
+      // n flip-flops with one clock and one clear; d(q) gives their D inputs
+      const ffs = (n, ck, clr, d) => { const q = seq('', n).map((_, k) => bit('FF', k)), ds = d(q), c = clr && (mode === 'ff' ? clr : o.inv(clr)); q.forEach((g, k) => { link(ds[k], g, 0); link(ck, g, 1); link(c, g, 2); }); return q; };
+      const latch = (S, R) => {
+        if (mode === 'ff'){ const q = bit('LAT', 0); link(S, q, 0); link(R, q, 1); return [q, o.NOR(S, q)]; }
+        const q = bit('NOR', 0), n = bit('NOR', D.seq.n === 2 && p.t === 'SRL' ? 1 : D.seq.n); link(R, q, 0); link(n, q, 1); link(S, n, 0); link(q, n, 1); return [q, n];
+      };
+      const one1 = f => { const q = ffs(1, I[D.seq.clk], null, ([g]) => [f(g)])[0]; return [q, o.inv(q)]; };
+      if (p.t === 'SRL') outs = latch(I[0], I[1]);
+      else if (p.t === 'DL') outs = latch(o.AND(I[0], I[1]), o.AND(o.inv(I[0]), I[1]));
+      else if (p.t === 'DFF') outs = one1(() => I[0]);
+      else if (p.t === 'TFF') outs = one1(q => o.XOR(I[0], q));
+      else if (p.t === 'JKFF') outs = one1(q => o.OR(o.AND(I[0], o.inv(q)), o.AND(o.inv(I[1]), q)));
+      else if (p.t === 'SRFF') outs = one1(q => o.OR(o.AND(I[0], o.inv(I[1])), o.AND(q, o.XNOR(I[0], I[1]))));
+      else if (p.t === 'REG4') outs = ffs(4, I[4], I[5], () => I.slice(0, 4));
+      else if (p.t === 'SHR4') outs = ffs(4, I[1], I[2], q => [I[0], q[0], q[1], q[2]]);
+      else { // counter: bit k toggles when every lower bit is 1 (and EN)
+        let co = null;
+        outs = ffs(4, I[1], I[2], q => { const d = []; let c = s[0] ? I[0] : null; for (let k = 3; k >= 0; k--){ d[k] = c ? o.XOR(q[k], c) : o.inv(q[k]); c = c ? o.AND(c, q[k]) : q[k]; } co = c; return d; });
+        outs = [...outs, co];
+      }
+    } else if (BASIC[p.t] && sp.ins.length <= 2) outs = [mk(p.t, I[0], I[1], p, p.id)];
     else if (D.gate){ const base = {NAND: 'AND', NOR: 'OR', XNOR: 'XOR'}[p.t]; outs = [base ? o[p.t](o.tree(base, I.slice(0, -1)), I[I.length - 1]) : o.tree(p.t, I)]; }
     else if (p.t === 'BUF') outs = [I[0]];
     else if (p.t === 'C0') outs = [o.c0()];
@@ -244,20 +274,26 @@ function build(){
   }
   const res = (r, d = 0) => { if (!r || d > 60) return null; if (r.g != null) return r.g; const q = al[r.n[0] + '.' + r.n[1]]; return q === undefined ? null : res(q, d + 1); };
   pend.forEach(([r, b, pin]) => { const a = res(r); if (a != null) W.push({id: 500000 + W.length, a, b, p: pin}); });
-  return {parts: P, wires: W, skipped};
+  // gates made here whose output goes nowhere are left out
+  let P2 = P, W2 = W;
+  if (hasSeq()) for (;;){ const used = new Set(W2.map(w => w.a)), n = P2.length; P2 = P2.filter(q => q.id < 100000 || used.has(q.id)); if (P2.length === n) break; const live = new Set(P2.map(q => q.id)); W2 = W2.filter(w => live.has(w.b)); }
+  return {parts: P2, wires: W2, made: P2.some(q => q.id >= 100000), seq: hasSeq()};
 }
 function simFlat(F, over){
   const V = {}, src = {}; F.wires.forEach(w => { (src[w.b] = src[w.b] || [])[w.p] = w.a; });
   const FN = {NOT: a => a ^ 1, AND: (a, b) => a & b, OR: (a, b) => a | b, XOR: (a, b) => a ^ b, NAND: (a, b) => (a & b) ^ 1, NOR: (a, b) => (a | b) ^ 1, XNOR: (a, b) => (a ^ b) ^ 1};
-  F.parts.forEach(p => { V[p.id] = p.t === 'IN' ? (over && p.id in over ? over[p.id] : p.v | 0) : 0; });
+  F.parts.forEach(p => { V[p.id] = p.t === 'IN' ? (over && p.id in over ? over[p.id] : p.v | 0) : p.ref ? p.st | 0 : 0; });
+  // stored bits stay as they are until the gates around them have settled
+  let hold = F.parts.some(p => p.ref && p.t !== 'FF');
   for (let pass = 0; pass < 200; pass++){
     let ch = false;
     for (const p of F.parts){
-      if (p.t === 'IN') continue;
+      if (p.t === 'IN' || p.t === 'LAT' || (hold && p.ref)) continue;
+      if (p.t === 'FF'){ const c = (src[p.id] || [])[2], q = c != null && !V[c] ? 0 : p.st | 0; if (q !== V[p.id]){ V[p.id] = q; ch = true; } continue; }
       const s = src[p.id] || [], a = s[0] != null ? V[s[0]] : 0, b = s[1] != null ? V[s[1]] : 0, nv = p.t === 'OUT' ? a : FN[p.t](a, b);
       if (nv !== V[p.id]){ V[p.id] = nv; ch = true; }
     }
-    if (!ch) break;
+    if (!ch){ if (!hold) break; hold = false; }
   }
   return V;
 }
@@ -353,7 +389,8 @@ function render(){
   $('#cnin').hidden = !(sp && DEF[sp.t].gate);
   if (sp && DEF[sp.t].gate) $('#cnini').value = String(spec(sp).ins.length);
   if (hasSeq() || C.parts.some(p => p.t === 'CLK')) sample();
-  table();
+  table(); delays();
+  if (EC.logic3d && EC.logic3d.sync) EC.logic3d.sync(); if (EC.bb2d && EC.bb2d.sync) EC.bb2d.sync();
 }
 function view(){ const r = svg.getBoundingClientRect(); svg.setAttribute('viewBox', `${cam.x} ${cam.y} ${r.width / cam.z} ${r.height / cam.z}`); }
 function fit(){
@@ -395,6 +432,38 @@ $('#ttab').addEventListener('click', e => { // tap a row to apply those inputs
   ins.forEach((p, i) => { p.v = (m >> (n - 1 - i)) & 1; }); save(); render();
 });
 $('#tseq').addEventListener('click', e => { if (e.target.closest('#cwclr')){ wave = []; render(); } });
+// ---------- gate delays ----------
+const DNAME = {NOT: 'NOT', AND: 'AND', OR: 'OR', XOR: 'XOR', NAND: 'NAND', NOR: 'NOR', XNOR: 'XNOR', FF: 'Flip-flop, clock → Q', LAT: 'Latch', setup: 'Set-up time, D before the clock'};
+let dly = Object.assign({}, EC.lseq.DELAY, EC.store.get('circuit.delay', {})), dflip = null;
+const ns = x => (+x.toFixed(2)) + ' ns';
+function delays(){
+  const box = $('#tdlb'); if (!$('#tdly').open) return;
+  const N = net(), used = [...new Set(N.gates.map(g => g.t))]; if (!N.outs.length || !N.gates.length){ box.innerHTML = '<p class="mut">Add gates and at least one OUT.</p>'; return; }
+  if (used.includes('FF')) used.push('setup');
+  const T = EC.lseq.timing(N, dly), cnt = {}, nm = {}, g = id => N.gates.find(q => q.id === id);
+  N.inIds.forEach((id, i) => { nm[id] = N.ins[i]; }); N.gates.forEach(q => { const k = q.t === 'FF' ? 'FF' : q.t; cnt[k] = (cnt[k] || 0) + 1; nm[q.id] = q.t === 'FF' || q.t === 'LAT' ? `${q.note || k} (Q)` : k + cnt[k]; });
+  const P = p => p.map(id => esc(nm[id] || '')).join(' → '), sum = p => p.map(g).filter(Boolean).map(q => +dly[q.t]);
+  let h = `<div class="dlin">${used.map(t => `<label>${DNAME[t]}<input class="inp" type="number" min="0" step="any" data-d="${t}" value="${dly[t]}" aria-label="${DNAME[t]} delay in ns"></label>`).join('')}</div><div class="mut" style="font-size:12px">ns, typical for 74HC at 5 V. Type the values of your data sheet to change them. XNOR is an XOR and a NOT.</div>`;
+  h += `<table class="t"><thead><tr><th>Output</th><th>Slowest path</th><th>Delay</th></tr></thead><tbody>${T.outs.map(o => `<tr><td>${esc(o.lab)}</td><td>${o.path.length > 1 ? P(o.path) : 'no gate'}</td><td><b>${ns(o.t)}</b></td></tr>`).join('')}</tbody></table>`;
+  if (T.crit && T.crit.t) h += `<p><b>Critical path</b> to ${esc(T.crit.lab)}: ${sum(T.crit.path).join(' + ')} = <b>${ns(T.crit.t)}</b>${N.gates.some(q => q.t === 'FF') ? '' : ` → new inputs at most every ${ns(T.crit.t)} (${+(1000 / T.crit.t).toPrecision(4)} MHz)`}</p>`;
+  if (T.reg){ const f = T.reg, sk = f.comb + dly.setup - f.need; h += `<p><b>Highest clock</b>: ${P(f.path)}<br>T ≥ t<sub>path</sub> + t<sub>su</sub>${sk ? ' − clock delay' : ''} = ${+f.comb.toFixed(2)} + ${dly.setup}${sk ? ' − ' + +sk.toFixed(2) : ''} = <b>${ns(f.need)}</b> → f<sub>max</sub> = <b>${+(T.fmax / 1e6).toPrecision(4)} MHz</b></p>`; }
+  if (T.loop) h += '<p class="mut">The drawing has a loop of gates: its delay is counted once around.</p>';
+  if (N.inIds.length){
+    if (!N.inIds.includes(dflip)) dflip = N.clk[0] || N.inIds[0];
+    const F = flat('ff'), V0 = simFlat(F), R = EC.lseq.ripple(N, V0, {[dflip]: V0[dflip] ? 0 : 1}, dly);
+    const rows = [[dflip, nm[dflip]], ...N.outs.map(o => [o.src, o.lab])].filter(r => r[0] != null), t1 = Math.max(R.end * 1.15, 10), lw = 56, w = 300, rh = 26, x = t => lw + 14 + t / t1 * w;
+    const gl = N.outs.filter(o => o.src != null && R.glitch(o.src));
+    h += `<p><label>Flip <select class="inp" id="dlf">${N.inIds.map(id => `<option value="${id}"${id === dflip ? ' selected' : ''}>${esc(nm[id])} ${V0[id] ? '1 → 0' : '0 → 1'}</option>`).join('')}</select></label> from the inputs set now:</p><svg class="dlw" viewBox="0 0 ${lw + w + 20} ${rows.length * rh + 22}" role="img" aria-label="Signals after the input changes">${rows.map(([id, lab], r) => { const y = b => r * rh + (b ? 6 : rh - 4); let b = V0[id] | 0, d = `M${lw} ${y(b)}`; (R.W[id] || []).forEach(([t, v2]) => { d += `H${x(t)}V${y(v2)}`; }); return `<text x="${lw - 6}" y="${r * rh + rh / 2 + 5}" text-anchor="end">${esc(lab)}</text><path d="${d}H${lw + w + 18}" class="${r ? 'o' : 'i'}"/>`; }).join('')}${[0, .25, .5, .75, 1].map(k => `<text x="${x(k * t1)}" y="${rows.length * rh + 16}" text-anchor="middle" class="ax">${+(k * t1).toFixed(0)}</text>`).join('')}</svg>`;
+    h += R.osc ? '<p><b>It never settles</b>: the loop of gates oscillates.</p>' : gl.length ? gl.map(o => { const W = R.W[o.src], back = W.length % 2 === 0; return `<p><b>Glitch on ${esc(o.lab)}</b>: it changes ${W.length} times${back ? ', although its final value is the same (static hazard)' : ' before it settles (dynamic hazard)'}. The first pulse lasts ${ns(W[1][0] - W[0][0])}.</p>`; }).join('') : `<p class="mut">No glitch: every output changes at most once. All settled after ${ns(R.end)}.</p>`;
+  }
+  box.innerHTML = h;
+}
+$('#tdly').addEventListener('toggle', delays);
+$('#tdly').addEventListener('change', e => {
+  const d = e.target.dataset.d; if (d){ const x = parseFloat(e.target.value); if (isFinite(x) && x >= 0){ dly[d] = x; EC.store.set('circuit.delay', dly); } }
+  else if (e.target.id === 'dlf') dflip = +e.target.value; else return;
+  delays();
+});
 // ---------- interaction ----------
 const world = e => { const r = svg.getBoundingClientRect(); return {x: cam.x + (e.clientX - r.left) / cam.z, y: cam.y + (e.clientY - r.top) / cam.z}; };
 function pinAt(pt, kind){
@@ -538,6 +607,10 @@ function preset(k){
     const I0 = add('IN', 40, 40, 'I0'), I1 = add('IN', 40, 200, 'I1'), S = add('IN', 40, 320, 'S');
     const n = add('NOT', 160, 120), a0 = add('AND', 320, 40), a1 = add('AND', 320, 200), o = add('OR', 480, 120), Y = add('OUT', 640, 130, 'Y');
     w(S, n); w(I0, a0, 0); w(n, a0, 1); w(I1, a1, 0); w(S, a1, 1); w(a0, o, 0); w(a1, o, 1); w(o, Y);
+  } else if (k === 'haz'){
+    // Y = AB + A'C with B = C = 1: when A falls, the NOT is late and Y drops for a moment
+    const A = add('IN', 40, 60, 'A'), B = add('IN', 40, 0, 'B'), Cc = add('IN', 40, 220, 'C'), n = add('NOT', 160, 140), a1 = add('AND', 300, 20), a2 = add('AND', 300, 160), o = add('OR', 460, 90), Y = add('OUT', 600, 100, 'Y');
+    w(B, a1, 0); w(A, a1, 1); w(A, n); w(n, a2, 0); w(Cc, a2, 1); w(a1, o, 0); w(a2, o, 1); w(o, Y); P.forEach(p => { if (p.t === 'IN') p.v = 1; });
   } else if (k === 'dec'){
     const A1 = add('IN', 40, 40, 'A1'), A0 = add('IN', 40, 100, 'A0'), d = add('DEC2', 180, 20);
     w(A1, d, 0); w(A0, d, 1); [0, 1, 2, 3].forEach(i => w(d, add('OUT', 380, 40 + i * 60, 'D' + i), 0, i));
@@ -572,12 +645,20 @@ function preset(k){
   W.forEach((x, i) => x.id = 1000 + i);
   return {parts: P, wires: W};
 }
-// the other views work on plain 2-input gates; flip-flops and counters only run here
-const seqOk = () => { if (!hasSeq()) return true; EC.toast('Flip-flops, latches, registers and counters run only in this simulator. Code, 3D, chips and Arduino take combinational parts (gates, MUX, decoders, adders…).', null, null, 6000); return false; };
-$('#c3d').onclick = () => seqOk() && EC.logic3d && EC.logic3d.show();
-$('#cbb').onclick = () => seqOk() && EC.bb2d && EC.bb2d.open();
-$('#cino').onclick = () => seqOk() && EC.logic3d && EC.logic3d.toArduino();
-EC.circuit = {TYPES, DEF, spec, pins, wpoints, flat, seqOk,
+const byName = (a, b) => (a.lab || '').localeCompare(b.lab || '', 'en', {numeric: true});
+// the drawing as a net for js/logicseq.js and js/devcalc.js
+function net(){
+  const F = flat('ff'), src = {}; F.wires.forEach(w => { (src[w.b] = src[w.b] || [])[w.p] = w.a; });
+  const ins = F.parts.filter(p => p.t === 'IN').sort(byName), outs = F.parts.filter(p => p.t === 'OUT').sort(byName), S = id => src[id] || [];
+  return {ins: ins.map(p => p.lab), inIds: ins.map(p => p.id), clk: ins.filter(p => p.clk).map(p => p.id), vals: Object.fromEntries(ins.map(p => [p.id, p.v])), outs: outs.map(p => ({lab: p.lab, src: S(p.id)[0]})),
+    gates: F.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT').map(p => ({id: p.id, t: p.t, a: S(p.id)[0], b: S(p.id)[1], c: S(p.id)[2], st: p.st | 0, note: p.note}))};
+}
+$('#c3d').onclick = () => EC.logic3d && EC.logic3d.show();
+$('#cbb').onclick = () => EC.bb2d && EC.bb2d.open();
+$('#cino').onclick = () => EC.logic3d && EC.logic3d.toArduino();
+EC.circuit = {TYPES, DEF, spec, pins, wpoints, flat, net, delays, hasSeq,
+  // a run of its own from power-on: call it with {id: 0|1} again and again
+  stepper(){ const mem = {}; return over => run(over, false, mem).V; },
   toggle(id){ const p = part(id); if (!p || (p.t !== 'IN' && p.t !== 'CLK')) return; p.v = p.v ? 0 : 1; EC.store.set('circuit', C); render(); },
   show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } render(); },
   // sim / flat: the circuit as plain gates (part ids of IN, OUT and 2-input gates are kept); run: the full simulator

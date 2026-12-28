@@ -38,6 +38,34 @@ passed, failed = 0, []
 PHONE = {}
 
 
+SEQ_JS = r'''(() => {
+ const L = EC.circuit, S = EC.lseq, out = [];
+ const test = nm => {
+  let r = nm; const n = L.net(), m = S.machine(Object.assign({}, n, {gates: n.gates.map(g => Object.assign({}, g, {st: 0}))})), st = L.stepper(), I = {}; n.inIds.forEach(i => I[i] = 0); let bad = 0, seed = 7;
+  const outs = L.get().parts.filter(p => p.t === 'OUT').sort((a, b) => a.lab.localeCompare(b.lab, 'en', {numeric: true}));
+  const pairs = [];
+  for (let k = 0; k < 300; k++){ if (k){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; const c = n.clk.length && k % 2 ? n.clk[0] : n.inIds[(seed >> 8) % n.inIds.length]; I[c] ^= 1; }
+    if (nm === 'SRL' && I[n.inIds[0]] && I[n.inIds[1]]){ /* not allowed */ I[n.inIds[0]] = 0; }
+    const a = m(I), b = st(I); n.outs.forEach((o, j) => { if ((a[o.src] | 0) !== b[outs[j].id]) bad++; }); }
+  r += ' net:' + bad; L.stepper;
+  // live: flip things in the drawing, plain-gate view must show the same outputs
+  let lb = 0; for (let k = 0; k < 60; k++){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; const c = n.clk.length && k % 2 ? n.clk[0] : n.inIds[(seed >> 8) % n.inIds.length]; if (nm === 'SRL' && L.get().parts.filter(p => p.t === 'IN' && p.id !== c && p.v).length) continue; L.toggle(c); const V = L.run().V, F = L.sim(); outs.forEach(o => { if (V[o.id] !== F[o.id]) lb++; }); }
+  r += ' live:' + lb;
+  try { const P = EC.bb2d.plan(); r += ' chips:' + P.chips.join('/') + ' ' + P.check.ok + (P.check.ok ? '' : JSON.stringify(P.check).slice(0, 200)); } catch (e){ r += ' bb:' + e.message; }
+  try { r += ' ino:' + (EC.logic3d.sketch().code.length ? 'ok' : ''); } catch (e){ r += ' ino:' + e.message; }
+  try { r += ' 3dbb:' + (EC.logic3d.breadboard().parts.length ? 'ok' : ''); } catch (e){ r += ' 3dbb:' + e.message; }
+  out.push(r);
+ };
+ for (const k of ['dff', 'jk', 'cnt', 'ripple', 'shift']){ L.load(k); test(k); }
+ for (const t of Object.keys(L.DEF).filter(t => L.DEF[t].seq)){
+  const D = L.DEF[t]; let id = 1; const P = [], W = []; const add = (t, x, y, lab) => { P.push({id, t, x, y, lab, v: 0}); return id++; };
+  const q = add(t, 300, 40, ''); D.ins.forEach((nm, i) => W.push({id: 900 + W.length, a: add(nm === 'CLK' ? 'CLK' : 'IN', 40, 40 + 60 * i, nm), o: 0, b: q, p: i})); D.outs.forEach((nm, i) => W.push({id: 900 + W.length, a: q, o: i, b: add('OUT', 500, 40 + 60 * i, 'O' + i), p: 0}));
+  L.set({parts: P, wires: W}); test(t);
+ }
+ return out;
+})()
+'''
+
 def check(name, ok, detail=''):
     global passed
     if ok:
@@ -439,6 +467,13 @@ void loop(){}`, [{t:'sr595',id:'s',x:100,z:0,p:{}},{t:'ic',id:'i',x:60,z:70,p:{}
     pg.click('[data-ser=mon]')
     pg.click('#arlab'); pg.wait_for_timeout(1800)
     check('sim: → Lab sends the serial numbers to the Lab', pg.evaluate("location.hash").endswith('lab') and 'serial' in pg.inner_text('#lout'), pg.inner_text('#lout')[-160:])
+    check('laptop: no page errors', not errs, str(errs[:3]))
+    c.close()
+
+
+def logic(browser, base):
+    """Logic blocks, memory, delays, chips on the breadboard."""
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1366, 'height': 768})
     # logic: the part groups (plexers, arithmetic, flip-flops, displays)
     go(pg, 'circuit')
     pg.click('.ccats [data-cat=mem]'); pg.wait_for_timeout(150)
@@ -461,8 +496,16 @@ void loop(){}`, [{t:'sr595',id:'s',x:100,z:0,p:{}},{t:'ic',id:'i',x:60,z:70,p:{}
     cnt = pg.evaluate("(() => { const L = EC.circuit, C = L.get(), ck = C.parts.find(p => p.t === 'CLK'); for (let i = 0; i < 10; i++) L.toggle(ck.id); const V = L.run().V; return C.parts.filter(p => p.t === 'OUT').map(p => V[p.id]).join(''); })()")
     check('logic: 4-bit counter counts 5 clock edges (Q3..Q0 = 0101)', cnt == '01010', cnt)
     check('logic: clocked circuits show a timing diagram', pg.locator('#tseq').is_visible() and pg.locator('#tseq svg path').count() >= 5)
-    pg.click('#c3d'); pg.wait_for_timeout(300)
-    check('logic: flip-flop circuits explain that 3D / chips need plain gates', 'only in this simulator' in pg.inner_text('body') and not pg.evaluate("!!document.querySelector('.l3d:not([hidden])')"))
+    res = pg.evaluate(SEQ_JS)
+    check('logic: flip-flops, latches, registers and counters work the same as code, in 3D and as chips', len(res) == 14 and all('net:0 live:0' in r and ' true ' in r and 'ino:ok 3dbb:ok' in r for r in res), str([r for r in res if 'net:0 live:0' not in r or ' true ' not in r or 'ino:ok 3dbb:ok' not in r])[:400])
+    pg.evaluate("EC.circuit.load('cnt')"); pg.click('#ccode'); pg.wait_for_timeout(300)
+    check('logic: a counter exports as Verilog', 'always @(posedge CLK or posedge CLR)' in pg.inner_text('#cvpre'), pg.inner_text('#cvpre')[:200]); pg.click('#cvx')
+    pg.evaluate("EC.circuit.load('haz')"); pg.click('#tdly summary'); pg.wait_for_timeout(200); tx = pg.inner_text('#tdlb')
+    check('logic delays: critical path and glitch', '7 + 7 + 6 = 20 ns' in tx and 'Glitch on Y' in tx and 'lasts 7 ns' in tx, tx[-300:])
+    pg.fill('#tdlb [data-d=NOT]', '10'); pg.press('#tdlb [data-d=NOT]', 'Tab'); pg.wait_for_timeout(200)
+    check('logic delays: my own delay values', '10 + 7 + 6 = 23 ns' in pg.inner_text('#tdlb')); pg.fill('#tdlb [data-d=NOT]', '7'); pg.press('#tdlb [data-d=NOT]', 'Tab'); pg.click('#tdly summary')
+    pg.evaluate("EC.circuit.load('cnt')")
+    for i in range(10): pg.evaluate("EC.circuit.toggle(EC.circuit.get().parts.find(p => p.t === 'CLK').id)")
     q = "(() => { const C = EC.circuit.get(), V = EC.circuit.run().V; return C.parts.filter(p => p.t === 'OUT').map(p => V[p.id]).join(''); })()"
     b4 = pg.evaluate(q); pg.click('#cclk'); pg.wait_for_timeout(1600); pg.click('#cclk')
     check('logic: ▶ Clock runs the clock by itself', pg.evaluate(q) != b4 and pg.locator('#tseq svg').count() == 1, b4 + ' -> ' + pg.evaluate(q))
@@ -530,6 +573,16 @@ void loop(){}`, [{t:'sr595',id:'s',x:100,z:0,p:{}},{t:'ic',id:'i',x:60,z:70,p:{}
         pg.wait_for_timeout(120)
         rows.append(pg.evaluate("EC.sim.project.parts.filter(q => q.t === 'led').map(l => EC.sim.level(l.p.pin)).join('')"))
     check('logic → breadboard: the chips give the full adder truth table', rows == ['00', '10', '10', '01', '10', '01', '01', '11'], str(rows))
+    # a counter as 74HC74 chips on the 3D bench, then in an Arduino: real clock edges on the simulated switches
+    for how in ('toBreadboard', 'toArduino'):
+        pg.evaluate("EC.circuit.load('cnt'); EC.circuit.get().parts.forEach(p => { if (p.s) p.s = [0, 0, 0, 0]; })"); pg.evaluate(f"EC.logic3d.{how}()"); pg.wait_for_timeout(1500)
+        if how == 'toBreadboard': pg.evaluate("EC.sim.guideAll && EC.sim.guideAll()"); pg.click('#arguide [data-g=all]'); pg.wait_for_timeout(400)
+        sid = pg.evaluate("EC.sim.project.parts.filter(q => q.t === 'switch')[0].id"); seen = []
+        for k in range(6):
+            for b in (1, 0): pg.evaluate(f"EC.sim.flip('{sid}', {b})"); pg.wait_for_timeout(90)
+            seen.append(pg.evaluate("EC.sim.project.parts.filter(q => q.t === 'led').slice(0, 4).map(l => EC.sim.project.bb.mcu === false ? EC.sim.level(l.p.pin) : EC.sim.rt.pinOut(l.p.pin) ? 1 : 0).join('')"))
+        check(f'logic → {how}: the 4-bit counter counts', seen == ['0001', '0010', '0011', '0100', '0101', '0110'], str(seen))
+    go(pg, 'circuit'); pg.evaluate("EC.circuit.load('fa')"); pg.evaluate("EC.logic3d.toBreadboard()"); pg.wait_for_timeout(1500); pg.click('#arguide [data-g=all]'); pg.wait_for_timeout(300)
     # breadboard options and a wire drawn by hand
     pg.click('#arbb'); pg.wait_for_timeout(200)
     for sz in ('mini', 'long', 'half'):
@@ -1276,7 +1329,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         PHONE.update(p.devices['iPhone 13'])
-        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
+        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
                  'phones': lambda: [phone(b, base, {'name': dev, 'ctx': dict(p.devices[dev])}) for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE', 'iPhone 13 landscape')]}
         for part in sys.argv[1:] or parts:   # a phone name runs that phone only, e.g.  ui_test.py 'Pixel 7'
             parts[part]() if part in parts else phone(b, base, {'name': part, 'ctx': dict(p.devices[part])})

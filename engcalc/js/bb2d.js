@@ -6,8 +6,7 @@
 const {$, esc} = EC;
 const host = $('#v-circuit'); if (!host) return;
 
-const CHIPOF = {AND: '74HC08', OR: '74HC32', XOR: '74HC86', NAND: '74HC00', NOR: '74HC02', NOT: '74HC04'};
-const PINNAMES = t => t === 'NOT' ? ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'] : t === 'NOR' ? ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'] : ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
+const {CHIPOF, PINNAMES, PER, GPINS, HOLDS} = EC.lseq;
 const SIGCOL = ['#1e88e5', '#43a047', '#f9a825', '#8e24aa', '#00897b', '#ef6c00', '#d81b60', '#6d4c41', '#3949ab', '#7cb342', '#00acc1', '#5e35b1'];
 const RED = '#d32f2f', BLK = '#263238';
 const railHas = r => r % 6 !== 1;   // rails come in groups of five with a gap
@@ -28,11 +27,12 @@ function plan(C){
   gates.forEach(g => {
     const s = src[g.id] || [];
     if (g.t === 'XNOR'){ sigName[g.id + '~'] = gname[g.id] + '′'; slots.push({kind: 'XOR', from: [s[0], s[1]], sig: g.id + '~', g}); slots.push({kind: 'NOT', from: [g.id + '~'], sig: g.id, g}); }
+    else if (g.t === 'FF') slots.push({kind: 'FF', from: [0, 1, 2].map(k => s[k]), sig: g.id, g});
     else slots.push({kind: g.t, from: g.t === 'NOT' ? [s[0]] : [s[0], s[1]], sig: g.id, g});
   });
   const chips = [];
-  for (const k of ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT']){
-    const ss = slots.filter(s => s.kind === k), per = k === 'NOT' ? 6 : 4;
+  for (const k of ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'NOT', 'FF']){
+    const ss = slots.filter(s => s.kind === k), per = PER(k);
     for (let i = 0; i < ss.length; i += per) chips.push({kind: k, chip: CHIPOF[k], gates: ss.slice(i, i + per)});
   }
   // rows from the top: power module, DIP switch, chips, LEDs
@@ -50,7 +50,7 @@ function plan(C){
   const H = id => `<b class="bh">${holeName(id)}</b>`;
   // 0: what you need
   const bom = [`${N > 63 ? 'Two breadboards' : N > 30 ? 'A full breadboard (830 holes)' : 'A half breadboard (400 holes)'}`, 'MB102 power module + a 6.5–12 V adapter (or USB)',
-    ...Object.entries(chips.reduce((m, c) => (m[c.chip + ' (' + c.kind + ')'] = (m[c.chip + ' (' + c.kind + ')'] || 0) + 1, m), {})).map(([k, n]) => `${n} × ${k}`),
+    ...Object.entries(chips.reduce((m, c) => (m[c.chip + ' (' + (c.kind === 'FF' ? 'D flip-flop' : c.kind) + ')'] = (m[c.chip + ' (' + (c.kind === 'FF' ? 'D flip-flop' : c.kind) + ')'] || 0) + 1, m), {})).map(([k, n]) => `${n} × ${k}`),
     `A ${ins.length}-way DIP switch`, `${ins.length} × 10 kΩ resistor (brown black orange)`, `${outs.length} × LED`, `${outs.length} × 330 Ω resistor (orange orange brown)`, 'Jumper wires'];
   step('What you need', `<ul>${bom.map(x => `<li>${esc(x)}</li>`).join('')}</ul>No Arduino: the chips do the logic and the power module gives them 5 V.`);
   // 1: power
@@ -75,17 +75,22 @@ function plan(C){
     const hole = n => n <= 7 ? 'e' + (r + n - 1) : 'f' + (r + 14 - n);
     for (let n = 1; n <= 14; n++) take(hole(n));
     ch.n = i + 1; ch.names = nm;
-    const st = step(`Chip ${i + 1}: ${ch.chip} (${ch.kind})`, '');
-    parts.push({t: 'ic', r, chip: ch.chip, kind: ch.kind, n: i + 1, names: nm, step: st});
+    const st = step(`Chip ${i + 1}: ${ch.chip} (${ch.kind === 'FF' ? 'D flip-flop' : ch.kind})`, '');
+    parts.push({t: 'ic', r, chip: ch.chip, kind: ch.kind, n: i + 1, names: nm, gates: ch.gates.map(s => s.g), step: st});
     const v = 'j' + r, vr = rail('rp', r), g = 'a' + (r + 6), gr = rail('ln', r + 6); take(v); take(g);
     wires.push({a: v, b: vr, c: RED, step: st}); wires.push({a: g, b: gr, c: BLK, step: st});
-    steps[st].d = `Push the ${ch.chip} across the channel with its notch (the half-moon) to the top: pin 1 in ${H(hole(1))}, pins 1–7 down the left, pins 8–14 up the right (pin 14 in ${H(hole(14))}). Then its power, or it does nothing:<ul><li>pin 14 VCC: ${H(v)} → ${H(vr)}</li><li>pin 7 GND: ${H(g)} → ${H(gr)}</li></ul>It holds ${ch.kind === 'NOT' ? 'six NOT gates' : 'four ' + ch.kind + ' gates'}; ${ch.gates.length} ${ch.gates.length === 1 ? 'is' : 'are'} used: ${ch.gates.map((s, j) => `gate ${j + 1} = <b>${esc(sigName[s.sig])}</b>`).join(', ')}.`;
+    steps[st].d = `Push the ${ch.chip} across the channel with its notch (the half-moon) to the top: pin 1 in ${H(hole(1))}, pins 1–7 down the left, pins 8–14 up the right (pin 14 in ${H(hole(14))}). Then its power, or it does nothing:<ul><li>pin 14 VCC: ${H(v)} → ${H(vr)}</li><li>pin 7 GND: ${H(g)} → ${H(gr)}</li></ul>It holds ${HOLDS(ch.kind)}; ${ch.gates.length} ${ch.gates.length === 1 ? 'is' : 'are'} used: ${ch.gates.map((s, j) => `gate ${j + 1} = <b>${esc(sigName[s.sig])}</b>`).join(', ')}.`;
     ch.gates.forEach((s, j) => {
-      const n = j + 1, y = pin(n + 'Y'), a = pin(n + 'A'), b = ch.kind === 'NOT' ? 0 : pin(n + 'B');
+      const n = j + 1, GP = GPINS(ch.kind), y = pin(n + GP.out), a = pin(n + GP.in[0]), b = GP.in[1] ? pin(n + GP.in[1]) : 0;
       const side = q => q <= 7 ? 'L' : 'R', rowOf = q => q <= 7 ? r + q - 1 : r + 14 - q;
-      at[s.sig] = {side: side(y), r: rowOf(y), what: `${ch.chip} #${i + 1} pin ${y} (${n}Y)`};
-      sink.push({sig: s.from[0], side: side(a), r: rowOf(a), what: `${ch.chip} #${i + 1} pin ${a} (${n}A)`});
-      if (b) sink.push({sig: s.from[1], side: side(b), r: rowOf(b), what: `${ch.chip} #${i + 1} pin ${b} (${n}B)`});
+      at[s.sig] = {side: side(y), r: rowOf(y), what: `${ch.chip} #${i + 1} pin ${y} (${n}${GP.out})`};
+      sink.push({sig: s.from[0], side: side(a), r: rowOf(a), what: `${ch.chip} #${i + 1} pin ${a} (${n}${GP.in[0]})`});
+      if (b) sink.push({sig: s.from[1], side: side(b), r: rowOf(b), what: `${ch.chip} #${i + 1} pin ${b} (${n}${GP.in[1]})`});
+      if (ch.kind === 'FF'){ // preset is never used and an unused clear must be 1
+        const cl = pin(n + 'CLR′'), pr = pin(n + 'PRE′'), tie = [[pr, n + 'PRE′']];
+        if (s.from[2] != null) sink.push({sig: s.from[2], side: side(cl), r: rowOf(cl), what: `${ch.chip} #${i + 1} pin ${cl} (${n}CLR′)`}); else tie.push([cl, n + 'CLR′']);
+        steps[st].d += (j ? ' ' : '<br>') + tie.map(([q, nm2]) => { const h = free(side(q), rowOf(q)), rl = rail(side(q) === 'L' ? 'lp' : 'rp', rowOf(q)); wires.push({a: h, b: rl, c: RED, step: st}); return `Pin ${q} (${nm2}) to +5 V: ${H(h)} → ${H(rl)}.`; }).join(' ');
+      }
     });
   });
   // the LEDs (placed now so their holes are known; shown in their own steps after the signal wires)
@@ -115,10 +120,10 @@ function plan(C){
     steps[st].d = `LED long leg (+) in ${H('i' + r)}, short leg in ${H('i' + (r + 1))}; a 330 Ω from ${H('j' + (r + 1))} to the right <b class="rn">−</b> rail ${H(g)}. The wire into row ${r} brings <b>${esc(lab(p, i, 'OUT'))}</b>: the LED is on when it is 1.`;
     ledSt.push(st);
   });
-  steps.push({t: 'Power on and test', d: `Plug in the power module and press its switch. Flip the DIP switches and check each line of the truth table: the LEDs must match it.${open.length ? ` <b>Open in the drawing:</b> ${open.join(', ')}. On a real chip an open input floats: tie it to ground.` : ''} If nothing lights, check pin 14 and pin 7 of each chip first.`});
+  steps.push({t: 'Power on and test', d: `Plug in the power module and press its switch. Flip the DIP switches and check each line of the truth table: the LEDs must match it.${open.length ? ` <b>Open in the drawing:</b> ${open.join(', ')}. On a real chip an open input floats: tie it to ground.` : ''} If nothing lights, check pin 14 and pin 7 of each chip first.${C.seq ? ' Flip-flops wake up in a random state: use the clear input, or clock the circuit until it reaches a state you know. A DIP switch bounces, so one flip can count as several clock pulses; a debounced button or a 555 timer makes a clean clock.' : ''}`});
   const R = {N, parts, wires, steps, ins, outs, sigName, chips: chips.map(c => c.chip)};
   const V = verify(R), last = steps[steps.length - 1];
-  last.d += V.ok ? `<p class="b2ok">✓ Wiring checked: these holes and wires give the same ${V.rows}-line truth table as your drawing.</p>` : `<p class="b2bad">✗ ${esc(V.power.concat(V.bad).slice(0, 4).join(' · '))}</p>`;
+  last.d += V.ok ? `<p class="b2ok">✓ Wiring checked: these holes and wires ${C.seq ? `do the same as your drawing over ${V.rows} input and clock changes` : `give the same ${V.rows}-line truth table as your drawing`}.</p>` : `<p class="b2bad">✗ ${esc(V.power.concat(V.bad).slice(0, 4).join(' · '))}</p>`;
   R.check = V;
   return R;
 }
@@ -136,26 +141,39 @@ function verify(PL){
   const chips = PL.parts.filter(p => p.t === 'ic'), leds = PL.parts.filter(p => p.t === 'led');
   { const f = make({}); chips.forEach(p => { if (f('R' + p.r) !== f('+')) power.push(`IC${p.n} pin 14 is not on +5 V`); if (f('L' + (p.r + 6)) !== f('-')) power.push(`IC${p.n} pin 7 is not on ground`); }); }
   const FN = {AND: (a, b) => a & b, OR: (a, b) => a | b, XOR: (a, b) => a ^ b, NAND: (a, b) => (a & b) ^ 1, NOR: (a, b) => (a | b) ^ 1, NOT: a => a ^ 1};
-  for (let m = 0; m < 1 << ins.length; m++){
+  // a circuit with memory is checked over a long run of single input changes (every other one a clock edge), chips and drawing side by side
+  const seq = chips.some(p => (p.gates || []).some(g => g.ref)), st = seq ? EC.circuit.stepper() : null, MEM = {}, clk = ins.filter(p => p.clk), rows = seq ? 160 : 1 << ins.length, cur0 = {}; let rs = 12345; const rnd = n => (rs = (rs * 1103515245 + 12345) & 0x7fffffff, (rs >> 8) % n);
+  if (seq){ ins.forEach(p => { cur0[p.id] = 0; }); chips.forEach(p => p.gates.forEach((g, i) => { if (g.ref) MEM[p.n + ':' + (i + 1)] = {q: g.t === 'FF' ? 0 : g.ref[1] ? 1 : 0, ff: g.t === 'FF', pc: null}; })); }
+  for (let m = 0; m < rows; m++){
     const on = {}; ins.forEach((p, i) => { on[p.id] = (m >> (ins.length - 1 - i)) & 1; });
+    if (seq){ if (m){ const p = m % 2 && clk.length ? clk[rnd(clk.length)] : ins[rnd(ins.length)]; cur0[p.id] ^= 1; } Object.assign(on, cur0); }
     const f = make(on), LV = new Map([[f('+'), 1], [f('-'), 0]]);
     const pinStrip = (p, n) => f(n <= 7 ? 'L' + (p.r + n - 1) : 'R' + (p.r + 14 - n));
-    for (let pass = 0; pass < 40; pass++){
+    let hold = seq;   // stored bits wait until the gates around them have settled
+    for (let pass = 0; pass < 400; pass++){
       let ch = false;
       for (const p of chips){
-        for (let g = 1; g <= (p.kind === 'NOT' ? 6 : 4); g++){
-          const pin = nm => p.names.indexOf(g + nm) + 1, lv = n => LV.get(pinStrip(p, n)) || 0;
-          const y = pinStrip(p, pin('Y')), out = p.kind === 'NOT' ? FN.NOT(lv(pin('A'))) : FN[p.kind](lv(pin('A')), lv(pin('B')));
+        for (let g = 1; g <= PER(p.kind); g++){
+          const pin = nm => p.names.indexOf(g + nm) + 1, lv = n => LV.get(pinStrip(p, n)) || 0, M = MEM[p.n + ':' + g];
+          if (p.kind === 'FF' && !M) continue;
+          if (M && M.ff && !hold && !lv(pin('CLR′'))) M.q = 0;
+          const y = pinStrip(p, pin(p.kind === 'FF' ? 'Q' : 'Y')), out = M && (M.ff || hold) ? M.q : p.kind === 'NOT' ? FN.NOT(lv(pin('A'))) : FN[p.kind](lv(pin('A')), lv(pin('B')));
+          if (M && !M.ff && !hold) M.q = out;
           if (y === f('+') || y === f('-')) continue;
           if (LV.get(y) !== out){ LV.set(y, out); ch = true; }
         }
       }
-      if (!ch) break;
+      if (ch) continue;
+      if (hold){ hold = false; continue; }
+      if (!seq) break;
+      const fire = [];
+      chips.filter(p => p.kind === 'FF').forEach(p => { for (let g = 1; g <= 2; g++){ const M = MEM[p.n + ':' + g]; if (!M) continue; const lv = nm => LV.get(pinStrip(p, p.names.indexOf(g + nm) + 1)) || 0, c = lv('CLK'); if (c && M.pc === 0 && lv('CLR′') && lv('PRE′')) fire.push([M, lv('D')]); M.pc = c; } });
+      if (!fire.length) break; fire.forEach(([M, d]) => { M.q = d; });
     }
-    const want = EC.circuit.sim(on);
+    const want = seq ? st(on) : EC.circuit.sim(on);
     leds.forEach(l => { const got = LV.get(f(strip(l.a))) || 0; if (got !== (want[l.id] ? 1 : 0)) bad.push(`${ins.map(p => on[p.id]).join('')}: LED ${l.n + 1} is ${got}, should be ${want[l.id] ? 1 : 0}`); });
   }
-  return {ok: !bad.length && !power.length, bad, power, rows: 1 << ins.length};
+  return {ok: !bad.length && !power.length, bad, power, rows};
 }
 const holeName = id => { const m = /^(lp|ln|rp|rn)(\d+)$/.exec(id); return m ? `${m[1][1] === 'p' ? '+' : '−'} ${m[1][0] === 'l' ? 'left' : 'right'} ${m[2]}` : id; };
 
@@ -263,7 +281,7 @@ function panel(){
       const V = EC.circuit.sim(over), key = ins.map(p => over[p.id]).join('');
       rows.push(`<tr${key === now ? ' class="on"' : ''}>${ins.map(p => `<td>${over[p.id]}</td>`).join('')}<td class="sep"></td>${outs.map(p => `<td>${V[p.id] ? 1 : 0}</td>`).join('')}</tr>`);
     }
-    tt = `<details class="b2tt" open><summary>Truth table (the row of the switches is lit)</summary><table><tr>${ins.map((p, i) => `<th>${esc(p.lab || 'IN' + (i + 1))}</th>`).join('')}<th class="sep"></th>${outs.map((p, i) => `<th>${esc(p.lab || 'OUT' + (i + 1))}</th>`).join('')}</tr>${rows.join('')}</table></details>`;
+    tt = `<details class="b2tt" open><summary>${C.seq ? 'Outputs for each switch setting, with what the flip-flops hold now' : 'Truth table (the row of the switches is lit)'}</summary><table><tr>${ins.map((p, i) => `<th>${esc(p.lab || 'IN' + (i + 1))}</th>`).join('')}<th class="sep"></th>${outs.map((p, i) => `<th>${esc(p.lab || 'OUT' + (i + 1))}</th>`).join('')}</tr>${rows.join('')}</table></details>`;
   }
   side.innerHTML = `<div class="b2k">Step ${cur} of ${last}${all ? ' · showing all' : ''}</div><div class="b2t" id="b2t" role="heading" aria-level="3">${esc(st.t)}</div><div class="b2d">${st.d}</div>
   <div class="b2nav"><button class="btn sm" id="b2prev"${cur ? '' : ' disabled'}>Back</button><button class="btn sm pri" id="b2next"${cur < last ? '' : ' disabled'}>Next</button><button class="btn sm" id="b2all" aria-pressed="${all}">${all ? 'Step by step' : 'Show all'}</button></div>
@@ -280,7 +298,7 @@ side.addEventListener('click', e => {
   else if (b.id === 'b2all'){ all = !all; draw(false); }
   else if (b.dataset.s) go(+b.dataset.s);
 });
-const flip = g => { EC.circuit.toggle(+g.dataset.in); draw(false); };
+const flip = g => { EC.circuit.toggle(+g.dataset.in); };
 boardEl.addEventListener('click', e => { const g = e.target.closest('.b2sw'); if (g) flip(g); });
 boardEl.addEventListener('keydown', e => { const g = e.target.closest('.b2sw'); if (g && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); flip(g); } });
 box.querySelector('#b2x').onclick = close;
@@ -295,5 +313,5 @@ function open(){
   return true;
 }
 function close(){ isOpen = false; box.hidden = true; }
-EC.bb2d = {open, close, plan, go, verify, get cur(){ return cur; }, get open_(){ return isOpen; }, get plan_(){ return PL; }, xy};
+EC.bb2d = {sync(){ if (isOpen) draw(false); }, open, close, plan, go, verify, get cur(){ return cur; }, get open_(){ return isOpen; }, get plan_(){ return PL; }, xy};
 })();

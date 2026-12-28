@@ -47,7 +47,17 @@ const TYPES = {
   npn: {name: 'NPN transistor', pins: [['pin', 'Base (via 1 kΩ)', 9]], fixed: [['k', 'GND']], props: {}, w: 8}
 };
 // 74HC chips: the gate each holds (four of them; two can be wired here)
-const CHIPS = {'74HC08': ['AND', (a, b) => a & b], '74HC32': ['OR', (a, b) => a | b], '74HC00': ['NAND', (a, b) => (a & b) ^ 1], '74HC02': ['NOR', (a, b) => (a | b) ^ 1], '74HC86': ['XOR', (a, b) => a ^ b], '74HC04': ['NOT', a => a ^ 1]};
+const CHIPS = {'74HC08': ['AND', (a, b) => a & b], '74HC32': ['OR', (a, b) => a | b], '74HC00': ['NAND', (a, b) => (a & b) ^ 1], '74HC02': ['NOR', (a, b) => (a | b) ^ 1], '74HC86': ['XOR', (a, b) => a ^ b], '74HC04': ['NOT', a => a ^ 1], '74HC74': ['D flip-flop ×2', null]};
+// the 74HC74 uses the pin slots of the gate chips: a = D, b = clock, y = Q of each half; slots 3 and 4 are clear′, preset′ and Q′
+const FFKEY = {'1D': 'a1', '1CLK': 'b1', '1Q': 'y1', '2D': 'a2', '2CLK': 'b2', '2Q': 'y2', '1CLR′': 'a3', '1PRE′': 'b3', '1Q′': 'y3', '2CLR′': 'a4', '2PRE′': 'b4', '2Q′': 'y4'};
+// one half of a 74HC74: lv(slot) gives 0, 1 or null (nothing wired; clear and preset then count as 1). True when a clock edge loaded D.
+function ffStep(p, n, lv, edges){
+  const F = p.state.ff || (p.state.ff = {q: [0, 0], pc: [null, null]}), i = n - 1, c = lv('b' + n) ? 1 : 0, clr = lv('a' + (n + 2)), pre = lv('b' + (n + 2));
+  const up = edges && c && F.pc[i] === 0; if (edges) F.pc[i] = c;
+  if (clr === 0) F.q[i] = 0; else if (pre === 0) F.q[i] = 1; else if (up){ F.q[i] = lv('a' + n) ? 1 : 0; return true; }
+  return false;
+}
+const ffOut = (p, slot) => { const F = p.state.ff || {q: [0, 0]}, n = +slot[1]; return n <= 2 ? F.q[n - 1] : n <= 4 ? F.q[n - 3] ^ 1 : 0; };
 // short names printed next to the pins on the bench
 const SHORT = {pin: '', k: 'GND', g: 'GND', v: 'VCC', o: '', a: 'GND', b: '5V', sda: 'SDA', scl: 'SCL'};
 const BANDS = ['#111', '#7a4a1e', '#d32f2f', '#f57c00', '#fbc02d', '#2e7d32', '#1565c0', '#6a1b9a', '#757575', '#f5f5f5'];
@@ -1093,11 +1103,11 @@ function buildPart(p){
       const b = box(19.5, 4, 7, mat(0x1c1c1e, {roughness: .45}), 0, 2, 0); g.add(b); addHit(b, 'body');
       const top = flatText(p.p.chip + ' ' + chip[0], 2, '#e0e0e0'); top.position.set(0, 6.05, .3); g.add(top);
       g.add(Object.assign(cyl(.9, .2, mat(0x0a0a0a), -7.8, 6, -2), {}));
-      const names = chip[0] === 'NOT' ? ['1A', '1Y', '2A', '2Y', '3A', '3Y', 'GND', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'VCC'] : chip[0] === 'NOR' ? ['1Y', '1A', '1B', '2Y', '2A', '2B', 'GND', '3A', '3B', '3Y', '4A', '4B', '4Y', 'VCC'] : ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'];
+      const names = EC.lseq.PINNAMES(chip[1] ? chip[0] : 'FF');
       // DIP-14: pins 1–7 along the front, 8–14 back from the right; the number and name of each pin is printed beside it
       const pinXZ = n => n <= 7 ? [-7.62 + (n - 1) * 2.54, 3.81] : [7.62 - (n - 8) * 2.54, -3.81];
       for (let n = 1; n <= 14; n++){ const [x, z] = pinXZ(n); g.add(box(.6, 3.2, 1.2, metal, x, 0, z)); const t = flatText(n + ' ' + names[n - 1], 1.1, n === 7 || n === 14 ? '#ff8a80' : '#b3e5fc'); t.position.set(x, 4.05, z * .5); t.rotation.z = Math.PI / 2; g.add(t); }
-      names.forEach((nm, i) => { const [x, z] = pinXZ(i + 1); const key = nm === 'GND' ? 'g' : nm === 'VCC' ? 'v' : nm[1].toLowerCase() + nm[0]; A[key] = [x, 0, z]; });
+      names.forEach((nm, i) => { const [x, z] = pinXZ(i + 1); const key = nm === 'GND' ? 'g' : nm === 'VCC' ? 'v' : FFKEY[nm] && !chip[1] ? FFKEY[nm] : nm[1].toLowerCase() + nm[0]; A[key] = [x, 0, z]; });
       break;
     }
     case 'resistor': case 'capacitor': case 'diode': case 'npn': {
@@ -1463,7 +1473,7 @@ function select(p){
   const opt = (k, lab, list) => `<label class="sfield"><span>${esc(lab)}</span><select class="inp" data-po="${k}">${list.map(([v, n]) => `<option value="${v}"${String(p.p[k]) === String(v) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
   let h = `<div class="sph"><b>${esc(T2.name)}</b><button class="xbtn" data-pact="close" aria-label="Close">×</button></div>`;
   const MA = (meshes.get(p.id) || {}).A;
-  const pinsHere = T2.pins.filter(([k]) => !MA || MA[k]);
+  const pinsHere = T2.pins.filter(([k]) => !MA || MA[k]).map(q => p.t === 'ic' && p.p.chip === '74HC74' ? [q[0], Object.keys(FFKEY).find(n => FFKEY[n] === q[0]) || q[1], q[2]] : q);
   if (manual()) h += pinsHere.map(([k, lab]) => `<p class="sfield"><span>${esc(lab)}</span><b>${p.p[k] >= 0 && p.p[k] < 100 ? pinName(p.p[k]) : p.p[k] >= 100 ? 'wired (no Arduino pin)' : 'not wired'}</b></p>`).join('') + '<p class="sfix">Wired by hand: press a hole or a pin and drag to another one.</p>';
   else h += pinsHere.map(([k, lab]) => pinSel(k, lab)).join('');
   if (T2.fixed.length) h += `<p class="sfix">${T2.fixed.map(([k, w]) => `${k.toUpperCase()} → ${w === 'SDA' ? 'SDA (A4)' : w === 'SCL' ? 'SCL (A5)' : w}`).join(' · ')}</p>`;
@@ -1622,6 +1632,7 @@ function hooks(){
     },
     onWrite(pin, val){
       if (manual()) solveLevels();
+      else for (const p of S.parts) if (p.t === 'ic' && p.p.chip === '74HC74'){ const lv = k => { const q = p.p[k]; if (q == null || q < 0) return null; const o = rt.pinOut(q); return o === null ? null : o >= .5 ? 1 : 0; }; ffStep(p, 1, lv, true); ffStep(p, 2, lv, true); dirty = true; }
       for (const p of S.parts) if (p.t === 'sr595' && p.p.stcp === pin && val){ p.state.q = p.state.reg || 0; dirty = true; }
     },
     shift(dp, cp, order, val){
@@ -1641,6 +1652,7 @@ function icOut(p, pin){
   for (const n of [1, 2, 3, 4, 5, 6]){
     if (p.p['y' + n] !== pin || pin < 0) continue;
     const lv = k => { const q = p.p[k + n]; if (q < 0 || !rt) return 0; const o = rt.pinOut(q); return o === null ? 0 : (o >= .5 ? 1 : 0); };
+    if (!chip[1]) return ffOut(p, 'y' + n);
     return chip[1](lv('a'), lv('b'));
   }
   return null;
@@ -1840,19 +1852,32 @@ function solveLevels(){
     if (p.t === 'ir') set(key(p, 'pin'), p.p.near ? 0 : 1);
     if (p.t === 'pir') set(key(p, 'pin'), p.state.motion ? 1 : 0);
   }
-  for (let pass = 0; pass < 16 && on; pass++){
+  // chips start from what they gave last time, so a latch made of two NORs keeps its bit
+  for (const p of S.parts) if (p.t === 'ic'){ if (!on){ delete p.state.ff; delete p.state.y; } else if (p.state.y && !p.state.miss && meshes.get(p.id)) for (const k in p.state.y) set(key(p, k), p.state.y[k]); }
+  for (let pass = 0; pass < 400 && on; pass++){
     let ch = false;
     for (const p of S.parts){
       const M = meshes.get(p.id); if (p.t !== 'ic' || !M || p.state.miss) continue;
       const chip = CHIPS[p.p.chip] || CHIPS['74HC08'];
+      if (!chip[1]){
+        const lvs = k => { const x = LV.get(key(p, k)); return x == null ? null : x >= .5 ? 1 : 0; };
+        for (const n of [1, 2]) ffStep(p, n, lvs, false);
+        for (const n of [1, 2, 3, 4]){ const r = key(p, 'y' + n), out = ffOut(p, 'y' + n); (p.state.y = p.state.y || {})['y' + n] = out; if (LV.get(r) !== out){ set(r, out); ch = true; } }
+        continue;
+      }
       for (let n = 1; n <= 6; n++){
         if (!M.A['y' + n]) continue;
         const lv = k => { const x = LV.get(key(p, k + n)); return x == null ? 0 : x >= .5 ? 1 : 0; };
-        const out = chip[1](lv('a'), M.A['b' + n] ? lv('b') : 0), r = key(p, 'y' + n);
+        const out = chip[1](lv('a'), M.A['b' + n] ? lv('b') : 0), r = key(p, 'y' + n); (p.state.y = p.state.y || {})['y' + n] = out;
         if (LV.get(r) !== out){ set(r, out); ch = true; }
       }
     }
-    if (!ch) break;
+    if (ch) continue;
+    // everything has settled: flip-flops whose clock just rose load D together, then the gates settle again
+    let up = false; const FF = S.parts.filter(p => p.t === 'ic' && meshes.get(p.id) && !p.state.miss && CHIPS[p.p.chip] && !CHIPS[p.p.chip][1]).map(p => [p, {}]);
+    FF.forEach(([p, m]) => Object.keys(FFKEY).forEach(k => { const x = LV.get(key(p, FFKEY[k])); m[FFKEY[k]] = x == null ? null : x >= .5 ? 1 : 0; }));
+    FF.forEach(([p, m]) => { for (const n of [1, 2]) if (ffStep(p, n, k => m[k], true)) up = true; });
+    if (!up) break;
   }
 }
 const vlevel = q => { if (!NET) return 0; const r = NET.vr[q - 100], x = r == null ? null : LV.get(r); return x == null ? 0 : x; };
@@ -2163,7 +2188,7 @@ EC.sim = {
     loadScripts().then(() => { if (!ready && !initTried){ initTried = true; init3d(); } else resize(); if (!raf) raf = requestAnimationFrame(tick); dirty = true; })
       .catch(() => { const l = $('#arload'); if (l) l.textContent = 'Could not load the 3D bench (check the connection).'; });
   },
-  run, stop, get rt(){ return rt; }, get project(){ return S; }, examples: EX, types: TYPES, addPart, select, showCode,
+  run, stop, get rt(){ return rt; }, flip(id, on){ const p = S.parts.find(q => q.id === id); if (p){ p.p.on = on; inputChanged(); } }, get project(){ return S; }, examples: EX, types: TYPES, addPart, select, showCode,
   // replace the sketch and the bench, then run (used by the Logic screen)
   load(code, parts){
     stop(); S.code = code; src.value = code; errLine = 0; errBox.hidden = true;

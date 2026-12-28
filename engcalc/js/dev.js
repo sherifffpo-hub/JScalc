@@ -416,13 +416,9 @@ EC.exprCodeView = (items, o = {}) => EC.codeView({id: 'expr', title: o.title || 
 /* logic drawing -> Verilog / VHDL / C */
 const byLab = (a, b) => a.lab.localeCompare(b.lab, 'en', {numeric: true});
 function logicNet(){
-  const C = EC.circuit.flat(), src = {};
-  C.wires.forEach(w => { (src[w.b] = src[w.b] || [])[w.p] = w.a; });
-  const ins = C.parts.filter(p => p.t === 'IN').sort(byLab), outs = C.parts.filter(p => p.t === 'OUT').sort(byLab);
-  const net = {ins: ins.map(p => p.lab), inIds: ins.map(p => p.id), outs: outs.map(p => ({lab: p.lab, src: (src[p.id] || [])[0]})),
-    gates: C.parts.filter(p => p.t !== 'IN' && p.t !== 'OUT').map(p => ({id: p.id, t: p.t, a: (src[p.id] || [])[0], b: (src[p.id] || [])[1]}))};
+  const net = EC.circuit.net(), ins = net.inIds.map(id => ({id})), outs = EC.circuit.get().parts.filter(p => p.t === 'OUT').sort(byLab);
   let mins = null; const n = ins.length;
-  if (n <= 10 && outs.length){
+  if (n <= 10 && outs.length && !EC.lseq.hasMem(net)){
     const ones = outs.map(() => []);
     for (let m = 0; m < (1 << n); m++){ const over = {}; ins.forEach((p, i) => { over[p.id] = (m >> (n - 1 - i)) & 1; }); const V = EC.circuit.sim(over); outs.forEach((p, j) => { if (V[p.id]) ones[j].push(m); }); }
     mins = ones.map(on => EC.logic.minimize(n, on, []));
@@ -432,12 +428,12 @@ function logicNet(){
 const LOGIC_LANGS = [{key: 'verilog', label: 'Verilog', file: 'circuit.v'}, {key: 'vhdl', label: 'VHDL', file: 'circuit.vhd'}, {key: 'c', label: 'C', file: 'circuit.c'}];
 const ccode = $('#ccode');
 if (ccode) ccode.addEventListener('click', () => {
-  if (EC.circuit.seqOk && !EC.circuit.seqOk()) return;
   const {net, mins} = logicNet();
   if (!net.outs.length){ EC.toast('Add at least one OUT to export the circuit'); return; }
-  EC.codeView({id: 'logic', title: 'Logic circuit → code', note: `${net.ins.length} inputs · ${net.outs.length} outputs · ${net.gates.length} gates`, langs: LOGIC_LANGS,
+  const mem = net.gates.filter(EC.lseq.isMem).length;
+  EC.codeView({id: 'logic', title: 'Logic circuit → code', note: mem ? `${net.ins.length} inputs · ${net.outs.length} outputs · ${net.gates.length - mem} gates · ${mem} flip-flop${mem > 1 ? 's' : ''} / latches. The test program runs the clock and prints every step` : `${net.ins.length} inputs · ${net.outs.length} outputs · ${net.gates.length} gates`, langs: LOGIC_LANGS,
     options: [{key: 'style', label: 'Style', values: mins ? [['gates', 'Gate by gate'], ['min', 'Minimised'], ] : [['gates', 'Gate by gate']]}],
-    render: (L, o) => D.logicCode(net, L, o.style === 'min' && mins ? 'min' : 'gates', mins)});
+    render: (L, o) => mem ? EC.lseq.code(net, L, D.idents) : D.logicCode(net, L, o.style === 'min' && mins ? 'min' : 'gates', mins)});
 });
 
 /* electric drawing -> SPICE */
