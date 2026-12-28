@@ -711,7 +711,7 @@ def screens(browser, base):
     """Mech, robots, PLC, tools and solver additions, theme, accessibility."""
     c, pg, errs, bad = open_page(browser, base, viewport={'width': 1366, 'height': 768})
     # machine design: an example fills results
-    go(pg, 'mech')
+    go(pg, 'mech'); pg.click('[data-mv=solve]')
     opts = pg.eval_on_selector_all('#mex option', 'o => o.map(x => x.value).filter(Boolean)')
     if opts:
         pg.select_option('#mex', opts[0])
@@ -873,6 +873,28 @@ def sheets(browser, base):
     t = pg.evaluate("() => EC.sheets.materials.solveWith('beam', 'beam', {...EC.sheets.materials.P.beam.items[0].ex[0][1]})"); check('materials: beam with its diagrams', '5000' in t.replace(',', '').replace(' ', '') and pg.locator('#v-materials .mfig').count() == 1, t)
     pg.evaluate("() => EC.sheets.materials.solveWith('beam', 'fe', {...EC.sheets.materials.P.beam.items.find(i => i.id === 'fe').ex[0][1]})"); check('materials: finite-element picture', pg.locator('#v-materials .mfig path').count() > 400)
     go(pg, 'mech'); pg.click('#mtabs [data-t=bolt]'); pg.click('[data-mv=types]'); pg.wait_for_timeout(200); check('machine design: drawings of the types', pg.locator('.mgpage .mgc').count() >= 30, str(pg.locator('.mgpage .mgc').count())); pg.click('[data-mv=solve]'); check('machine design: labelled figure beside the solution', pg.locator('#mfigs svg').count() >= 1)
+    # machine design: learn, types that move, quiz, cards, exam, one step at a time
+    pg.evaluate("() => EC.mech.learn('spring')"); pg.wait_for_timeout(300); g = "document.querySelector('.mlearn .mvg').innerHTML"; f0 = pg.evaluate(g); pg.wait_for_timeout(500); check('learn: the drawing moves', pg.evaluate(g) != f0)
+    pg.click('[data-l=play]'); pg.wait_for_timeout(120); f0 = pg.evaluate(g); pg.wait_for_timeout(300); check('learn: pause stops it', pg.evaluate(g) == f0)
+    pg.evaluate("() => { const i = document.querySelector('.mlearn input[data-c=n]'); i.value = 3; i.dispatchEvent(new Event('input', {bubbles: true})); }"); pg.wait_for_timeout(200); check('learn: a slider changes numbers and drawing', pg.evaluate(g) != f0 and '34.56' in pg.inner_text('.mlearn .mout2'), pg.inner_text('.mlearn .mout2')[:120]); check('learn: the task is ticked', pg.locator('.mtasks li.ok').count() == 1)
+    check('learn: fractions stacked', pg.locator('.mwork .frc').count() >= 6 and pg.locator('.midea .frc').count() >= 1)
+    for t in ['screw', 'fits', 'rough', 'rivet', 'bolt', 'weld', 'stress', 'coupling', 'std']:
+        pg.evaluate("t => EC.mech.learn(t)", t); pg.wait_for_timeout(60)
+        for i in range(pg.locator('.labs [data-lab]').count()): pg.locator('.labs [data-lab]').nth(i).click()
+        if not pg.locator('.mlearn .mvg').count(): check('learn: ' + t, False)
+    pg.evaluate("() => EC.mech.types('spring')"); pg.wait_for_timeout(200); check('types: small drawings move', pg.locator('.mvbox:not([hidden])').count() >= 8)
+    pg.evaluate("() => EC.mech.learn('weld')"); pg.click('[data-mt=quiz]'); r = pg.evaluate("EC.mech.quiz().right"); pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.indexOf(EC.mech.quiz().right)")).click(); check('quiz: right answer', 'Right.' in pg.inner_text('.mfb'), r); pg.click('[data-nq]')
+    pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.findIndex(x => x !== EC.mech.quiz().right)")).click(); check('quiz: wrong answer shows the right one', 'Not right.' in pg.inner_text('.mfb') and pg.locator('.exopt.yes').count() == 1)
+    pg.click('[data-mode=cards]'); pg.click('[data-flip]'); check('cards: answer shown', len(pg.inner_text('.mback')) > 8); pg.click('[data-k="1"]'); check('cards: next one', pg.locator('[data-flip]').count() == 1)
+    pg.click('[data-mode=exam]'); pg.click('[data-ex=n] [data-id="5"]'); pg.click('[data-ex=min] [data-id="10"]'); pg.click('[data-ex=go]'); pg.wait_for_timeout(100); check('exam: five questions and a clock', pg.locator('.exdot').count() == 5 and pg.inner_text('.exclock').startswith(('10:', '9:')), pg.inner_text('.exclock'))
+    for i in range(5):
+        pg.locator('.exdot').nth(i).click()
+        if pg.locator('.exin').count(): pg.fill('.exin', '1')
+        else: pg.locator('.mtx .exopt').first.click()
+    pg.click('.mtx [data-ex=end]'); check('exam: mark and every question', '%' in pg.inner_text('.exmark') and pg.locator('.exr').count() == 5); pg.locator('.exr summary').first.click(); pg.wait_for_timeout(100); check('exam: right answer given', 'Right answer' in pg.inner_text('.exr >> nth=0'))
+    pg.click('[data-mode=prog]'); check('progress: every topic', pg.locator('.mprow').count() == 10)
+    pg.evaluate("() => EC.mech.open('spring', 'scheck')"); pg.click('[data-one=t]'); n0 = pg.locator('#mres .st:visible').count(); pg.click('[data-one=n]'); pg.click('[data-one=n]'); check('one step at a time', n0 == 0 and pg.locator('#mres .st:visible').count() == 2); pg.click('[data-one=a]'); check('all steps', pg.locator('#mres .st:visible').count() > 3); pg.click('[data-one=t]')
+    go(pg, 'practice'); pg.click('[data-pm=exam]'); pg.click('#prex [data-ex=go]'); check('practice: exam over all subjects', pg.locator('#prex .exdot').count() == 10); pg.click('[data-pm=one]'); check('practice: back to single questions', pg.locator('#prq .prc').is_visible())
     # linear algebra: grid of cells, sizes, paste; links from Solve
     go(pg, 'calculus'); pg.evaluate("() => EC.sheets.calculus.solveWith('ode', 'o1', {...EC.sheets.calculus.P.ode.items[0].ex[0][1]})")
     check('calculus: differential equation with a starting value', re.search(r'2·e\^?\(?x\^?2/?2', pg.evaluate("document.querySelector('#cusum').textContent")) and pg.locator('#cudraw svg').count() == 1, pg.inner_text('#cusum'))

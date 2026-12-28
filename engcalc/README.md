@@ -217,7 +217,11 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 
 - **Types & symbols:** 183 labelled drawings: thread forms, bolts, screws, nuts, washers, rivets and riveted joints, welds and weld symbols, springs, keys, couplings, fits. Every symbol on a drawing (pitch, lead, core diameter, throat …) is explained next to it, and each calculator shows the drawing of its own type.
 
-Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` and `js/mechui.js` (drawings) and `js/mech.js` (screen).
+- **Learn:** 14 moving experiments (nut and pitch, screw jack, ramp, fits, roughness, spring, riveted joint, eccentric group, bolted joint, fillet weld, turning shaft, hole in a plate, key, flange coupling) with sliders, the numbers worked out below, and tasks that are ticked when reached. Then the idea of the topic, how to solve each kind of problem and the usual mistakes.
+- **Test me:** a quiz of words and drawings where missed questions come back, flash cards for every symbol and type, a timed exam, and a progress page. All of it is kept on the device.
+- **One step at a time** in the calculators hides the answer and opens the solution step by step.
+
+Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` (drawings), `js/mechlab.js` (experiments), `js/mechstudy.js` (lessons, questions, exam builder), `js/exam.js` (exam screen, also used by Practice for all subjects), `js/mechui.js` and `js/mech.js` (screen).
 
 ## Materials, Electrical and Mechatronics calculators
 
@@ -362,6 +366,7 @@ node tests/calcmore.test.js # differential equations against Runge–Kutta, impr
 node tests/eqsteps.test.js # equations with steps: exact roots, refused roots, 300 random polynomials
 node tests/textbook.test.js # 302 answers from course sheets and textbooks
 node tests/course.test.js # beams, shafts, phase diagrams, Miller indices, fluid power, navigation
+node tests/mechlearn.test.js # experiments against the calculators, lessons, questions, exam builder
 node tests/mechfig.test.js # machine-design drawings and their symbol tables
 node tests/ineq.test.js   # inequalities and general trigonometric solutions
 node tests/linalg.test.js # matrices against their definitions, and Practice marking

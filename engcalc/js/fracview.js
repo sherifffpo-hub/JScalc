@@ -193,7 +193,7 @@ function watch(){
     // the answers got taller: keep the newest one in view
     if (hist){ const h = document.getElementById('hist'); if (h) h.scrollTop = h.scrollHeight; }
   };
-  new MutationObserver(() => { if (!pend){ pend = true; requestAnimationFrame(run); } }).observe(document.body, {childList: true, subtree: true, characterData: true});
+  new MutationObserver(ms => { if (!pend && ms.some(m => !(m.target.nodeType === 1 && m.target.closest('svg')))){ pend = true; requestAnimationFrame(run); } }).observe(document.body, {childList: true, subtree: true, characterData: true});
   run();
 }
 if (typeof document !== 'undefined'){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch(); }
