@@ -6,7 +6,7 @@
 'use strict';
 const S = 40, EPS = 1e-9;
 const TWO = {R: 1, V: 1, I: 1, E: 1, H: 1, G: 1, F: 1, C: 1, L: 1, SW: 1, D: 1, AM: 1, VM: 1, FU: 1};
-const THREE = {OA: 1, Q: 1, M: 1, POT: 1}; // three-pin parts
+const THREE = {OA: 1, Q: 1, M: 1, POT: 1, XF: 1}; // three-pin parts
 const NL = {D: 1, Q: 1, M: 1}; // nonlinear devices: solved by assumed states (diode on/off, BJT active/sat/cutoff, MOSFET sat/triode/cutoff)
 const ACT = {R: 1, V: 1, I: 1, E: 1, H: 1, G: 1, F: 1}; // elements the DC solvers work on
 const STO = {C: 1, L: 1, SW: 1, AM: 1, VM: 1, FU: 1}; // DC steady state: C → open, L → short, switch → open / short; ammeter & fuse short, voltmeter open
@@ -39,7 +39,7 @@ function unit(x, u, sig = 4){
   return `${num(x / 1e-12, sig)} p${u}`;
 }
 const esc = x => String(x).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const sub = lab => esc(lab).replace(/^([A-Za-z]+)_?(\w*)$/, (m, a, b) => b ? `${a}<sub>${b}</sub>` : a);
+const sub = lab => esc(lab).replace(/^([A-Za-zπ]+)_?(\w*)$/, (m, a, b) => b ? `${a}<sub>${b}</sub>` : a);
 
 // ---------- value models: sensors that are resistors (or a source) whose value follows a formula ----------
 const num0 = (x, d) => { const v = parseVal(x); return isFinite(v) ? v : d; };
@@ -99,7 +99,10 @@ function rot(dx, dy, r){ r = ((r % 4) + 4) % 4; for (let k = 0; k < r; k++) [dx,
 // ideal op-amp: inverting input, non-inverting input, output (in this order); flip puts + on top
 const OAP = [[-80, -40], [-80, 40], [80, 0]];
 const QP = [[-40, 0], [0, -40], [0, 40]], POTP = [[0, -40], [0, 40], [40, 0]];
+const XFP = [[-40, -40], [-40, 40], [40, -40], [40, 40]]; // transformer: primary + −, secondary + −
 function pinsOf(p){
+  if (p.pins) return p.pins;
+  if (p.t === 'XF') return XFP.map(([dx, dy], i) => { if (p.flip) dx = -dx; const [a, b] = rot(dx, dy, p.rot || 0); return {x: p.x + a, y: p.y + b, k: ['p1', 'p2', 's1', 's2'][i]}; });
   if (p.t === 'Q' || p.t === 'M' || p.t === 'POT'){
     const ks = p.t === 'Q' ? ['b', 'c', 'e'] : p.t === 'M' ? ['g', 'd', 's'] : ['a', 'b', 'w'];
     return (p.t === 'POT' ? POTP : QP).map(([dx, dy], i) => { if (p.flip) dx = -dx; const [a, b] = rot(dx, dy, p.rot || 0); return {x: p.x + a, y: p.y + b, k: ks[i]}; });
@@ -117,11 +120,19 @@ function wireSegs(w){
 const K = p => p.x + ',' + p.y;
 const onSeg = (p, [a, b]) => a.x === b.x ? (p.x === a.x && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)) : (p.y === a.y && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x));
 
+// a transformer is two coupled windings: L1, L2 and M, or (ideal) v1 = n·v2 and n·i1 + i2 = 0. In DC both windings are plain wires
+const ratio = s => { const m = String(s == null ? '' : s).split(':').map(parseVal); return m.length === 2 ? m[0] / m[1] : m[0]; };
+function windings(p){
+  const q = pinsOf(p), n0 = ratio(p.n == null ? '10:1' : p.n), sg = p.rev ? -1 : 1, ideal = p.xk !== 'real', L1 = parseVal(p.L1), L2 = ideal ? 1 : L1 / (n0 * n0), k = num0(p.k, 0.99), lab = p.lab || 'T';
+  const w = (side, pins) => ({id: p.id + side / 10, t: 'L', lab: lab + (side === 1 ? 'p' : 's'), val: ideal ? '1' : String(side === 1 ? L1 : L2), pins, x: p.x, y: p.y, xf: {id: p.id, lab, side, mate: p.id + (3 - side) / 10, n: sg * n0, ideal, k, M: sg * k * Math.sqrt(L1 * L2)}});
+  const bad = !(n0 > 0) ? 'the turns ratio must be positive, for example 10:1.' : !ideal && !(L1 > 0) ? 'enter the primary inductance.' : !ideal && !(k > 0 && k < 1) ? 'the coupling k must be between 0 and 1.' : '';
+  return {w: [w(1, q.slice(0, 2)), w(2, q.slice(2))], bad: bad && `${esc(lab)}: ${bad}`};
+}
 function build(D, opt = {}){
   let N0warn = '';
   const all = !!opt.all; // equivalent mode: C and L stay elements (only switches act as wire / gap)
   const pts = new Map(), add = p => pts.set(K(p), {x: p.x, y: p.y});
-  const parts = D.parts || [], wires = D.wires || [];
+  const xfs = (D.parts || []).filter(p => p.t === 'XF').map(windings), parts = (D.parts || []).filter(p => p.t !== 'XF').concat(xfs.flatMap(x => x.w)), wires = D.wires || [];
   const pp = parts.map(pinsOf); pp.forEach(ps => ps.forEach(add));
   const segs = []; wires.forEach(w => wireSegs(w).forEach(s => { segs.push(s); add(s[0]); add(s[1]); }));
   const par = new Map(); pts.forEach((v, k) => par.set(k, k));
@@ -134,6 +145,15 @@ function build(D, opt = {}){
   }
   const gnd = parts.map((p, i) => p.t === 'GND' ? K(pp[i][0]) : null).filter(Boolean);
   for (let i = 1; i < gnd.length; i++) uni(gnd[0], gnd[i]);
+  // a side of a transformer with no path to the ground gets its zero volts at the winding's lower end
+  const ties = [];
+  if (xfs.length){
+    const is = new Map(), fi = k => { k = find(k); while (is.has(k)) k = is.get(k); return k; }, un = (a, b) => { a = fi(a); b = fi(b); if (a !== b) is.set(a, b); };
+    parts.forEach((p, i) => { const q = pp[i].map(K); if (p.t === 'OA'){ if (gnd.length) un(q[2], gnd[0]); } else if (p.t === 'M') un(q[1], q[2]); else if (p.t !== 'VM' || num0(p.rin, 0) > 0) q.slice(1).forEach(z => un(q[0], z)); });
+    const zero = gnd.length ? gnd[0] : K(xfs[0].w[0].pins[1]);
+    xfs.forEach(x => x.w.forEach(w => { const e = K(w.pins[1]); if (fi(e) !== fi(zero)){ un(e, zero); ties.push([w.lab, e]); } }));
+    ties.forEach(([, e]) => uni(e, zero));
+  }
   // storage elements and switches: which are shorts in DC steady state
   const isShort = p => (p.t === 'AM' || p.t === 'VM') && num0(p.rin, 0) > 0 ? false : p.t === 'SW' ? !!p.closed : p.t === 'AM' || p.t === 'FU' || (p.t === 'L' && !all);
   const isOpen = p => p.t === 'SW' ? !p.closed : p.t === 'VM' || (p.t === 'C' && !all);
@@ -179,19 +199,19 @@ function build(D, opt = {}){
     }
     if (p.t === 'OA'){
       const [n, pq, o] = pp[i];
-      el.push({id: p.id, t: 'OA', lab: p.lab || 'OA', vp: parseVal(p.vp), vn: parseVal(p.vn), a: nodeAt(o), b: ref, n: nodeAt(n), p: nodeAt(pq), pa: o, pb: o, pins: pp[i]});
+      el.push({id: p.id, t: 'OA', lab: p.lab || 'OA', vp: parseVal(p.vp), vn: parseVal(p.vn), gbw: parseVal(p.gbw), sr: parseVal(p.sr), vos: num0(p.vos, 0), a: nodeAt(o), b: ref, n: nodeAt(n), p: nodeAt(pq), pa: o, pb: o, pins: pp[i]});
       if (ref == null) msgs.push(`${esc(p.lab || 'OA')}: an op-amp needs a ground symbol (its output voltage is measured from ground).`);
       return;
     }
     if (!TWO[p.t]) return;
     if (STO[p.t] && !active(p)){
-      const e = {id: p.id, t: p.t, lab: p.lab || p.t, val: parseVal(p.val), rating: parseVal(p.rating), closed: !!p.closed, tog: !!p.tog, a: nodeAt(pp[i][0]), b: nodeAt(pp[i][1]), pa: pp[i][0], pb: pp[i][1],
+      const e = {id: p.id, t: p.t, xf: p.xf, lab: p.lab || p.t, val: parseVal(p.val), rating: parseVal(p.rating), closed: !!p.closed, tog: !!p.tog, a: nodeAt(pp[i][0]), b: nodeAt(pp[i][1]), pa: pp[i][0], pb: pp[i][1],
         preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][1])), short: isShort(p), open: isOpen(p)};
       if ((p.t === 'C' || p.t === 'L') && !(isFinite(e.val) && e.val > 0)) msgs.push(`${esc(e.lab)}: the value "${esc(p.val)}" must be a positive number (e.g. ${p.t === 'C' ? '10u for 10 µF' : '5m for 5 mH'}).`);
       st.push(e); return;
     }
     const mr = rinOf(p);
-    const e = {id: p.id, t: mr > 0 ? 'R' : p.t, meter: mr > 0 ? p.t : '', lab: p.lab || p.t, a: nid(K(pp[i][0])), b: nid(K(pp[i][1])), val: mr > 0 ? mr : effVal(p), k: parseVal(p.k), model: p.model || '', ctl: p.ctl || '', pa: pp[i][0], pb: pp[i][1], preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][1]))};
+    const e = {id: p.id, t: mr > 0 ? 'R' : p.t, meter: mr > 0 ? p.t : '', lab: p.lab || p.t, a: nid(K(pp[i][0])), b: nid(K(pp[i][1])), xf: p.xf, val: mr > 0 ? mr : effVal(p), k: parseVal(p.k), model: p.model || '', ctl: p.ctl || '', pa: pp[i][0], pb: pp[i][1], preA: pre.get(K(pp[i][0])), preB: pre.get(K(pp[i][1]))};
     if (DEP[e.t] && !isFinite(e.k)) msgs.push(`${esc(e.lab)}: the gain k is not a number.`);
     if (!DEP[e.t] && !isFinite(e.val)) msgs.push(`${esc(e.lab)}: the value "${esc(p.val)}" is not a number.`);
     if ((e.t === 'R' || e.t === 'C' || e.t === 'L') && isFinite(e.val) && e.val <= 0) msgs.push(`${esc(e.lab)}: the value must be greater than zero${e.t === 'R' ? ' (use a wire for a short)' : ''}.`);
@@ -208,7 +228,9 @@ function build(D, opt = {}){
   N0warn = loose.length ? `Note: ${loose.map(p => sub(p.lab || p.t)).join(', ')} has a terminal that is not connected to anything.` : '';
   const term = {};
   parts.forEach((p, i) => { if (p.t === 'T' && has(K(pp[i][0]))) term[String(p.lab || '').toLowerCase()] = nid(K(pp[i][0])); });
-  const N = {n: nodes.length, nodes, el, st, nl, ref, term, msgs, warn: N0warn};
+  xfs.forEach(x => { if (x.bad) msgs.push(x.bad); });
+  if (ties.length) N0warn += `${N0warn ? ' ' : ''}Note: ${ties.map(q => sub(q[0])).join(', ')} has no path to the ground, so its voltages are measured from the lower end of that winding.`;
+  const N = {n: nodes.length, nodes, ties: ties.length, el, st, nl, ref, term, msgs, warn: N0warn};
   ctrlSetup(N);
   // planar graph for meshes (closed switches / inductors are wires here; open ones are gaps)
   N.geo = {pts, wedges: [...wedges.values()], eedges: el.filter(e => e.t !== 'OA').map(e => ({e, a: e.pa, b: e.pb}))};
@@ -265,7 +287,7 @@ function mna(N, ref){
     else if (e.t === 'GV'){ const cp = ri(e.cp), cn = ri(e.cn); put(a, cp, e.k); put(a, cn, -e.k); put(b, cp, -e.k); put(b, cn, e.k); } // current k·(v_cp − v_cn) a→b
     else if (e.t === 'OA'){ // ideal op-amp: unknown output current, virtual short v+ = v−
       const j = idx.get('i' + e.id);
-      put(a, j, 1); put(j, ri(e.p), 1); put(j, ri(e.n), -1);
+      put(a, j, 1); put(j, ri(e.p), 1); put(j, ri(e.n), -1); if (e.vos && !N.noVos) z[j] = -e.vos;
     }
     else { // V, E, H
       const j = idx.get('i' + e.id);
@@ -473,7 +495,8 @@ function nodal(N, o = {}){
     }
   }
   N.el.filter(e => e.t === 'OA').forEach(e => {
-    eqs.push({l: ladd(nv(e.p), nv(e.n), -1), n: 'the virtual short of ' + e.lab});
+    eqs.push({l: ladd(ladd(nv(e.p), nv(e.n), -1), lin({}, e.vos || 0)), n: 'the virtual short of ' + e.lab});
+    if (e.vos){ s2 += note(`<b>${sub(e.lab)} with an input offset voltage</b> V<sub>OS</sub> = ${unit(e.vos, 'V')}: no current flows into the inputs, and the output moves until v<sub>+</sub> + V<sub>OS</sub> = v<sub>−</sub>:`) + eqd(`${vn(e.p)} + ${pn(e.vos)} = ${vn(e.n)}`); return; }
     s2 += note(`<b>Ideal op-amp ${sub(e.lab)}</b>: no current flows into its inputs (so they are left out of every KCL above), and the two inputs sit at the same voltage — the <b>virtual short</b>:`) + eqd(`v<sub>+</sub> = v<sub>−</sub> &nbsp;⟹&nbsp; ${vn(e.p)} = ${vn(e.n)}`);
   });
   out.push(H(St('KCL at the nodes / supernodes, then KVL'), s2));
@@ -1133,6 +1156,12 @@ function equivalent(N){
   if (N.msgs.length) return {html: note('<b class="err">' + N.msgs.join('<br>') + '</b>')};
   const pa = N.term.a, pb = N.term.b;
   if (pa == null || pb == null) return {html: err('Place terminals a and b (and no sources) to find the equivalent resistance, capacitance or inductance between them.')};
+  if (N.el.some(e => e.xf)) return {html: err('A transformer changes impedance only for AC. Open the AC tab: with terminals a and b and no source it gives the impedance between them.')};
+  if (N.el.some(e => e.t === 'OA' || DEP[e.t])){ // active network: 1 A test current
+    if (N.el.some(e => e.t === 'C' || e.t === 'L')) return {html: err('With capacitors or inductors beside an op-amp the equivalent depends on frequency. Open the AC tab with the same terminals.')};
+    const T = variant(N, M => M.el.push({id: -5, t: 'I', lab: 'It', a: pb, b: pa, val: 1})), R = mna(T), v = R ? R.v[pa] - R.v[pb] : NaN; if (!R) return {html: err('A 1 A test current has no unique solution here: check the feedback of the op-amp and the path between a and b.')};
+    const {ord, nm} = nodeNames(T, R.ref); return {html: H('Equivalent resistance between a and b', note('Op-amps and dependent sources cannot be combined in series and parallel, so send a 1 A <b>test current</b> into a and out of b and solve by nodal analysis (virtual short, no input current):') + eqd(ord.map(k => `v<sub>${nm[k]}</sub> = ${unit(R.v[k], 'V')}`).join(', &nbsp; ') + `<br>R<sub>eq</sub> = v<sub>ab</sub> / 1 A = <b>${unit(v, 'Ω')}</b>`) + (v < -1e-9 ? note('A negative resistance: the network feeds power back into whatever is connected.') : '')), eq: v, kind: 'R'};
+  }
   const kinds = [...new Set(N.el.map(e => e.t))];
   if (!kinds.length) return {html: err('Nothing is connected between a and b.')};
   if (kinds.some(k => !{R: 1, C: 1, L: 1}[k])) return {html: err('Remove the sources to find an equivalent between a and b.')};
@@ -1269,7 +1298,7 @@ function transient(D, o = {}){
   return {html: out.join(''), x0, xi, tau, Rt, k, B: Bc, xs, u: xu, xt};
 }
 
-const api = {_: {H, note, eqd, fr, err, ok, lin, ladd, lsc, lsubst, gauss, reduce, prune, resetN: () => { RN = 0; }, VTH, pTxt, nodal, mesh, plotSVG, esc, thevenin, testSource}, rails, ACT, STO, NL, THREE, effVal, modelNote, opPoint, dcSolve, linearize, devicesHTML, devTable, devKind, sname, UNITOF, storage, equivalent, transient, S, TWO, VT, IT, DEP, VCTL, parseVal, num, unit, sub, rot, pinsOf, wireSegs, build, mna, faces, nodal: withDevices(nodal, 'nodal'), mesh: withDevices(mesh, 'mesh'), thevenin: withDevices(thevenin, 'thevenin'), superposition: withDevices(superposition, 'superposition'), seriesParallel: withDevices(seriesParallel, 'seriesParallel'), pickRef, nodeNames, variant};
+const api = {ratio, _: {H, note, eqd, fr, err, ok, lin, ladd, lsc, lsubst, gauss, reduce, prune, resetN: () => { RN = 0; }, VTH, pTxt, nodal, mesh, plotSVG, esc, thevenin, testSource}, rails, ACT, STO, NL, THREE, effVal, modelNote, opPoint, dcSolve, linearize, devicesHTML, devTable, devKind, sname, UNITOF, storage, equivalent, transient, S, TWO, VT, IT, DEP, VCTL, parseVal, num, unit, sub, rot, pinsOf, wireSegs, build, mna, faces, nodal: withDevices(nodal, 'nodal'), mesh: withDevices(mesh, 'mesh'), thevenin: withDevices(thevenin, 'thevenin'), superposition: withDevices(superposition, 'superposition'), seriesParallel: withDevices(seriesParallel, 'seriesParallel'), pickRef, nodeNames, variant};
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else (root.EC = root.EC || {}).esolve = api;
 })(typeof window !== 'undefined' ? window : globalThis);

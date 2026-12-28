@@ -12,7 +12,7 @@ for (let i = 0; i < 150; i++){
   ok('netlist drawing solves', !!R === !!R2, L.join('|') + N.msgs); if (!R || !R2) continue;
   L.forEach((l, j) => { const e = N.el.find(q => q.lab === l.split(' ')[0]); ok('netlist ' + l, e && near(R.Vd[e.id], R2.Vd[j + 1], 1e-6) && near(R.I[e.id], R2.I[j + 1], 1e-6), L.join('|')); });
 }
-ok('netlist errors', ['R1 1 1 2', 'Q1 1 2 3', 'R1 1 2 abc', 'R1 1 2 3\nR1 2 0 3', 'E1 1 0 R9 2', ''].every(s => { try { net(s); return false; } catch (e){ return e.message.length > 10; } }));
+ok('netlist errors', ['R1 1 1 2', 'Z1 1 2 3', 'Q1 1 2', 'R1 1 2 abc', 'R1 1 2 3\nR1 2 0 3', 'E1 1 0 R9 2', ''].every(s => { try { net(s); return false; } catch (e){ return e.message.length > 10; } }));
 // Δ–Y: series/parallel now finishes bridges, same R as the DC engine
 let dy = 0; for (let i = 0; i < 120; i++){ const r = () => ri(1, 30), D = net(`V1 1 0 10\nR1 1 2 ${r()}\nR2 2 0 ${r()}\nR3 1 3 ${r()}\nR4 3 0 ${r()}\nR5 2 3 ${r()}\nR6 1 4 ${r()}\nR7 4 0 ${r()}\n${i % 2 ? `R8 4 3 ${r()}` : ''}`), N = X.build(D), q = X.seriesParallel(N), m = X.mna(N), e = N.el.find(z => z.t === 'V'); if (q.dy) dy++; ok('Δ–Y Req', near(q.Req, -10 / m.I[e.id], 1e-8), q.Req + ' ' + -10 / m.I[e.id]); }
 ok('Δ–Y used', dy > 100, dy);

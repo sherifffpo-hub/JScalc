@@ -190,22 +190,22 @@ Magnetic Levitation Module | Electromagnet + position sensor + feedback holds an
 Magnetic Latch | Holds a door/lid with a magnet. | |
 Magnetic Separator | Removes ferrous material from a material flow. | |
 # Transformers
-Step-Up Transformer | N_s > N_p: V_s/V_p = N_s/N_p, I_s/I_p = N_p/N_s. AC only — reference. | | xfmr
-Step-Down Transformer | N_s < N_p, e.g. 230 V → 12 V. | | xfmr
-Isolation Transformer | 1:1 ratio, galvanic isolation for safety. | | xfmr
+Step-Up Transformer | N_s > N_p: V_s/V_p = N_s/N_p, I_s/I_p = N_p/N_s. AC only. | XF n=1:10 lab0=T | xfmr
+Step-Down Transformer | N_s < N_p, e.g. 230 V → 12 V. | XF n=230:12 lab0=T | xfmr
+Isolation Transformer | 1:1 ratio, galvanic isolation for safety. | XF n=1:1 lab0=T | xfmr
 Autotransformer | Single tapped winding (variac); no isolation. | | xfmr
-Current Transformer (CT) | I_s = I_p·N_p/N_s; secondary must never be left open. | | xfmr
-Potential Transformer (PT) | Steps high voltage down to ≈ 110 V for metering. | | xfmr
-Pulse Transformer | Passes fast pulses with isolation (gate drive). | | xfmr
-Audio Transformer | Matches impedances: Z_p/Z_s = (N_p/N_s)². | | xfmr
-RF Transformer | Wideband/tuned coupling at RF (baluns, IF transformers). | | xfmr
+Current Transformer (CT) | I_s = I_p·N_p/N_s; secondary must never be left open. | XF n=1:100 lab0=T | xfmr
+Potential Transformer (PT) | Steps high voltage down to ≈ 110 V for metering. | XF n=100:1 lab0=T | xfmr
+Pulse Transformer | Passes fast pulses with isolation (gate drive). | XF n=1:1 lab0=T | xfmr
+Audio Transformer | Matches impedances: Z_p/Z_s = (N_p/N_s)². | XF n=20:1 lab0=T | xfmr
+RF Transformer | Wideband/tuned coupling at RF (baluns, IF transformers). | XF n=1:1 lab0=T | xfmr
 Flyback Transformer | Coupled inductor storing energy (E = ½LI²) in flyback converters and CRTs. | | xfmr
-Power Transformer | Mains/power transformer rated in VA: S = V·I. | | xfmr
-Distribution Transformer | 11 kV/400 V substation transformer, 100 kVA–2.5 MVA. | | xfmr
-Toroidal Transformer | Ring core: compact, low stray field, high efficiency. | | xfmr
-Ferrite Transformer | High-frequency transformer in SMPS. | | xfmr
+Power Transformer | Mains/power transformer rated in VA: S = V·I. | XF n=230:24 lab0=T | xfmr
+Distribution Transformer | 11 kV/400 V substation transformer, 100 kVA–2.5 MVA. | XF n=11000:400 lab0=T | xfmr
+Toroidal Transformer | Ring core: compact, low stray field, high efficiency. | XF n=230:12 lab0=T | xfmr
+Ferrite Transformer | High-frequency transformer in SMPS. | XF n=10:1 lab0=T | xfmr
 Three Phase Transformer | Δ/Y windings; S = √3·V_L·I_L. | | xfmr
-Switching Transformer | SMPS transformer at 20 kHz–1 MHz. | | xfmr
+Switching Transformer | SMPS transformer at 20 kHz–1 MHz. | XF n=10:1 lab0=T | xfmr
 # Electric Motors
 DC Motor | V = E + I·R_a, E = k·ω, T = k·I. Shown as its winding resistance when stalled. | R look=motor val=10 lab0=MOT | motor
 AC Motor | Runs on AC: induction or synchronous. P = √3·V·I·cosφ·η (3-phase). | | motor
@@ -616,7 +616,7 @@ const {$} = EC, esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<'
 const X = EC.esolve || null;
 const pv = s => (X && X.parseVal ? X.parseVal(s) : parseFloat(s));
 const fmt = (x, u) => typeof x === 'string' ? x : !isFinite(x) ? '—' : (u && X && X.unit && !/^(%|°C\/W|mil²?|mm|rpm|dB|dBm)$/.test(u) ? X.unit(x, u) : (Math.abs(x) >= 1e5 || (Math.abs(x) < 1e-3 && x) ? x.toExponential(3) : +x.toPrecision(5)) + (u ? ' ' + u : ''));
-const TYPE = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'voltage source', SW: 'switch', D: 'diode', Q: 'BJT', M: 'MOSFET', POT: 'potentiometer', AM: 'ammeter', VM: 'voltmeter', FU: 'fuse', OA: 'op-amp'};
+const TYPE = {R: 'resistor', C: 'capacitor', L: 'inductor', V: 'voltage source', SW: 'switch', D: 'diode', Q: 'BJT', M: 'MOSFET', POT: 'potentiometer', AM: 'ammeter', VM: 'voltmeter', FU: 'fuse', OA: 'op-amp', XF: 'transformer'};
 const box = document.createElement('div');
 box.id = 'clib'; box.className = 'clib'; box.hidden = true;
 box.innerHTML = `<div class="clw" role="dialog" aria-label="Component library">

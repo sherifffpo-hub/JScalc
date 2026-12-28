@@ -767,8 +767,8 @@ function spice(D, E, opt = {}){
       }
       case 'C': L.push(`${nm('C')} ${pin(0)} ${pin(1)} ${val(p, '1u')}`); break;
       case 'L': L.push(`${nm('L')} ${pin(0)} ${pin(1)} ${val(p, '1m')}`); break;
-      case 'V': L.push(p.model === 'tc' ? `${nm('V')} ${pin(0)} ${pin(1)} DC ${fmtSpice(E.effVal(p))}   ; thermocouple at ${p.T ?? 25} °C` : `${nm('V')} ${pin(0)} ${pin(1)} DC ${val(p, '0')}`); break;
-      case 'I': L.push(`${nm('I')} ${pin(0)} ${pin(1)} DC ${val(p, '0')}`); break;
+      case 'V': L.push(p.model === 'tc' ? `${nm('V')} ${pin(0)} ${pin(1)} DC ${fmtSpice(E.effVal(p))}   ; thermocouple at ${p.T ?? 25} °C` : `${nm('V')} ${pin(0)} ${pin(1)} DC ${val(p, '0')}${wv(p)}`); break;
+      case 'I': L.push(`${nm('I')} ${pin(0)} ${pin(1)} DC ${val(p, '0')}${wv(p)}`); break;
       case 'E': case 'G': {
         const c = parts.findIndex(q => q.lab === p.ctl && q.t === 'R');
         if (c < 0){ notes.push(`${lab(i)}: no controlling resistor "${p.ctl}"`); break; }
@@ -791,6 +791,7 @@ function spice(D, E, opt = {}){
       case 'M': { const mn = 'M_' + lab(i), pch = p.ch === 'p', vt = E.parseVal(p.vt != null ? p.vt : (pch ? -2 : 2)), Kv = E.parseVal(p.K != null ? p.K : '0.5m');
         L.push(`${nm('M')} ${pin(1)} ${pin(0)} ${pin(2)} ${pin(2)} ${mn} L=1u W=1u`); M.push(`.model ${mn} ${pch ? 'PMOS' : 'NMOS'}(LEVEL=1 VTO=${fmtSpice(vt)} KP=${fmtSpice(2 * Kv)} LAMBDA=0)   ; i_D = K(v_GS - V_t)^2, K = ${fmtSpice(Kv)}`); break; }
       case 'OA': L.push(`${nm('E')} ${pin(2)} 0 ${pin(1)} ${pin(0)} 1e6   ; ideal op-amp ${p.lab || ''} (gain 1e6)`); break;
+      case 'XF': { const n = E.ratio(p.n == null ? '10:1' : p.n), real = p.xk === 'real', L1 = real ? E.parseVal(p.L1) : 1e3, a = nm('L') + '_1', b = nm('L') + '_2'; L.push(`${a} ${pin(0)} ${pin(1)} ${fmtSpice(L1)}`, `${b} ${p.rev ? `${pin(3)} ${pin(2)}` : `${pin(2)} ${pin(3)}`} ${fmtSpice(L1 / (n * n))}`, `K_${p.lab || lab(i)} ${a} ${b} ${real ? p.k == null ? 0.99 : p.k : 0.999999}   ; transformer ${p.n == null ? '10:1' : p.n}`); break; }
       case 'POT': { const R = E.parseVal(p.val), f = Math.min(1, Math.max(0, E.parseVal(p.pos != null ? p.pos : 50) / 100));
         L.push(`${nm('R')}_AW ${pin(0)} ${pin(2)} ${fmtSpice(Math.max(R * f, 1e-3))}`); L.push(`${nm('R')}_WB ${pin(2)} ${pin(1)} ${fmtSpice(Math.max(R * (1 - f), 1e-3))}   ; pot at ${+(f * 100).toFixed(2)} %`); break; }
     }
@@ -801,6 +802,11 @@ function spice(D, E, opt = {}){
   const out = [`* ${opt.title || 'Circuit from JScalc'}`, `* nodes: 0 = ground${[...name.values()].filter(v => v !== '0').length ? ', ' + [...new Set(name.values())].filter(v => v !== '0').join(', ') : ''}`,
     ...notes.map(n => '* NOTE: ' + n), ...lines, ...M, '', '.op', hasCL ? `* transient: .tran ${opt.tstep || '10u'} ${opt.tstop || '10m'}` : null, opt.control ? '.control\nset numdgt=12\nrun\nprint all\n.endc' : null, '.end'].filter(x => x != null);
   return {text: out.join('\n') + '\n', nodes: name, notes};
+}
+function wv(p){ // the waveform of a source, for .tran
+  if (!p.wf || p.wf === 'dc') return ''; const E = root.EC && root.EC.esolve || require('./elecsolve.js'), g = (k, d) => { const v = E.parseVal(p[k]); return isFinite(v) ? v : d; }, v = g('val', 0), A = g('amp', 0), f = g('fq', 50), td = g('td', 0), T = 1 / f, F = x => fmtSpice(x);
+  if (p.wf === 'sin') return ` SIN(${F(v)} ${F(A)} ${F(f)} ${F(td)} 0 ${F(g('ph', 0))}) AC ${F(A)}`; if (p.wf === 'step') return ` PULSE(${F(v)} ${F(v + A)} ${F(td)} 1n 1n 1e6 2e6)`; if (p.wf === 'tri') return ` PULSE(${F(v - A)} ${F(v + A)} ${F(td - T / 4)} ${F(T / 2)} ${F(T / 2)} 1n ${F(T)})`;
+  return ` PULSE(${F(p.wf === 'pulse' ? v : v - A)} ${F(v + A)} ${F(td)} 1n 1n ${F(T * g('duty', 50) / 100)} ${F(T)})`;
 }
 function fmtSpice(v){
   if (!isFinite(v)) return String(v);
