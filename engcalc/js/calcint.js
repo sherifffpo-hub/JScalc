@@ -339,7 +339,7 @@ function integ(n, v, ctx){
 function rules(n, v, ctx){
   const pf = rationalInt(n, v, ctx); if (pf) return pf;
   const good = R => R && check(R.F, n, v), rooted = anyNode(n, q => { const r = rootOf(q); return r && hasV(r.q, v); });
-  for (const rule of [trigInt, specialInt, uSub, expTrig, ...(rooted ? [rootSub, trigSub] : []), sinCosInt, ...(anyNode(n, q => q.type === 'OperatorNode' && q.fn === 'divide' && anyNode(q.args[1], z => z.type === 'OperatorNode' && z.fn === 'add' && anyNode(z, w => w.type === 'OperatorNode' && w.fn === 'pow' && isE(unwrap(w.args[0]))))) ? [expSub] : []), byParts, byPartsPower, hyper, logSub, expSub, halfTan]){ let q = null; try { q = rule(n, v, ctx); } catch (e){} if (good(q)) return q; }
+  for (const rule of [rootTan, halfRoot, ...(rooted ? [rootFrac] : []), trigInt, specialInt, uSub, expTrig, ...(rooted ? [rootSub, trigSub] : []), sinCosInt, ...(anyNode(n, q => q.type === 'OperatorNode' && q.fn === 'divide' && anyNode(q.args[1], z => z.type === 'OperatorNode' && z.fn === 'add' && anyNode(z, w => w.type === 'OperatorNode' && w.fn === 'pow' && isE(unwrap(w.args[0]))))) ? [expSub] : []), byParts, byPartsPower, hyper, logSub, expSub, halfTan]){ let q = null; try { q = rule(n, v, ctx); } catch (e){} if (good(q)) return q; }
   if ((ctx.ex || 0) < 2){ const ex2 = clean(expand(n)); if (show(ex2) !== show(n)){ const R = integ(ex2, v, {...ctx, ex: (ctx.ex || 0) + 1, d: ctx.d + 1}); return {F: R.F, steps: [S1('Multiply out the brackets', `${INT} ${show(n)} d${v} = ${INT} ${show(ex2)} d${v}`)].concat(R.steps)}; } }
   fail(`This one is outside the rules here (${show(n)}). The panel does the power rule, standard forms, substitutions, by parts, partial fractions, trigonometric integrals and trigonometric substitution. Use the numerical integration for a value between two limits.`);
 }
@@ -632,6 +632,42 @@ function change(n, v, ctx, t, T, title, lines, back){
   return {F, steps: [S1(title, `${INT} ${show(n)} d${v}`, ...lines, `= ${INT} ${show(G)} d${t}`)].concat(R.steps, [S1('Back to ' + v, `= ${show(F)}`)])};
 }
 const setV = (n, v, to) => swap(n, q => q.type === 'SymbolNode' && q.name === v ? to : null);
+
+// tan(g)^(p/q) and cot(g)^(p/q): one letter for the whole root
+function rootTan(n, v, ctx){
+  let x = unwrap(n), s = 1; if (x.type === 'OperatorNode' && x.fn === 'divide' && numOf(x.args[0]) === 1){ s = -1; x = unwrap(x.args[1]); }
+  let p = 1, q = 1, b = x; if (x.type === 'FunctionNode' && x.name === 'sqrt'){ q = 2; b = unwrap(x.args[0]); } else if (x.type === 'OperatorNode' && x.fn === 'pow'){ const k = numOf(x.args[1]); b = unwrap(x.args[0]); if (k == null) return null; for (q = 2; q < 7 && Math.abs(k * q - Math.round(k * q)) > 1e-9; q++); p = Math.round(k * q); if (q > 6 || p % q === 0) return null; } else return null;
+  if (b.type !== 'FunctionNode' || !['tan', 'cot'].includes(b.name)) return null; p *= s; const g = linArg(b.args[0], v); if (!g || !g.a || Math.abs(p) > 6) return null;
+  const t = fresh(v), T = SY(t), c = b.name === 'cot' ? -1 : 1, e = p + q - 1, top = mul(K(c * q / g.a), e > 0 ? pow(T, K(e)) : K(1)), bot = add(K(1), pow(T, K(2 * q)));
+  const G = e < 0 ? div(K(c * q / g.a), mul(pow(T, K(-e)), bot)) : e === 0 ? div(K(c * q / g.a), bot) : div(top, bot), B = show(b), rt = q === 2 ? `sqrt(${B})` : `${B}^(1/${q})`;
+  return change(n, v, ctx, t, G, 'Substitute the whole root', [`${t} = ${rt}`, `${t}^${q} = ${B}`, `d${v} = ${c < 0 ? '−' : ''}(${q}${t}${q > 2 ? '^' + (q - 1) : ''})/(${g.a === 1 ? '' : show(K(g.a)) + '·'}(1 + ${t}^${2 * q})) d${t}`], F => setV(F, t, q === 2 ? fn('sqrt', b) : pow(b, div(K(1), K(q)))));
+}
+// A(1 ± cos g), A(1 ± sin g): the half angle removes the root; sin g is cos(g − π/2)
+function oneTrig(n, v){
+  n = unwrap(n); if (n.type !== 'OperatorNode' || !['add', 'subtract'].includes(n.fn) || n.args.length !== 2) return null; let A = null, B = null, w = null;
+  n.args.forEach((q, i) => { const s = i && n.fn === 'subtract' ? -1 : 1, k = numOf(q); if (k != null){ A = s * k; return; } let c = s, u = unwrap(q); if (u.type === 'OperatorNode' && u.fn === 'unaryMinus'){ c = -c; u = unwrap(u.args[0]); } if (u.type === 'OperatorNode' && u.fn === 'multiply' && u.args.length === 2 && numOf(u.args[0]) != null){ c *= numOf(u.args[0]); u = unwrap(u.args[1]); } if (u.type === 'FunctionNode' && ['sin', 'cos'].includes(u.name)){ w = u; B = c; } });
+  if (!w || A == null || A <= 0 || Math.abs(Math.abs(B) - A) > 1e-12) return null; const g = linArg(w.args[0], v); return g && g.a ? {A, s: Math.sign(B), f: w.name, g} : null;
+}
+function halfRoot(n, v){
+  const x = unwrap(n), sq = q => { q = unwrap(q); return q.type === 'FunctionNode' && q.name === 'sqrt' ? oneTrig(q.args[0], v) : null; }, G = o => show(o.g.node), pm = o => o.s > 0 ? '+' : '−', half = o => { const g = o.f === 'cos' ? o.g.node : sub(o.g.node, div(SY('pi'), K(2))); return div(g, K(2)); };
+  const say = o => { const h = show(half(o)); return [...(o.f === 'sin' ? [`sin(${G(o)}) = cos(${G(o)} − π/2)`] : []), o.s > 0 ? `1 + cos(u) = 2 cos²(u/2)` : `1 − cos(u) = 2 sin²(u/2)`, `with u/2 = ${h}`]; };
+  let o = sq(x); if (o){ // ∫√(1 + cos g) = 2 sin g/√(1 + cos g), good for every sign
+    const g = o.g.node, k = K(2 * Math.sqrt(o.A) / o.g.a), one = fn(o.f, g), co = fn(o.f === 'cos' ? 'sin' : 'cos', g), sg = o.f === 'cos' ? o.s : -o.s, R = fn('sqrt', o.s > 0 ? add(K(1), one) : sub(K(1), one)), F = clean(div(mul(K(sg), k, co), R)), t = o.f === 'cos' ? 'sin' : 'cos';
+    return {F, steps: [S1('Multiply top and bottom by the matching root', `${show(R)} = sqrt(1 − ${o.f}(${G(o)})^2)/sqrt(1 ${o.s > 0 ? '−' : '+'} ${o.f}(${G(o)}))`, `1 − ${o.f}(${G(o)})^2 = ${t}(${G(o)})^2`), S1('Substitute', `w = 1 ${o.s > 0 ? '−' : '+'} ${o.f}(${G(o)})`, `the top is dw times a constant, which leaves 1/sqrt(w)`, `${INT} 1/sqrt(w) dw = 2 sqrt(w)`), S1('Write it with the first root', `sqrt(w) = abs(${t}(${G(o)}))/${show(R)}`, `= ${show(F)}`)]}; }
+  if (x.type !== 'OperatorNode' || x.fn !== 'divide') return null; const top = unwrap(x.args[0]);
+  o = sq(x.args[1]); if (o && !hasV(top, v)){ const h = half(o), T = o.s > 0 ? fn('tan', h) : fn('cot', h), F = clean(mul(top, div(mul(K(o.s), fn('sqrt', K(2))), K(o.g.a * Math.sqrt(o.A))), fn('ln', add(T, fn('sqrt', add(pow(T, K(2)), K(1)))))));
+    return {F, steps: [S1('Half angle', ...say(o)), S1('The root is gone', o.s > 0 ? '1/sqrt(1 + cos(u)) = 1/(sqrt(2) abs(cos(u/2)))' : '1/sqrt(1 − cos(u)) = 1/(sqrt(2) abs(sin(u/2)))'), S1('Substitute', `w = ${o.s > 0 ? 'tan' : 'cot'}(u/2)`, `${INT} 1/sqrt(w^2 + 1) dw = ln(w + sqrt(w^2 + 1))`, `= ${show(F)}`)]}; }
+  o = oneTrig(x.args[1], v); const L = o && poly(top, v); if (o && L && L.length === 2){ const h = half(o), a = o.g.a, T = o.s > 0 ? fn('tan', h) : fn('cot', h), F = clean(add(mul(K(o.s / (a * o.A)), top, T), mul(K(2 * L[1] / (a * a * o.A)), fn('ln', abs(fn(o.s > 0 ? 'cos' : 'sin', h))))));
+    return {F, steps: [S1('Half angle', ...say(o)), S1('By parts', `u = ${show(top)}`, `dv = 1/(${show(unwrap(x.args[1]))}) d${v}`, `v = ${show(clean(mul(K(o.s / (a * o.A)), T)))}`, `du = ${show(K(L[1]))} d${v}`), S1('u v − ∫ v du', o.s > 0 ? '∫ tan(w) dw = −ln(abs(cos(w)))' : '∫ cot(w) dw = ln(abs(sin(w)))', `= ${show(F)}`)]}; }
+  return null;
+}
+// √((a x + b)/(c x + d)): one letter for the whole root
+function rootFrac(n, v, ctx){
+  let R = null; n.traverse(q => { const r = rootOf(q); if (r && r.q.type === 'OperatorNode' && r.q.fn === 'divide' && hasV(r.q, v)) R = R || r.q; }); if (!R) return null; const P = linArg(R.args[0], v), Q = linArg(R.args[1], v); if (!P || !Q || !Q.a) return null;
+  const t = fresh(v), T = SY(t), t2 = pow(T, K(2)), D = sub(mul(K(Q.a), t2), K(P.a)), X = div(sub(K(P.b), mul(K(Q.b), t2)), D), w = P.a * Q.b - P.b * Q.a; if (!w) return null;
+  const body = swap(n, q => { const r = rootOf(q); return r && show(r.q) === show(R) ? (r.p > 0 ? pow(T, K(r.p)) : div(K(1), pow(T, K(-r.p)))) : q.type === 'SymbolNode' && q.name === v ? X : null; }), G = oneFraction(mul(body, div(mul(K(2 * w), T), pow(D, K(2)))), t); if (!G) return null;
+  return change(n, v, ctx, t, G, 'Substitute the whole root', [`${t} = sqrt(${show(R)})`, `${v} = ${show(clean(X))}`, `d${v} = ${show(clean(div(mul(K(2 * w), T), pow(D, K(2)))))} d${t}`], F => setV(F, t, fn('sqrt', R)));
+}
 
 // integrals that define a function of their own
 function specialInt(n, v){

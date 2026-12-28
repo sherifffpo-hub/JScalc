@@ -41,6 +41,7 @@ eq(){
         const rs = N.polyRoots(pc), deg = pc.length - 1;
         const re = rs.find(r => typeof r === 'number' || (r && Math.abs(r.im || 0) < 1e-12)); if (re != null) seed = typeof re === 'number' ? re : re.re;
         out.innerHTML = `<b>Polynomial of degree ${deg}</b>\n` + rs.map((r, i) => `x${sub(i + 1)} = ${cplx(r)}`).join('\n');
+        const rr = rs.filter(r => typeof r === 'number' || Math.abs(r.im || 0) < 1e-12).map(r => typeof r === 'number' ? r : r.re).sort((a, b) => a - b); if (rr.length) try { const P = S.eq.split(/(?<![=<>!])=(?!=)/), W = EC.newton.solve(IQ.nat(P[0]), IQ.nat(P[1] || '0'), 'x', rr.slice(0, 3)); if (W) out.insertAdjacentHTML('beforeend', `<div id="seqst">${EC.sheet.steps({steps: W.steps})}</div>`); } catch (e){}
         return;
       }
       // sin, cos, tan of x only: the answer is a general solution, not the 60 roots that fit in the range
@@ -51,6 +52,7 @@ eq(){
       const rs = N.roots(f, a, b, 40000);
       seed = rs.length ? rs[0] : (a + b) / 2;
       out.innerHTML = rs.length ? `<b>${rs.length} real root(s) between ${C(a)} and ${C(b)}</b>\n` + rs.slice(0, 40).map((r, i) => `x${sub(i + 1)} = ${C(r)}    (f = ${fmt.num(+f(r).toPrecision(3))})`).join('\n') : `<b>No real root between ${C(a)} and ${C(b)}</b>\nThere may be one outside this range.`;
+      if (rs.length) try { const P = S.eq.split(/(?<![=<>!])=(?!=)/), W = EC.newton.solve(IQ.nat(P[0]), IQ.nat(P[1] || '0'), 'x', rs.slice(0, 3), {deg: EC.angle === 'deg'}); if (W) out.insertAdjacentHTML('beforeend', `<div id="seqst">${EC.sheet.steps({steps: W.steps})}</div>${rs.length > W.roots.length ? `<span class="mut">The steps are shown for ${W.roots.length} of the ${rs.length} roots; the others are found the same way.</span>` : ''}`); } catch (e){}
       out.insertAdjacentHTML('beforeend', `<div class="row" style="margin-top:10px"><button class="btn sm" id="swide">Search from ${C(Math.min(a * 10, -100))} to ${C(Math.max(b * 10, 100))}</button></div>${rs.length ? '<span class="mut">Only this range was searched.</span>' : ''}`);
       $('#swide').addEventListener('click', () => { $('#sa').value = String(Math.min(a * 10, -100)); $('#sb').value = String(Math.max(b * 10, 100)); go(); });
     }catch(e){ out.innerHTML = `<span class="err">${esc(e.message)}</span>`; }

@@ -244,7 +244,7 @@ Every step is on its own line and every fraction is stacked (`js/fracview.js`). 
 ## Tools, solver and graph extras
 
 - **Calc** explains an error in plain words (which units do not match, which bracket is missing) and lists the variables and functions you defined.
-- **Equations with steps** (`js/eqsteps.js`): linear and quadratic equations, higher powers by whole and fractional roots, fractions, square roots, absolute values, powers with the unknown above, and logarithms. Roots are exact, values that are not allowed are listed, and every root is put back into the equation. Other equations are solved numerically.
+- **Equations with steps** (`js/eqsteps.js`): linear and quadratic equations, higher powers by whole and fractional roots, fractions, square roots, absolute values, powers with the unknown above, and logarithms. Roots are exact, values that are not allowed are listed, and every root is put back into the equation. Equations without an exact rule, such as x = cos(x), get Newton’s method written out (`js/newton.js`): the derivative, where the root is, every step and the check.
 - **Solve:** when no root is found it offers a range ten times wider; Taylor series of any order up to 8 with the Lagrange remainder and a check at a chosen x.
 - **Calculus** (`js/calcint.js`): the **Antiderivative** card works out an indefinite integral with every step written out — the power rule, standard forms, u-substitution, by parts (including the two-round e^(ax)·sin bx case), partial fractions (repeated quadratics too), trigonometric integrals, trigonometric, root, logarithm, exponential and half-angle substitutions, and the named special functions (erf, erfi, Si, Ci, Ei, li, Fresnel) where nothing elementary exists — and prints the rule it used, then checks the answer by differentiating it. An integral outside those rules says so rather than printing a guess. The **Numerical integration** card does the left, right and midpoint Riemann sums, the trapezoid rule and Simpson's rule with n as an input: it prints h, every partition point with f at that point, the sum put into its formula, and the result against the exact value. `integ(f, x)` in the Calculator returns the same antiderivative, and `riemann(f, x, a, b, n, left|right|mid)`, `trapz(f, x, a, b, n)` and `simpson(f, x, a, b, n)` give the sums there.
 - **Tools:** signed and unsigned range and two's complement steps, 5-variable K-map (two linked maps), measured values against the calculated ones with the error, `.xlsx` export (`js/xlsx.js`), separate electrical quantities, 5-band resistors, thermal voltage at any temperature.
@@ -366,6 +366,7 @@ node tests/calcmore.test.js # differential equations against Runge–Kutta, impr
 node tests/eqsteps.test.js # equations with steps: exact roots, refused roots, 300 random polynomials
 node tests/textbook.test.js # 302 answers from course sheets and textbooks
 node tests/course.test.js # beams, shafts, phase diagrams, Miller indices, fluid power, navigation
+node tests/newton.test.js     # Newton's steps and the integrals with roots of tan, 1 ± cos, 1 ± sin and quotients
 node tests/mechlearn.test.js # experiments against the calculators, lessons, questions, exam builder
 node tests/mechfig.test.js # machine-design drawings and their symbol tables
 node tests/ineq.test.js   # inequalities and general trigonometric solutions

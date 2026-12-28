@@ -68,7 +68,7 @@ function sheet(o){
       if (LIM[ty]) v[k] = readGrid(el); else if (ty === 'c') v[k] = el.checked; else { const x = parse(ty, el.value); if (x !== undefined && x !== '') v[k] = x; } });
     return v;
   }
-  const sumHTML = (it, a) => `<div class="ans">${it.sum.filter(([k]) => a[k] != null && !Number.isNaN(a[k])).map(s => `<div><span>${sub(s[1])}</span><b>${fmtV(a[s[0]], s).replace(/ <i>.*$/, '')}</b>${/ <i>/.test(fmtV(a[s[0]], s)) ? ` <i>${s[2]}</i>` : ''}</div>`).join('')}</div>`;
+  const sumHTML = (it, a) => `<div class="ans">${it.sum.filter(([k]) => a[k] != null && !Number.isNaN(a[k])).map(s => `<div><span>${sub(s[1])}</span><b>${fmtV(a[s[0]], s).replace(/ <i>.*$/, '')}</b>${/ <i>/.test(fmtV(a[s[0]], s)) ? ` <i>${s[2]}</i>` : ''}${/^N·mm$/.test(s[2]) && Math.abs(a[s[0]]) >= 1000 ? `<em class="alt">= ${f(a[s[0]] / 1000)} <i>N·m</i></em>` : ''}</div>`).join('')}</div>`;
   const stepsHTML = EC.sheet.steps;
   function solve(){
     const it = item();

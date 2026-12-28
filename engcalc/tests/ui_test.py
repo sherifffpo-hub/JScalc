@@ -794,6 +794,7 @@ def screens(browser, base):
     js = lambda q: pg.evaluate('q => document.querySelector(q).click()', q)  # the on-screen keypad may cover a button
     # solver: widen the range, Taylor with remainder
     go(pg, 'solve'); js('#v-solve [data-tab="eq"]'); pg.fill('#seq', 'e^(x/50) = 20'); js('#sgo'); check('solve: exact root with worked steps', '149.78' in pg.inner_text('#sout') and pg.locator('#seqst .st').count() >= 2, pg.inner_text('#sout')); pg.fill('#seq', 'x + e^(x/50) = 170'); pg.fill('#sa', '0'); pg.fill('#sb', '5'); js('#sgo'); check('solve: says no root here', 'No real root' in pg.inner_text('#sout')); js('#swide'); pg.wait_for_timeout(200); js('#swide'); pg.wait_for_timeout(300); check('solve: wider range finds it', '149.93' in pg.inner_text('#sout'), pg.inner_text('#sout'))
+    pg.fill('#seq', 'x = cos(x)'); js('#sgo'); check('solve: Newton’s steps', '0.7390851' in pg.inner_text('#seqst') and pg.locator('#seqst .frc').count() >= 4)
     js('#v-solve [data-tab="calc"]'); pg.fill('#sf', 'e^x'); pg.fill('#sx0', '0'); pg.select_option('#stn', '4'); pg.fill('#stx', '1'); js('#sgo'); t = pg.inner_text('#sout'); check('solve: Taylor and remainder', '5 non-zero terms' in t and '2.70833' in t and '0.00995' in t, t); check('solve: copy and print', pg.locator('#v-solve .shbar').is_visible())
     # tools
     tb = lambda k: js(f'#v-tools [data-tab="{k}"]')
@@ -894,6 +895,7 @@ def sheets(browser, base):
     pg.click('.mtx [data-ex=end]'); check('exam: mark and every question', '%' in pg.inner_text('.exmark') and pg.locator('.exr').count() == 5); pg.locator('.exr summary').first.click(); pg.wait_for_timeout(100); check('exam: right answer given', 'Right answer' in pg.inner_text('.exr >> nth=0'))
     pg.click('[data-mode=prog]'); check('progress: every topic', pg.locator('.mprow').count() == 10)
     pg.evaluate("() => EC.mech.open('spring', 'scheck')"); pg.click('[data-one=t]'); n0 = pg.locator('#mres .st:visible').count(); pg.click('[data-one=n]'); pg.click('[data-one=n]'); check('one step at a time', n0 == 0 and pg.locator('#mres .st:visible').count() == 2); pg.click('[data-one=a]'); check('all steps', pg.locator('#mres .st:visible').count() > 3); pg.click('[data-one=t]')
+    pg.evaluate("() => { const M = EC.sheets.materials; EC.go('materials'); M.solveWith('beam', 'beam', {...M.P.beam.items.find(i => i.id === 'beam').ex[0][1]}); }"); pg.wait_for_timeout(250); check('large numbers: gaps by style only, and N·m beside N·mm', pg.locator('#v-materials .msum .dg3').count() >= 1 and '5000000' in pg.inner_text('#v-materials .msum') and 'N·m' in pg.inner_text('#v-materials .msum .alt'), pg.inner_text('#v-materials .msum')[:200])
     go(pg, 'practice'); pg.click('[data-pm=exam]'); pg.click('#prex [data-ex=go]'); check('practice: exam over all subjects', pg.locator('#prex .exdot').count() == 10); pg.click('[data-pm=one]'); check('practice: back to single questions', pg.locator('#prq .prc').is_visible())
     # linear algebra: grid of cells, sizes, paste; links from Solve
     go(pg, 'calculus'); pg.evaluate("() => EC.sheets.calculus.solveWith('ode', 'o1', {...EC.sheets.calculus.P.ode.items[0].ex[0][1]})")

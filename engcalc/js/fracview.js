@@ -181,6 +181,13 @@ function fracify(el){
     if (K.every(k => INLINE.includes(k.tagName)) && !e.querySelector(busy + ',.frc,table,div,p')){ const h = e.innerHTML, n = inner(parse(h)); if (n.includes('class="frc"') && n !== h){ e.innerHTML = n; done = true; } return; }
     [...e.childNodes].forEach(n => { if (n.nodeType === 3 && /[\/÷]/.test(n.nodeValue)){ const h = fracHTML(n.nodeValue); if (h.includes('class="frc"')){ const sp = document.createElement('span'); sp.className = 'frw'; sp.innerHTML = h; n.replaceWith(sp); done = true; } } else walk(n); }); };
   walk(el); return done; }
+// 1200000 is read as 1 200 000: small gaps by style only, so the text itself (copying, searching) stays the same
+const BIG = '#v-mech .msum, #v-materials .msum, #v-mecha .msum, #v-electrical .msum, #v-mech .eout, #v-materials .eout, #v-mecha .eout, #v-electrical .eout, #v-elec .eout, #v-practice .prq, #v-practice .prans, #v-mech .mwork';
+function group(el){
+  const W = document.createTreeWalker(el, 4, {acceptNode: n => /\d{5}/.test(n.nodeValue) && !n.parentElement.closest('svg,code,pre,textarea,input,.mono,.dgr') ? 1 : 2}), L = []; while (W.nextNode()) L.push(W.currentNode);
+  L.forEach(n => { const h = groupText(n.nodeValue); if (h){ const s = document.createElement('span'); s.className = 'dgr'; s.innerHTML = h; n.replaceWith(s); } });
+}
+const groupText = t => { let hit = false; const h = esc(t).replace(/(^|[^\d.\w])(\d{5,})(?![\d\w])/g, (m, a, d) => { hit = true; return a + d.replace(/\B(?=(\d{3})+$)/g, '\u0000').split('\u0000').map((x, i) => i ? `<span class="dg3">${x}</span>` : x).join(''); }); return hit ? h : ''; };
 // every solution on the site: watched, so new answers get the same layout. ROWS are lines of working, WATCH everything else that shows results
 const ROWS = '.eq, .mgl dd, .mgt, ol.stl > li, #nsug ol > li, #hist .x', WATCH = '#hist .a, #cprev, .res, .eout, .eans, .msum, .nsh, .nsr, #nsug ol, .prq, .prans, #clout, .clcalc';
 function watch(){
@@ -190,6 +197,7 @@ function watch(){
     pend = false; let hist = false; const skip = el => el.closest('#v-db,#v-lab,#v-dev,[data-nofrac]');
     document.querySelectorAll(ROWS).forEach(el => { if (fresh(el) && !skip(el)){ if (lines(el) && el.closest('#hist')) hist = true; mark(el); } });
     document.querySelectorAll(WATCH).forEach(el => { if (fresh(el) && !skip(el)){ if (fracify(el) && el.closest('#hist')) hist = true; mark(el); } });
+    document.querySelectorAll(BIG).forEach(group);
     // the answers got taller: keep the newest one in view
     if (hist){ const h = document.getElementById('hist'); if (h) h.scrollTop = h.scrollHeight; }
   };
