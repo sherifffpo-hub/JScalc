@@ -293,7 +293,7 @@ eq('too few arguments', err('int f(int a, int b){ return a; }\nvoid setup(){ f(1
 eq('unknown method', err('void setup(){ Serial.blink(); }\nvoid loop(){}'), ["'class Serial' has no member named 'blink'", 1]);
 eq('break outside loop', err('void setup(){ break; }\nvoid loop(){}'), ['break statement not within loop or switch', 1]);
 eq('unterminated string', err('void setup(){ Serial.print("abc); }\nvoid loop(){}'), ['missing terminating " character', 1]);
-eq('own class explained', err('class Foo { };\nvoid setup(){}\nvoid loop(){}')[0].includes('classes are not supported'), true);
+eq('own class compiles', err('class Foo { };\nvoid setup(){}\nvoid loop(){}'), null);
 eq('duplicate case', err('void setup(){ switch (1) { case 1: break; case 1: break; } }\nvoid loop(){}'), ['duplicate case value', 1]);
 eq('missing closing brace', err('void setup(){\n  int a = 1;\nvoid loop(){}'), ["a function-definition is not allowed here: is a '}' missing before 'loop'?", 3]);
 eq('scoped enum and enum class', prints('Mode m = Mode::FAST; Serial.println(m);', 'enum class Mode { SLOW, FAST };'), ['1']);

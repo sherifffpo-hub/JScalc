@@ -64,8 +64,7 @@ function fmt(v, tag, arg){
     case 'i': return fmtI(v, arg);
     case 'f': return ff(v, arg);
     case 'c': return arg !== undefined ? fmtI(v, arg) : String.fromCharCode(v & 255);
-    case 's': return String(v);
-    case 'a': return cs(v);
+    case 's': case 'a': return cs(v);
     case 'w': return String.fromCharCode(v & 255);
     default: return String(v);
   }
@@ -73,20 +72,113 @@ function fmt(v, tag, arg){
 /* ---------- text helpers for char arrays ---------- */
 function cs(x){
   if (typeof x === 'string') return x;
-  if (!x || x.length === undefined) return String(x);
-  let s = ''; for (let i = 0; i < x.length && x[i]; i++) s += String.fromCharCode(x[i] & 255);
-  return s;
+  if (x === null || x === undefined) return '';
+  if (x instanceof Ptr) return typeof x.a === 'string' ? x.a.slice(x.i) : cz(x.a, x.i);
+  if (x.length === undefined) return String(x);
+  return cz(x, 0);
 }
+function cz(a, i){ let s = ''; for (const n = a.length; i < n && a[i]; i++) s += String.fromCharCode(a[i] & 255); return s; }
 function ci(x, i){
+  if (x instanceof Ptr){ i += x.i; x = x.a; }
   if (typeof x === 'string') return i < x.length ? (x.charCodeAt(i) << 24 >> 24) : 0;
   return x[i] || 0;
 }
+function sci(x, i, v){
+  if (x instanceof Ptr){ i += x.i; x = x.a; }
+  if (x === null || x === undefined) throw new Error('a null pointer was used');
+  if (typeof x === 'string') throw new Error('writing into a text in quotes: copy it to a char array first');
+  x[i] = v; return v;
+}
 function putStr(dst, s, max){
-  const n = Math.min(s.length, dst.length - 1, max === undefined ? Infinity : max - 1);
-  for (let i = 0; i < n; i++) dst[i] = s.charCodeAt(i);
-  if (n >= 0 && n < dst.length) dst[n] = 0;
+  let o = 0; if (dst instanceof Ptr){ o = dst.i; dst = dst.a; }
+  if (dst === null || typeof dst === 'string') sci(dst, 0, 0);
+  const n = Math.min(s.length, dst.length - 1 - o, max === undefined ? Infinity : max - 1);
+  for (let i = 0; i < n; i++) dst[o + i] = s.charCodeAt(i);
+  if (n >= 0 && o + n < dst.length) dst[o + n] = 0;
   return s.length;
 }
+/* ---------- pointers ---------- */
+// a pointer is an array and an index into it; for &object.field the "array" is the object and the index is the field's name.
+// a pointer to an object is the object itself: objects that sit in an array know it ($a) and their place in it ($i)
+class Ptr {
+  constructor(a, i){ this.a = a; this.i = i; }
+  get v(){ return typeof this.a === 'string' ? ci(this.a, this.i) : this.a[this.i]; }
+  set v(x){ if (typeof this.a === 'string') sci(this.a, this.i, x); else this.a[this.i] = x; }
+}
+const ptr = (a, i) => new Ptr(a, i);
+const tp = x => x === null || x instanceof Ptr || typeof x === 'object' && x.length === undefined ? x : new Ptr(x, 0);
+const padd = (p, n) => { if (p === null) throw new Error('arithmetic on a null pointer'); if (p instanceof Ptr) return new Ptr(p.a, typeof p.i === 'string' ? (n ? NaN : p.i) : p.i + n); return new Ptr(p, n); };
+const endOf = a => a.$end || (a.$end = {$a: a, $i: a.length});
+const a0 = a => a.length ? a[0] : endOf(a);
+const el = (a, i) => a[i] || endOf(a);
+function at(p, n){ if (n === 0) return p; if (p === null) throw new Error('a null pointer was used'); if (!p.$a) throw new Error('a pointer to a single object cannot step to another one'); const q = p.$a[p.$i + n]; if (q) return q; if (p.$i + n === p.$a.length) return endOf(p.$a); throw new Error('a pointer went outside its array'); }
+const baseIdx = p => p instanceof Ptr ? [p.a, p.i] : p && p.$a ? [p.$a, p.$i] : [p, 0];
+function pcmp(p, q){ // 0 when both point to the same place
+  if (p === q) return 0; if (p === null) return -1; if (q === null) return 1;
+  const [a, i] = baseIdx(p), [b, j] = baseIdx(q); if (a === b) return i === j ? 0 : i < j ? -1 : 1;
+  if (a && b && a.$src && b.$src) return pcmp(a.$src, b.$src);
+  return pid(p) - pid(q);
+}
+function pdiff(p, q){ const [a, i] = baseIdx(p), [b, j] = baseIdx(q); if (a !== b) throw new Error('subtracting pointers into different arrays'); return i - j; }
+const IDS = new WeakMap(), BYID = new Map(); let nextId = 0x100;
+function pid(p){ if (p === null || p === undefined) return 0; const [a, i] = baseIdx(p); if (typeof a !== 'object' && typeof a !== 'function') return 0x40 + (typeof i === 'number' ? i : 0); if (!IDS.has(a)){ IDS.set(a, nextId); nextId += Math.max(2, ((a.byteLength || (a.length || 1) * 2) + 1) & ~1); } const id = (IDS.get(a) + (typeof i === 'number' ? i * (a.BYTES_PER_ELEMENT ? Math.min(4, a.BYTES_PER_ELEMENT) : 2) : 0)) & 65535; BYID.set(id, p); return id; }
+/* ---------- how values lie in memory (EEPROM.put, memcpy, casts to byte*) ---------- */
+const TS1 = {bool: 1, char: 1, schar: 1, uchar: 1, int: 2, uint: 2, long: 4, ulong: 4, float: 4, ptr: 2, str: 6, String: 6};
+const kindOf = a => a.$kind || (a instanceof Int8Array ? 'char' : a instanceof Uint8Array ? 'uchar' : a instanceof Int16Array ? 'int' : a instanceof Uint16Array ? 'uint' : a instanceof Int32Array ? 'long' : a instanceof Uint32Array ? 'ulong' : a instanceof Float64Array ? 'float' : typeof a === 'string' ? 'char' : 'ptr');
+const laySize = L => typeof L === 'string' ? TS1[L] : L.n !== undefined ? L.n * laySize(L.of) : L.size || (L.size = Math.max(1, L.s.reduce((x, f) => x + laySize(f[1]), 0)));
+function ser(L, v, D, o){ // value -> bytes in the DataView D at o
+  if (typeof L === 'string') switch (L){
+    case 'int': case 'uint': D.setUint16(o, v & 65535, true); return; case 'long': case 'ulong': D.setUint32(o, v >>> 0, true); return; case 'float': D.setFloat32(o, v, true); return;
+    case 'ptr': D.setUint16(o, pid(v), true); return; case 'str': case 'String': throw new Error('a String has no fixed bytes: use a char array'); default: D.setUint8(o, v & 255); return;
+  }
+  if (L.n !== undefined){ const flat = a => Array.isArray(a) && L.d && L.d.length > 1 ? a.flatMap(x => Array.isArray(x) || ArrayBuffer.isView(x) ? [...x] : [x]) : a, a = L.d && L.d.length > 2 ? v.flat(9) : flat(v), k = laySize(L.of); for (let i = 0; i < L.n; i++) ser(L.of, a[i], D, o + i * k); return; }
+  for (const [f, l] of L.s){ ser(l, v[f], D, o); o += laySize(l); }
+}
+function des(L, D, o, old){ // bytes -> value; arrays and structs are filled in place
+  if (typeof L === 'string') switch (L){
+    case 'bool': return D.getUint8(o) ? 1 : 0; case 'char': case 'schar': return D.getInt8(o); case 'uchar': return D.getUint8(o); case 'int': return D.getInt16(o, true); case 'uint': return D.getUint16(o, true);
+    case 'long': return D.getInt32(o, true); case 'ulong': return D.getUint32(o, true); case 'float': return D.getFloat32(o, true); case 'ptr': { const id = D.getUint16(o, true); return id ? BYID.get(id) || null : null; } default: throw new Error('a String has no fixed bytes: use a char array');
+  }
+  if (L.n !== undefined){ const k = laySize(L.of); let c = 0; const fill = (a, d) => { for (let i = 0; i < a.length; i++){ if (d < (L.d ? L.d.length : 1) - 1) fill(a[i], d + 1); else { const x = des(L.of, D, o + c++ * k, a[i]); if (typeof L.of === 'string') a[i] = x; } } }; fill(old, 0); return old; }
+  for (const [f, l] of L.s){ const x = des(l, D, o, old[f]); if (typeof l === 'string') old[f] = x; o += laySize(l); }
+  return old;
+}
+// the bytes behind a pointer: rd(k) and wr(k, value)
+function bytesOf(p){
+  if (p === null || p === undefined) throw new Error('a null pointer was used');
+  if (p.$raw) p = rawAs(p, 'uchar');
+  if (p instanceof Ptr && p.a.$raw) p = rawAs(p.a, 'uchar');
+  if (p.length !== undefined) p = new Ptr(p, 0);
+  let L, get, set;
+  if (p instanceof Ptr){
+    if (typeof p.i === 'string'){ const f = p.a.$lay.s.find(x => x[0] === p.i); L = f ? f[1] : 'ptr'; get = k => k ? 0 : p.a[p.i]; set = (k, v) => { if (!k) p.a[p.i] = v; }; }
+    else { L = kindOf(p.a); if (typeof p.a === 'string'){ get = k => ci(p.a, p.i + k); set = () => sci(p.a, 0, 0); } else { get = k => p.a[p.i + k] || 0; set = (k, v) => { p.a[p.i + k] = v; }; } }
+  } else { L = p.$lay; get = k => at(p, k); set = () => {}; }
+  const n = laySize(L), D = new DataView(new ArrayBuffer(n));
+  return {rd(k){ const e = Math.floor(k / n); ser(L, get(e), D, 0); return D.getUint8(k - e * n); }, wr(k, v){ const e = Math.floor(k / n); ser(L, get(e), D, 0); D.setUint8(k - e * n, v & 255); const x = des(L, D, 0, get(e)); if (typeof L === 'string') set(e, x); }};
+}
+function rawAs(r, kind){ if (!r.typed){ const n = Math.max(1, Math.floor(r.$raw / TS1[kind])); r.typed = new Ptr(arr(kind, [n], null, null), 0); } return r.typed; }
+const PLAIN = {schar: 'char', bool: 'uchar', str: 'ptr'};
+// (type*)p: the same memory seen as another type of number
+function pcast(p, kind){
+  if (p === null) return null;
+  const r = p.$raw ? p : p instanceof Ptr && p.a.$raw ? p.a : null; if (r) return rawAs(r, kind);
+  p = tp(p); const k = x => PLAIN[x] || x;
+  if (p instanceof Ptr && typeof p.i === 'number' && k(kindOf(p.a)) === k(kind)) return p;
+  const B = bytesOf(p), n = TS1[kind], D = new DataView(new ArrayBuffer(4));
+  const a = new Proxy({}, {
+    get(_, q){ if (q === '$kind') return kind; if (q === 'length') return 1e9; if (q === '$src') return p; const i = +q; if (typeof q === 'symbol' || isNaN(i)) return undefined; for (let j = 0; j < n; j++) D.setUint8(j, B.rd(i * n + j)); return des(kind, D, 0); },
+    set(_, q, v){ const i = +q; ser(kind, v, D, 0); for (let j = 0; j < n; j++) B.wr(i * n + j, D.getUint8(j)); return true; }
+  });
+  return new Ptr(a, 0);
+}
+// (Struct*)p, also for memory from malloc()
+function pcs(p, K, size){ if (p === null) return null; const r = p.$raw ? p : null; if (r){ if (!r.typed) r.typed = arr('obj', [Math.max(1, Math.floor(r.$raw / size))], null, () => new K()); return a0(r.typed); } if (p instanceof Ptr) throw new Error('bytes cannot be read as a struct through a pointer here: use memcpy()'); return p; }
+function memcpy(d, s, n){ const S = bytesOf(s), b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = S.rd(i); const D = bytesOf(d); for (let i = 0; i < n; i++) D.wr(i, b[i]); }
+function memset(d, v, n){ const p = tp(d); if (p instanceof Ptr && typeof p.i === 'number' && ArrayBuffer.isView(p.a) && (p.a.BYTES_PER_ELEMENT === 1 || !v)){ const k = Math.min(p.a.length, p.i + Math.floor(n / TS1[kindOf(p.a)])); for (let i = p.i; i < k; i++) p.a[i] = v; return; } const D = bytesOf(p); for (let i = 0; i < n; i++) D.wr(i, v); }
+// an array handed to a library: the array itself, or the rest of it from the pointer on
+function raw(p){ if (!(p instanceof Ptr)) return p; if (p.i === 0) return p.a; if (typeof p.a === 'string') return p.a.slice(p.i); if (ArrayBuffer.isView(p.a)) return p.a.subarray(p.i); return p; }
+function cpa(d, s, f){ for (let i = 0; i < d.length; i++){ if (Array.isArray(d[i]) || ArrayBuffer.isView(d[i])) cpa(d[i], s[i], f); else if (f) f(d[i], s[i]); else d[i] = s[i]; } return d; }
 const KIND = {bool: Uint8Array, char: Int8Array, schar: Int8Array, uchar: Uint8Array, int: Int16Array, uint: Uint16Array, long: Int32Array, ulong: Uint32Array, float: Float64Array};
 function arr(kind, dims, init, mk){
   const build = (d, data) => {
@@ -94,7 +186,8 @@ function arr(kind, dims, init, mk){
     if (d === dims.length - 1){
       let a;
       if (KIND[kind]) a = new KIND[kind](n);
-      else { a = new Array(n); for (let i = 0; i < n; i++) a[i] = kind === 'str' ? '' : mk ? mk() : 0; }
+      else { a = new Array(n); const k0 = data ? data.length : 0; for (let i = 0; i < n; i++) a[i] = i < k0 ? data[i] : mk ? mk() : kind === 'str' ? '' : null;
+        if (kind === 'obj') a.forEach((o, i) => { Object.defineProperty(o, '$a', {value: a, writable: true, configurable: true}); Object.defineProperty(o, '$i', {value: i, writable: true, configurable: true}); }); return a; }
       if (typeof data === 'string'){ for (let i = 0; i < data.length && i < n; i++) a[i] = data.charCodeAt(i); }
       else if (data) for (let i = 0; i < data.length && i < n; i++) a[i] = data[i];
       return a;
@@ -104,12 +197,6 @@ function arr(kind, dims, init, mk){
     return out;
   };
   return build(0, init);
-}
-function clone(o){
-  if (o === null || typeof o !== 'object') return o;
-  if (ArrayBuffer.isView(o)) return o.slice();
-  if (Array.isArray(o)) return o.map(clone);
-  const r = {}; for (const k in o) r[k] = clone(o[k]); return r;
 }
 function sprintf(dst, max, f, args){
   f = cs(f); let out = '', k = 0;
@@ -130,7 +217,7 @@ function sprintf(dst, max, f, args){
       case 'x': case 'X': s = (long ? v >>> 0 : v & 65535).toString(16); if (conv === 'X') s = s.toUpperCase(); if (flags.includes('#') && v) s = '0' + conv + s; break;
       case 'o': s = (long ? v >>> 0 : v & 65535).toString(8); break;
       case 'c': s = String.fromCharCode(v & 255); break;
-      case 's': s = a[1] === 's' ? String(v) : cs(v); if (pr !== undefined) s = s.slice(0, +pr); break;
+      case 's': s = cs(v); if (pr !== undefined) s = s.slice(0, +pr); break;
       case 'p': s = '0x' + (v & 65535).toString(16); break;
       default: s = '?';               // the Arduino (AVR) sprintf has no %f: it prints '?'
     }
@@ -162,6 +249,8 @@ const Sm = {
 };
 Sm.toDouble = Sm.toFloat;
 const CT = (re) => c => re.test(String.fromCharCode(c & 255)) ? 1 : 0;
+
+const isGen = g => !!g && typeof g === 'object' && typeof g.next === 'function' && typeof g[Symbol.iterator] === 'function';
 
 /* ============================== runtime ============================== */
 function create(prog, hooks){
@@ -250,8 +339,7 @@ function create(prog, hooks){
     const sb = $.b, ss = sleeping, sw = wake;
     try {
       $.b = SLICE;
-      if (I.gen){ const g = I.fn(); for (let k = 0; k < 50; k++){ $.b = SLICE; if (g.next().done) break; } sleeping = ss; wake = sw; }
-      else I.fn();
+      const g = I.fn(); if (isGen(g)){ for (let k = 0; k < 50; k++){ $.b = SLICE; if (g.next().done) break; } sleeping = ss; wake = sw; }
     } catch (e){ fail(e); }
     $.b = sb;
   }
@@ -275,25 +363,59 @@ function create(prog, hooks){
     toupper: c => (c >= 97 && c <= 122) ? c - 32 : c, tolower: c => (c >= 65 && c <= 90) ? c + 32 : c,
     strlen: s => cs(s).length, strcmp: (a, b) => { a = cs(a); b = cs(b); return a < b ? -1 : a > b ? 1 : 0; },
     strcasecmp: (a, b) => $.strcmp(cs(a).toLowerCase(), cs(b).toLowerCase()), strncmp: (a, b, n) => $.strcmp(cs(a).slice(0, n), cs(b).slice(0, n)),
-    strcpy: (d, s) => { putStr(d, cs(s)); }, strncpy: (d, s, n) => { const x = cs(s).slice(0, n); for (let i = 0; i < n && i < d.length; i++) d[i] = i < x.length ? x.charCodeAt(i) : 0; },
-    strcat: (d, s) => { putStr(d, cs(d) + cs(s)); }, strncat: (d, s, n) => { putStr(d, cs(d) + cs(s).slice(0, n)); },
+    strcpy: (d, s) => { putStr(d, cs(s)); return d; }, strncpy: (d, s, n) => { const x = cs(s).slice(0, n), p = tp(d); for (let i = 0; i < n && p.i + i < p.a.length; i++) sci(p, i, i < x.length ? x.charCodeAt(i) : 0); return d; },
+    strcat: (d, s) => { putStr(d, cs(d) + cs(s)); return d; }, strncat: (d, s, n) => { putStr(d, cs(d) + cs(s).slice(0, n)); return d; },
+    strchr: (s, c) => { const k = c & 255 ? cs(s).indexOf(String.fromCharCode(c & 255)) : cs(s).length; return k < 0 ? null : padd(s, k); }, strrchr: (s, c) => { const k = cs(s).lastIndexOf(String.fromCharCode(c & 255)); return k < 0 ? null : padd(s, k); },
+    strstr: (s, x) => { const k = cs(s).indexOf(cs(x)); return k < 0 ? null : padd(s, k); }, strpbrk: (s, x) => { const t = cs(s), q = cs(x); for (let i = 0; i < t.length; i++) if (q.includes(t[i])) return padd(s, i); return null; },
+    strtok(s, d){ d = cs(d); if (s === null) s = $.tokAt || null; if (s === null) return null; let k = 0, c; while ((c = ci(s, k)) && d.includes(String.fromCharCode(c & 255))) k++; if (!c){ $.tokAt = null; return null; } const st = padd(s, k); while ((c = ci(s, k)) && !d.includes(String.fromCharCode(c & 255))) k++; if (c){ sci(s, k, 0); $.tokAt = padd(s, k + 1); } else $.tokAt = null; return st; },
+    strtol(s, e, b){ const t = cs(s), m = (b === 16 ? /^\s*[-+]?(0[xX])?[0-9a-fA-F]+/ : b === 2 ? /^\s*[-+]?[01]+/ : b === 8 ? /^\s*[-+]?[0-7]+/ : b === 0 ? /^\s*[-+]?(0[xX][0-9a-fA-F]+|\d+)/ : /^\s*[-+]?\d+/).exec(t); if (e) e.v = padd(s, m ? m[0].length : 0); if (!m) return 0; const x = m[0].trim(), v = parseInt(x, b || (/0[xX]/.test(x) ? 16 : 10)); return Math.max(-2147483648, Math.min(2147483647, v)); },
+    strtoul: (s, e, b) => { const v = $.strtol(s, e, b), m = parseInt(cs(s), b || 10); return (v === 2147483647 ? Math.min(m, 4294967295) : v) >>> 0; },
+    sscanf(s, f, out){ s = cs(s); f = cs(f); let i = 0, k = 0, n = 0; const sp = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+      while (k < f.length){ if (/\s/.test(f[k])){ sp(); k++; continue; } if (f[k] !== '%'){ if (s[i] !== f[k]) return n; i++; k++; continue; }
+        const m = /^%(\*)?(\d*)(h|l)?([dixucsf%]|\[\^?\]?[^\]]*\])/.exec(f.slice(k)); if (!m) return n; k += m[0].length; const w = m[2] ? +m[2] : 1e9, c = m[4];
+        if (c === 'f') return n;   // scanf on the AVR has no %f
+        if (c !== 'c' && c[0] !== '[') sp(); const re = c === 'c' ? /^[\s\S]/ : c === 's' ? /^\S+/ : c === 'x' ? /^[-+]?(0[xX])?[0-9a-fA-F]+/ : c[0] === '[' ? new RegExp('^' + c.replace(/\\/g, '\\\\') + '+') : /^[-+]?\d+/, g = re.exec(s.slice(i, i + w));
+        if (!g) return i >= s.length && !n ? -1 : n; i += g[0].length; if (m[1]) continue; const p = out[n++]; if (c === 's' || c[0] === '[') putStr(p, g[0]); else p.v = c === 'c' ? g[0].charCodeAt(0) : parseInt(g[0], c === 'x' ? 16 : 10); }
+      return n; },
     atoi: s => Sm.toInt(cs(s)) << 16 >> 16, atol: s => Sm.toInt(cs(s)), atof: s => Sm.toFloat(cs(s)), strtod: s => Sm.toFloat(cs(s)),
     itoa: (v, d, b) => { putStr(d, b === 10 || !b ? String(v) : ((b === 10 ? v : v & 65535) >>> 0).toString(b)); },
     ltoa: (v, d, b) => { putStr(d, b === 10 || !b ? String(v) : (v >>> 0).toString(b)); },
     utoa: (v, d, b) => { putStr(d, (v >>> 0).toString(b || 10)); },
     dtostrf: (v, w, p, d) => { let s = ff(v, p); s = w < 0 ? s.padEnd(-w) : s.padStart(w); putStr(d, s); },
-    memset: (d, v, n) => { for (let i = 0; i < n && i < d.length; i++) d[i] = v; },
     S: (v, kind, x) => kind === 'f' ? ff(v, x === undefined ? 2 : x) : fmtI(v, x).toLowerCase(),
-    ff, cs, ci, arr, clone, sprintf, Sm
+    ff, cs, ci, sci, arr, sprintf, Sm, P: ptr, tp, padd, a0, el, at, pcmp, pdiff, pid, pcast, pcs, raw, cpa, memcpy, memmove: memcpy, memcpy_P: memcpy, memset, rp: r => r instanceof Ptr ? r : new Ptr(r, 'v'), ok: f => f && f.ok ? !!f.ok() : f !== null,
+    memcmp: (a, b, n) => { const A = bytesOf(a), B = bytesOf(b); for (let i = 0; i < n; i++){ const d = A.rd(i) - B.rd(i); if (d) return d; } return 0; },
+    malloc: n => { $.heap(n, 1); return {$raw: n}; }, free(){}, freeMemory: () => 1400,
+    heap(n, size){ if (n < 0 || n * size > 2048) throw new Error(`not enough memory: ${n * size} bytes asked for, the Uno has 2048`); return n; }
   });
+  for (const f of ['strcpy', 'strcat', 'strcmp', 'strlen', 'strncpy']) $[f + '_P'] = $[f];
+  for (const f of ['sqrt', 'sin', 'cos', 'tan', 'atan', 'fabs', 'floor', 'ceil', 'exp', 'log', 'log10', 'pow', 'atan2', 'fmod']) $[f + 'f'] = $[f];
+  Object.assign($, {_BV: b => 1 << b, sei: () => $.interrupts(), cli: () => $.noInterrupts(), wdt_reset(){}, wdt_enable(){}, set_sleep_mode(){}, _delay_ms: n => $.delay(n), _delay_us: n => $.delayMicroseconds(n),
+    _rtcstart: () => { const d = hooks.now ? hooks.now() : new Date(); return Math.floor(d.getTime() / 1000 - d.getTimezoneOffset() * 60 - rt.t / 1e6) >>> 0; },
+    // a function reached through a pointer, or run where nothing can wait (before setup(), in an interrupt)
+    *icall(f, a){ if (f === null) throw new Error('a null function pointer was called'); const r = f(...a); return isGen(r) ? yield* r : r; },
+    run(g){ if (!isGen(g)) return g; const s = [sleeping, wake]; for (let k = 0; k < 1e6; k++){ sleeping = false; $.b = SLICE; const r = g.next(); if (r.done){ [sleeping, wake] = s; return r.value; } if (sleeping) rt.t = Math.max(rt.t, wake); else rt.t += SLICE; } throw new Error('a constructor or an interrupt never ends'); },
+    *dall(p, D){ if (p === null) return; const a = p.$a || [p]; for (let i = a.length - 1; i >= 0; i--){ const r = a[i].$d ? a[i].$d(a[i]) : D(a[i]); if (isGen(r)) yield* r; } },
+    // PORTB is pins 8–13, PORTC is A0–A5, PORTD is pins 0–7
+    port(n, v){
+      const L = n[n.length - 1], lo = L === 'B' ? 8 : L === 'C' ? 14 : 0, cnt = L === 'D' ? 8 : 6, t = n.slice(0, -1); let x = 0;
+      for (let i = 0; i < cnt; i++){
+        const p = lo + i, P = pins[p], b = t === 'PIN' ? level(p) : t === 'DDR' ? +(P.mode === 1) : P.mode === 1 ? P.out : +(P.mode === 2);
+        if (v === undefined){ if (b) x |= 1 << i; continue; }
+        const w = (v >> i) & 1;
+        if (t === 'DDR'){ if (w !== b){ if (w){ P.out = +(P.mode === 2); P.mode = 1; } else { P.pwm = null; P.mode = P.out ? 2 : 0; } } }
+        else if (t === 'PORT'){ if (w !== b) $.digitalWrite(p, w); }
+        else if (w) $.digitalWrite(p, P.mode === 1 ? 1 - P.out : +(P.mode !== 2));
+      }
+      return v === undefined ? x : v & 255;
+    }});
   $.toUpperCase = $.toupper; $.toLowerCase = $.tolower;
   $.isdigit = $.isDigit; $.isalpha = $.isAlpha; $.isalnum = $.isAlphaNumeric; $.isspace = $.isSpace; $.isupper = $.isUpperCase; $.islower = $.isLowerCase; $.ispunct = $.isPunct; $.isxdigit = $.isHexadecimalDigit; $.isprint = $.isPrintable;
 
   /* ---------- Serial ---------- */
-  const rx = [];
   let txFree = 0;
   const SER = {
-    baud: 0, timeout: 1000,
+    rx: [], baud: 0, timeout: 1000,
     begin(b){ this.baud = b || 9600; },
     end(){ this.baud = 0; },
     send(s){
@@ -312,31 +434,34 @@ function create(prog, hooks){
     },
     print(v, tag, a){ return v === undefined ? 0 : this.send(fmt(v, tag, a)); },
     println(v, tag, a){ return this.send((v === undefined ? '' : fmt(v, tag, a)) + '\r\n'); },
-    write(v, tag, n){ if (tag === 'a' && n !== undefined) return this.send(cs(v).slice(0, n)); return this.send(fmt(v, tag === 'i' ? 'w' : tag)); },
-    available: () => rx.length,
+    write(v, tag, n){ if (n !== undefined && (tag === 'a' || tag === 's')){ const p = tp(v); let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(ci(p, i) & 255); return this.send(s); } return this.send(fmt(v, tag === 'i' ? 'w' : tag)); },
+    available(){ return this.rx.length; },
     availableForWrite: () => 63,
-    read: () => rx.length ? rx.shift() : -1,
-    peek: () => rx.length ? rx[0] : -1,
+    read(){ return this.rx.length ? this.rx.shift() : -1; },
+    peek(){ return this.rx.length ? this.rx[0] : -1; },
     flush(){}, setTimeout(ms){ this.timeout = ms; },
-    *waitByte(){ const end = nowUs() + this.timeout * 1000; while (!rx.length){ if (nowUs() >= end) return -1; sleepUntil(Math.min(end, nowUs() + 1000)); yield 1; } return rx.shift(); },
-    *peekWait(){ const end = nowUs() + this.timeout * 1000; while (!rx.length){ if (nowUs() >= end) return -1; sleepUntil(Math.min(end, nowUs() + 1000)); yield 1; } return rx[0]; },
+    *waitByte(){ const end = nowUs() + this.timeout * 1000; while (!this.rx.length){ if (nowUs() >= end) return -1; sleepUntil(Math.min(end, nowUs() + 1000)); yield 1; } return this.rx.shift(); },
+    *peekWait(){ const end = nowUs() + this.timeout * 1000; while (!this.rx.length){ if (nowUs() >= end) return -1; sleepUntil(Math.min(end, nowUs() + 1000)); yield 1; } return this.rx[0]; },
     *parseNum(float){
       let c;
-      for (;;){ c = yield* this.peekWait(); if (c < 0) return 0; if (c === 45 || (c >= 48 && c <= 57) || (float && c === 46)) break; rx.shift(); }
+      for (;;){ c = yield* this.peekWait(); if (c < 0) return 0; if (c === 45 || (c >= 48 && c <= 57) || (float && c === 46)) break; this.rx.shift(); }
       let s = '';
-      for (;;){ c = yield* this.peekWait(); if (c < 0) break; if ((c >= 48 && c <= 57) || (c === 45 && !s) || (float && c === 46 && !s.includes('.'))){ s += String.fromCharCode(c); rx.shift(); } else break; }
+      for (;;){ c = yield* this.peekWait(); if (c < 0) break; if ((c >= 48 && c <= 57) || (c === 45 && !s) || (float && c === 46 && !s.includes('.'))){ s += String.fromCharCode(c); this.rx.shift(); } else break; }
       return float ? (parseFloat(s) || 0) : (parseInt(s, 10) | 0 || 0);
     },
     *parseInt(){ return yield* this.parseNum(false); },
     *parseFloat(){ return yield* this.parseNum(true); },
     *readString(){ let s = ''; for (;;){ const c = yield* this.waitByte(); if (c < 0) return s; s += String.fromCharCode(c); } },
     *readStringUntil(t){ let s = ''; for (;;){ const c = yield* this.waitByte(); if (c < 0 || c === (t & 255)) return s; s += String.fromCharCode(c); } },
-    *readBytes(buf, n){ let k = 0; while (k < n && k < buf.length){ const c = yield* this.waitByte(); if (c < 0) break; buf[k++] = c; } return k; },
-    *readBytesUntil(t, buf, n){ let k = 0; while (k < n && k < buf.length){ const c = yield* this.waitByte(); if (c < 0 || c === (t & 255)) break; buf[k++] = c; } return k; },
+    *readBytes(buf, n){ buf = raw(buf); let k = 0; while (k < n && k < buf.length){ const c = yield* this.waitByte(); if (c < 0) break; buf[k++] = c; } return k; },
+    *readBytesUntil(t, buf, n){ buf = raw(buf); let k = 0; while (k < n && k < buf.length){ const c = yield* this.waitByte(); if (c < 0 || c === (t & 255)) break; buf[k++] = c; } return k; },
     *find(x){ x = cs(x); let i = 0; for (;;){ const c = yield* this.waitByte(); if (c < 0) return 0; i = c === x.charCodeAt(i) ? i + 1 : (c === x.charCodeAt(0) ? 1 : 0); if (i === x.length) return 1; } }
   };
   $.Serial = SER;
-  rt.serialIn = s => { for (let i = 0; i < s.length; i++) rx.push(s.charCodeAt(i) & 255); };
+  rt.serialIn = s => { for (let i = 0; i < s.length; i++) SER.rx.push(s.charCodeAt(i) & 255); };
+
+  // the same reading and printing for another source: a second serial port or a file
+  const stream = o => { for (const k of ['waitByte', 'peekWait', 'parseNum', 'parseInt', 'parseFloat', 'readString', 'readStringUntil', 'readBytes', 'readBytesUntil', 'find', 'available', 'read', 'peek', 'print', 'println', 'write', 'setTimeout', 'flush', 'availableForWrite']) if (!o[k]) o[k] = SER[k]; o.rx = o.rx || []; o.timeout = 1000; return o; };
 
   /* ---------- Wire and EEPROM ---------- */
   $.Wire = {begin(){}, beginTransmission(a){ this.addr = a; }, endTransmission(){ return rt.devices.some(d => d.i2c === this.addr) ? 0 : 2; }, write: () => 1, requestFrom: () => 0, available: () => 0, read: () => -1, setClock(){}};
@@ -348,6 +473,8 @@ function create(prog, hooks){
     getT(a, t){ a &= 1023; if (a + TS[t] > 1024) return 0; switch (t){ case 'int': return VIEW.getInt16(a, true); case 'uint': return VIEW.getUint16(a, true); case 'long': return VIEW.getInt32(a, true); case 'ulong': return VIEW.getUint32(a, true); case 'float': return VIEW.getFloat32(a, true); case 'char': case 'schar': return VIEW.getInt8(a); default: return EE[a]; } },
     putT(a, t, v){ a &= 1023; if (a + TS[t] > 1024) return; switch (t){ case 'int': case 'uint': VIEW.setUint16(a, v & 65535, true); break; case 'long': case 'ulong': VIEW.setUint32(a, v >>> 0, true); break; case 'float': VIEW.setFloat32(a, v, true); break; default: EE[a] = v; } }
   };
+  $.EEPROM.getL = (a, L, v) => { const n = laySize(L); if (a < 0 || a + n > 1024) throw new Error(`EEPROM.get(): ${n} bytes from address ${a} do not fit in 1024`); const x = des(L, VIEW, a, v); return x; };
+  $.EEPROM.putL = (a, L, v) => { const n = laySize(L), D = new DataView(new ArrayBuffer(n)); if (a < 0 || a + n > 1024) throw new Error(`EEPROM.put(): ${n} bytes from address ${a} do not fit in 1024`); ser(L, v, D, 0); for (let i = 0; i < n; i++) $.EEPROM.update(a + i, D.getUint8(i)); };
   if (hooks.eeprom) EE.set(hooks.eeprom.slice(0, 1024));
 
   /* ---------- libraries ---------- */
@@ -515,10 +642,36 @@ function create(prog, hooks){
   $.lib = {LiquidCrystal: a => LCD(a, false), LiquidCrystal_I2C: a => LCD(a, true), Adafruit_SSD1306: OLED, Servo: SERVO, Adafruit_NeoPixel: NEO, DHT, Keypad: KEYPAD};
   $.lib.Adafruit_NeoPixel.Color = NEO.Color; $.lib.Adafruit_NeoPixel.ColorHSV = NEO.ColorHSV; $.lib.Adafruit_NeoPixel.gamma32 = NEO.gamma32; $.lib.Adafruit_NeoPixel.gamma8 = NEO.gamma8;
 
+  /* ---------- SPI, second serial port, SD card, Timer1 ---------- */
+  $.SPI = {order: 1, begin(){ for (const p of [10, 11, 13]) $.pinMode(p, 1); }, end(){}, beginTransaction(s){ if (s) this.order = s.order; }, endTransaction(){}, setClockDivider(){}, setDataMode(){}, setBitOrder(o){ this.order = o; },
+    transfer(v){ let r = 0; for (let i = 0; i < 8; i++){ const k = this.order ? 7 - i : i; $.digitalWrite(11, (v >> k) & 1); $.digitalWrite(13, 1); r |= $.digitalRead(12) << k; $.digitalWrite(13, 0); } hooks.shift && hooks.shift(11, 13, this.order, v & 255); rt.t += 2; return r; }, transfer16(v){ return this.transfer(v >> 8) << 8 | this.transfer(v & 255); }};
+  $.lib.SPISettings = a => ({clock: a[0] || 4e6, order: a[1] === undefined ? 1 : a[1], mode: a[2] || 0});
+  $.lib.SoftwareSerial = a => stream({pins: a, baud: 0, begin(b){ this.baud = b; $.pinMode(a[0], 0); $.pinMode(a[1], 1); }, end(){}, listen: () => 1, isListening: () => 1, overflow: () => 0,
+    send(s){ warn(`SoftwareSerial on pins ${a[0]} and ${a[1]}: no device is connected there, so what is sent goes nowhere`); rt.t += s.length * 1e7 / (this.baud || 9600); return s.length; }});
+  const card = rt.files = new Map();   // name -> {data: [bytes]}: a memory card that starts empty
+  const fname = n => cs(n).replace(/^\/+/, '').toUpperCase();
+  const NOFILE = () => stream({ok: () => false, send: () => 0, available: () => 0, read: () => -1, peek: () => -1, close(){}, seek: () => 0, position: () => 0, size: () => 0, name: () => '', isDirectory: () => 0, openNextFile: NOFILE, rewindDirectory(){}});
+  function openFile(n, mode){
+    n = fname(n); const dir = !n || [...card.keys()].some(k => k.startsWith(n + '/')) || card.get(n) && card.get(n).dir;
+    if (dir){ let k = 0; const o = NOFILE(); return Object.assign(o, {ok: () => true, isDirectory: () => 1, name: () => n.split('/').pop() || '/', rewindDirectory(){ k = 0; }, openNextFile(){ const pre = n ? n + '/' : '', l = [...card.keys()].filter(x => x.startsWith(pre) && x !== n && !x.slice(pre.length).includes('/')).sort(); return k < l.length ? openFile(l[k++], 1) : NOFILE(); }}); }
+    const wr = mode & 2 || mode === 23; if (!card.has(n)){ if (!wr) return NOFILE(); card.set(n, {data: []}); }
+    const f = card.get(n); if (mode & 64) f.data.length = 0; let pos = wr ? f.data.length : 0, open = true;
+    const o = stream({ok: () => open, send(s){ if (!open || !wr) return 0; for (let i = 0; i < s.length; i++) f.data[pos++] = s.charCodeAt(i) & 255; rt.t += 20 * s.length; return s.length; },
+      available: () => open ? f.data.length - pos : 0, read: () => open && pos < f.data.length ? f.data[pos++] : -1, peek: () => open && pos < f.data.length ? f.data[pos] : -1, close(){ open = false; }, seek(p){ if (p > f.data.length) return 0; pos = p; return 1; }, position: () => pos, size: () => f.data.length, name: () => n.split('/').pop(), isDirectory: () => 0, openNextFile: NOFILE, rewindDirectory(){}});
+    o.rx = {get length(){ return f.data.length - pos; }, shift: () => f.data[pos++], get 0(){ return f.data[pos]; }}; o.timeout = 0; return o;
+  }
+  $.lib.File = NOFILE;
+  $.SD = {begin: () => 1, open: (n, m) => openFile(n, m === undefined ? 1 : m), exists: n => card.has(fname(n)) || [...card.keys()].some(k => k.startsWith(fname(n) + '/')) ? 1 : 0, remove: n => card.delete(fname(n)) ? 1 : 0, mkdir: n => { card.set(fname(n), {dir: true, data: []}); return 1; }, rmdir: n => { const k = fname(n); return card.get(k) && card.get(k).dir && ![...card.keys()].some(x => x.startsWith(k + '/')) && card.delete(k) ? 1 : 0; }};
+  const T1 = rt.timer1 = {fn: null, per: 1e6, next: 0, on: false};
+  $.Timer1 = {initialize(us){ T1.per = Math.max(20, us || 1e6); T1.next = nowUs() + T1.per; T1.on = true; }, setPeriod(us){ T1.per = Math.max(20, us); T1.next = nowUs() + T1.per; }, attachInterrupt(f, us){ if (us) T1.per = Math.max(20, us); T1.fn = f; T1.on = true; T1.next = nowUs() + T1.per; }, detachInterrupt(){ T1.fn = null; },
+    start(){ T1.on = true; T1.next = nowUs() + T1.per; }, restart(){ this.start(); }, resume(){ T1.on = true; T1.next = nowUs() + T1.per; }, stop(){ T1.on = false; }, pwm(p, d){ $.analogWrite(p, Math.min(255, d >> 2)); }, setPwmDuty(p, d){ $.analogWrite(p, Math.min(255, d >> 2)); }, disablePwm(p){ $.digitalWrite(p, 0); }};
+  const tick = () => { for (let k = 0; k < 1000 && T1.on && T1.fn && !rt.intOff && T1.next <= rt.t; k++){ T1.next += T1.per; runISR(T1); } if (T1.on && T1.next < rt.t) T1.next = rt.t + T1.per; };
+
   /* ---------- running ---------- */
   function fail(e){
     if (rt.error) return;
     let msg = e && e.message || String(e);
+    if (/of null|of undefined|null \(/.test(msg) && e instanceof TypeError) msg = 'a null pointer was used, or an index outside an array';
     if (e instanceof RangeError && /call stack/i.test(msg)) msg = 'the sketch ran out of memory (stack overflow): a function keeps calling itself';
     rt.error = 'runtime error: ' + msg; rt.done = true;
     hooks.error && hooks.error(rt.error);
@@ -532,6 +685,7 @@ function create(prog, hooks){
     const t0 = now(); capMs = capMs === undefined ? Infinity : capMs;
     for (;;){
       if (rt.done) return;
+      if (sleeping && T1.on && T1.fn && T1.next < Math.min(wake, target)){ rt.t = Math.max(rt.t, T1.next); tick(); continue; }
       if (sleeping){ if (wake > target){ rt.t = Math.max(rt.t, target); return; } rt.t = Math.max(rt.t, wake); sleeping = false; }
       if (rt.t >= target) return;
       if (!gen) gen = phase === 'setup' ? P.setup() : P.loop();
@@ -539,6 +693,7 @@ function create(prog, hooks){
       let r;
       try { r = gen.next(); } catch (e){ fail(e); return; }
       rt.t += SLICE - $.b; $.b = SLICE;
+      if (T1.on && T1.fn && T1.next <= rt.t) tick();
       if (r.done){ gen = null; if (phase === 'setup') phase = 'loop'; else rt.loops++; rt.t += 6; }
       for (let p = 0; p < 20; p++) if (pins[p].tone && pins[p].toneEnd && rt.t >= pins[p].toneEnd){ pins[p].tone = 0; hooks.tone && hooks.tone(p, 0); }
       if (now() - t0 > capMs) return;
@@ -551,5 +706,5 @@ function create(prog, hooks){
   rt.level = level;
   return rt;
 }
-return {create, FONT, glyph, fmt, ff, cs, sprintf, SLICE, PWM};
+return {create, FONT, glyph, fmt, ff, cs, sprintf, SLICE, PWM, Ptr};
 });
