@@ -34,6 +34,26 @@ To add a key, add a line to `apps.json` and restart. `names` is the name in the 
 { "id": "spotify", "label": "Spotify", "icon": "app", "names": ["Spotify"], "process": ["Spotify"] }
 ```
 
+## Music on the iPad
+
+The strip at the bottom plays, pauses and changes the song in **Apple Music on the iPad**, and **Library** lists your songs with search and artists. The sound comes from the iPad.
+
+Safari does not let a web page control another app, so each button runs a Shortcut on the iPad. The Shortcuts app shows for a moment, then the page comes back. Make these five once; names must match exactly:
+
+| Shortcut | Actions |
+|---|---|
+| `JSDeck Play` | Play/Pause → Open App |
+| `JSDeck Next` | Skip Forward → Open App |
+| `JSDeck Back` | Skip Back (to Previous Song) → Open App |
+| `JSDeck Song` | Find Music where Title is *Shortcut Input*, Limit 1 → Play Music → Open App |
+| `JSDeck Library` | Find Music (no filter, no limit) → Get Contents of URL → Open App |
+
+For `JSDeck Library`, the URL is *Shortcut Input*, Method POST, Request Body JSON, with three Text fields: `title`, `artist` and `album`. Each holds the *Music* result, set to show Title, Artist or Album.
+
+In every Open App choose Safari (or JSDeck, if it is on the Home Screen and in the list). Then press **Library → I made the Shortcuts → Get my songs**. Press **Update songs** after adding music.
+
+Limits: the page cannot see what is playing now, so it shows the last song picked here. A song is found by its title, so if two songs share a title, Apple Music plays the first. Playlists are not listed. The song list is saved on the laptop in `.music.json` and is deleted by **Remove this device**.
+
 ## Readings
 
 Processor load (total and per thread), clock, temperature, uptime · memory · graphics load and memory · battery charge, time left, power, voltage, health, cycles · network speed, Wi-Fi name and signal · drives, disk speed and health · busiest apps · model, Windows version, screen, brightness.
@@ -42,4 +62,4 @@ Readings run only while the iPad is watching. A reading the laptop does not repo
 
 ## Code
 
-`server.js` (pages, pairing, live stream), `net.js` (same-network check), `windows/launcher.ps1` (opens apps), `windows/sampler.ps1` (sensors), `public/` (iPad page and laptop page). `npm test` runs the tests, `npm run demo` shows made-up readings on any system. QR code: qrcode-generator (MIT). Fonts: IBM Plex (OFL). App logos: simple-icons (CC0).
+`server.js` (pages, pairing, live stream), `net.js` (same-network check), `music.js` (song list), `windows/launcher.ps1` (opens apps), `windows/sampler.ps1` (sensors), `public/` (iPad page and laptop page). `npm test` runs the tests, `npm run demo` shows made-up readings on any system. QR code: qrcode-generator (MIT). Fonts: IBM Plex (OFL). App logos: simple-icons (CC0).

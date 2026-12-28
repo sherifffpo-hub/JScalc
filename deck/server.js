@@ -3,13 +3,14 @@
 'use strict';
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const { spawn } = require('child_process');
-const net = require('./net');
+const net = require('./net'), music = require('./music');
 
 const DEMO = process.argv.includes('--demo');
 const NO_OPEN = process.argv.includes('--no-open');
 const PORT = Number(process.env.DECK_PORT) || 8787;
 const WIN = process.platform === 'win32';
 const STATE = process.env.DECK_STATE || path.join(__dirname, '.state.json');
+const SONGS = process.env.DECK_STATE ? STATE + '.music' : path.join(__dirname, '.music.json');
 const PUB = path.join(__dirname, 'public');
 const PAIR_MS = 10 * 60e3, MAX_TRIES = 5;
 const log = (...a) => console.log(new Date().toTimeString().slice(0, 8), ...a);
@@ -40,6 +41,12 @@ function deviceName(ua = ''){
   if (/Windows/.test(ua)) return 'Windows PC';
   return 'Device';
 }
+
+/* ---------- the iPad's song list ---------- */
+let library = null, ticket = null;   // ticket {key, exp}: lets the iPad's Shortcut send the list once, without the cookie
+try{ library = JSON.parse(fs.readFileSync(SONGS, 'utf8')); }catch(e){}
+if (DEMO && !library) library = require('./demo').library();
+function newTicket(){ if (!ticket || ticket.exp - Date.now() < 20 * 60e3) ticket = { key: crypto.randomBytes(16).toString('hex'), exp: Date.now() + 30 * 60e3 }; return ticket.key; }
 
 /* ---------- Windows helpers (two small PowerShell processes) ---------- */
 let launcher = null, sampler = null, extra = {}, keyState = {}, seq = 0, keysReady = !WIN;
@@ -130,8 +137,8 @@ function file(res, name){
   fs.readFile(path.join(PUB, name), (e, b) => { if (e) return json(res, 404, { error: 'Not found' }); res.writeHead(200, { 'Content-Type': TYPES[path.extname(name)], 'Cache-Control': name.startsWith('fonts/') ? 'max-age=31536000' : 'no-cache' }); res.end(b); });
 }
 function json(res, code, o, head = {}){ res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...head }); res.end(JSON.stringify(o)); }
-function body(req){
-  return new Promise((ok, no) => { let s = ''; req.on('data', d => { s += d; if (s.length > 2048){ no(new Error('too long')); req.destroy(); } }); req.on('end', () => { try{ const o = JSON.parse(s || '{}'); ok(o && typeof o === 'object' ? o : {}); }catch(e){ no(e); } }); req.on('error', no); });
+function body(req, max = 2048){
+  return new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', d => { s += d; if (s.length > max){ no(new Error('too long')); req.destroy(); } }); req.on('end', () => { try{ const o = JSON.parse(s || '{}'); ok(o && typeof o === 'object' ? o : {}); }catch(e){ no(e); } }); req.on('error', no); });
 }
 const hostInfo = () => {
   const o = liveOffer(), list = net.addresses();
@@ -156,23 +163,34 @@ async function handle(req, res){
     if (p === '/api/host' && loop) return json(res, 200, hostInfo());
     if (p === '/api/me' && !loop) return json(res, 200, { paired: isDevice(req), open: !!liveOffer(), laptop: os.hostname() });
     if (p === '/api/live' && !loop) return isDevice(req) ? live(req, res) : json(res, 401, { error: 'This device is not paired.' });
+    if (p === '/api/music' && !loop) return isDevice(req) ? json(res, 200, { ...(library || { songs: [], at: 0 }), ticket: newTicket() }) : json(res, 401, { error: 'This device is not paired.' });
     return json(res, 404, { error: 'Not found' });
   }
   if (req.method !== 'POST') return json(res, 405, { error: 'Not allowed' });
   if (!/^application\/json/.test(req.headers['content-type'] || '') || (req.headers.origin && req.headers.origin !== 'http://' + host)) return json(res, 403, { error: 'Not allowed' });
-  let b; try{ b = await body(req); }catch(e){ return res.destroyed ? undefined : json(res, 400, { error: 'Bad request' }); }
+  const sending = p === '/api/music/import' && !loop;
+  if (sending && !(device && ticket && ticket.exp > Date.now() && same(url.searchParams.get('t') || '', ticket.key))) return json(res, 403, { error: 'This link has ended. Press Get my songs in JSDeck again.' });
+  let b; try{ b = await body(req, sending ? 8e6 : 2048); }catch(e){ return res.destroyed ? undefined : json(res, 400, { error: 'Bad request' }); }
 
   if (loop){
     if (p === '/api/host/pair'){ newOffer(); return json(res, 200, hostInfo()); }
-    if (p === '/api/host/forget'){ device = null; save(); dropStreams(); newOffer(); log('Device removed'); return json(res, 200, hostInfo()); }
+    if (p === '/api/host/forget'){ device = null; library = null; ticket = null; fs.rmSync(SONGS, { force: true }); save(); dropStreams(); newOffer(); log('Device removed'); return json(res, 200, hostInfo()); }
     return json(res, 404, { error: 'Not found' });
+  }
+  if (sending){
+    const got = music.parse(b);
+    if (!got.songs.length){ push('music', { error: 'The Shortcut sent no songs. Check the Title field in JSDeck Library.' }); return json(res, 400, { error: 'No songs were received.' }); }
+    ticket = null; library = { ...got, at: Date.now() };
+    if (!DEMO) fs.writeFileSync(SONGS, JSON.stringify(library), { mode: 0o600 });
+    log('Song list received: ' + got.songs.length); push('music', { count: got.songs.length });
+    return json(res, 200, { ok: true, songs: got.songs.length });
   }
   if (p === '/api/pair'){
     const o = liveOffer();
     if (!o) return json(res, 403, { error: 'Pairing is closed. On the laptop press "Pair a device", then try again.' });
     const ok = (typeof b.token === 'string' && same(b.token, o.token)) || (typeof b.code === 'string' && same(b.code, o.code));
     if (!ok){ o.tries++; return json(res, 403, { error: o.tries >= MAX_TRIES ? 'Too many wrong codes. On the laptop press "Pair a device" for a new one.' : 'That code does not match the one on the laptop.' }); }
-    offer = null;                                  // one link, one device
+    offer = null; ticket = null;                   // one link, one device
     const key = crypto.randomBytes(32).toString('hex');
     device = { hash: sha(key).toString('hex'), name: deviceName(req.headers['user-agent']), at: Date.now() };
     save(); dropStreams(); log('Paired with ' + device.name + ' at ' + remote);

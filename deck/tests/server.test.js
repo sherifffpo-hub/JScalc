@@ -16,6 +16,10 @@ test('the iPad gets the Wi-Fi address, not a virtual one', () => {
   assert.deepEqual(l.map(x => x.address), ['192.168.1.20', '10.0.0.4']);
 });
 
+test('song columns that do not line up are left out, not mismatched', () => {
+  const m = require('../music').parse({ title: 'One\r\nTwo\r\n', artist: 'Only one', album: ['X', 'Y'] });
+  assert.deepEqual(m, { songs: [['One', '', 'X'], ['Two', '', 'Y']], artists: false });
+});
 const lan = (Object.values(os.networkInterfaces()).flat().find(x => x.family === 'IPv4' && !x.internal) || {}).address;
 function call(host, method, p, { body, cookie, headers = {} } = {}){
   return new Promise((ok, no) => {
@@ -56,6 +60,16 @@ test('pairing: one link, one device', { skip: !lan && 'no network card' }, async
   // the same link and code are dead for a second device
   assert.equal((await call(lan, 'POST', '/api/pair', { body: { token: o.token } })).status, 403);
   assert.equal((await call(lan, 'POST', '/api/pair', { body: { code: o.code } })).status, 403);
+
+  // the song list: only with the ticket the paired page got, once
+  assert.equal((await call(lan, 'GET', '/api/music')).status, 401);
+  const list = { title: 'Ya Rayah\nأغنية\nYa Rayah', artist: 'A\nب\nA', album: 'x' };
+  assert.equal((await call(lan, 'POST', '/api/music/import?t=no', { body: list })).status, 403);
+  const tk = (await call(lan, 'GET', '/api/music', { cookie: a.cookie })).json.ticket;
+  assert.equal((await call(lan, 'POST', '/api/music/import?t=' + tk, { body: { title: '' } })).status, 400);
+  assert.equal((await call(lan, 'POST', '/api/music/import?t=' + tk, { body: list })).json.songs, 2);
+  assert.equal((await call(lan, 'POST', '/api/music/import?t=' + tk, { body: list })).status, 403);
+  assert.deepEqual((await call(lan, 'GET', '/api/music', { cookie: a.cookie })).json.songs, [['Ya Rayah', 'A', ''], ['أغنية', 'ب', '']]);
 
   // live readings arrive; pairing another device ends the first one
   const live = await call(lan, 'GET', '/api/live', { cookie: a.cookie });

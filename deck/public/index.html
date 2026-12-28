@@ -47,7 +47,39 @@
       <section class="card w2"><h2>Laptop</h2><div class="rows kv" id="mach"></div></section>
     </div>
   </div>
+  <footer class="music" id="music" aria-label="Apple Music on this iPad">
+    <a class="mbtn" data-run="JSDeck Back" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5.5v13L9 12zM5 5h2.4v14H5z"/></svg></a>
+    <a class="mbtn go" data-run="JSDeck Play" aria-label="Play or pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14l9.5-7zM14.5 5h2.6v14h-2.6zM19 5h2.6v14H19z"/></svg></a>
+    <a class="mbtn" data-run="JSDeck Next" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13L15 12zM16.6 5H19v14h-2.4z"/></svg></a>
+    <div class="picked"><b id="ptitle" dir="auto">Apple Music on this iPad</b><span id="partist" dir="auto">Pick a song from your library</span></div>
+    <button class="btn" id="libopen">Library</button>
+  </footer>
 </div>
+<dialog class="lib" id="lib" aria-label="Music library">
+  <div class="libtop">
+    <button class="btn" id="libback" hidden>Artists</button>
+    <input id="libq" type="search" placeholder="Search songs, artists, albums" aria-label="Search your songs" autocomplete="off" autocapitalize="off" dir="auto">
+    <button class="btn" id="libclose">Close</button>
+  </div>
+  <div class="libbar" id="libbar">
+    <button class="chip" data-view="songs" aria-pressed="true">Songs</button><button class="chip" data-view="artists" aria-pressed="false">Artists</button>
+    <span id="libcount" role="status"></span><a class="chip" id="libget">Get my songs</a><button class="chip" id="libhelp">Set up</button>
+  </div>
+  <div class="liblist" id="liblist" tabindex="-1"></div>
+  <div class="setup" id="setup" hidden>
+    <h1>Set up Apple Music control</h1>
+    <p>Safari cannot control Apple Music directly, so each button runs a Shortcut on this iPad. Make these five once in the Shortcuts app. Names must match exactly.</p>
+    <ol>
+      <li><b>JSDeck Play</b><span>Play/Pause (set to Play/Pause), then Open App.</span></li>
+      <li><b>JSDeck Next</b><span>Skip Forward, then Open App.</span></li>
+      <li><b>JSDeck Back</b><span>Skip Back (to Previous Song), then Open App.</span></li>
+      <li><b>JSDeck Song</b><span>Find Music where Title is <i>Shortcut Input</i>, with Limit on, 1 item. Then Play Music, then Open App.</span></li>
+      <li><b>JSDeck Library</b><span>Find Music with no filter and Limit off. Then Get Contents of URL: the URL is <i>Shortcut Input</i>, Method is POST, Request Body is JSON, with three Text fields: <i>title</i> = Music, showing Title; <i>artist</i> = Music, showing Artist; <i>album</i> = Music, showing Album. Then Open App.</span></li>
+    </ol>
+    <p>In every Open App choose Safari, so you come back to this page. If JSDeck is on your Home Screen and appears in that list, choose JSDeck.</p>
+    <div class="acts"><button class="btn pri" id="setupdone">I made the Shortcuts</button><a class="btn" href="shortcuts://">Open Shortcuts</a></div>
+  </div>
+</dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
 </body>

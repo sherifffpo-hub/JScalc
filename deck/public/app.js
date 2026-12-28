@@ -132,15 +132,74 @@ function battery(m){
   $('bb').firstChild.style.setProperty('--v', b.percent / 100);
 }
 
+/* ---------- Apple Music on the iPad, through Shortcuts ---------- */
+const keep = (k, v) => { try{ if (v === undefined) return localStorage.getItem('deck.' + k); localStorage.setItem('deck.' + k, v); }catch(e){ return null; } };
+const run = (name, text) => 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) + (text == null ? '' : '&input=text&text=' + encodeURIComponent(text));
+// Arabic letters that people type in more than one way count as the same letter
+const plain = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, '').replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0649/g, '\u064a').replace(/\u0629/g, '\u0647');
+let songs = [], view = 'songs', artist = null, rows = [], shown = 0, ready = keep('music') === '1';
+document.querySelectorAll('[data-run]').forEach(a => { a.href = run(a.dataset.run); });
+function picked(s){ $('ptitle').textContent = s[0]; $('partist').textContent = s[1] ? 'Last picked, ' + s[1] : 'Last picked'; }
+try{ const p = JSON.parse(keep('picked')); if (p) picked(p); }catch(e){}
+async function loadLibrary(){
+  try{
+    const r = await fetch('/api/music'); if (!r.ok) return;
+    const m = await r.json();
+    songs = m.songs.map(s => ({ s, k: plain(s.join('\n')) })).sort((a, b) => a.s[0].localeCompare(b.s[0]));
+    $('libget').href = run('JSDeck Library', location.origin + '/api/music/import?t=' + m.ticket);
+    $('libget').textContent = songs.length ? 'Update songs' : 'Get my songs';
+    if ($('lib').open) list();
+  }catch(e){}
+}
+function list(){
+  const q = plain($('libq').value.trim()), words = q.split(/\s+/);
+  const hit = songs.filter(x => (artist == null || x.s[1] === artist) && words.every(w => x.k.includes(w)));
+  const people = view === 'artists' && artist == null;
+  if (people){ const n = new Map(); hit.forEach(x => { if (x.s[1]) n.set(x.s[1], (n.get(x.s[1]) || 0) + 1); }); rows = [...n].sort((a, b) => a[0].localeCompare(b[0])); }
+  else rows = hit;
+  $('libback').hidden = artist == null; $('setup').hidden = true; $('liblist').hidden = false; $('libbar').hidden = false; $('libq').disabled = false;
+  $('libcount').textContent = songs.length ? rows.length + (people ? ' artists' : ' songs') + (artist == null ? '' : ' by ' + artist) : '';
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
+  $('liblist').innerHTML = rows.length ? '' : `<p class="none">${!songs.length ? 'No songs yet. Press Get my songs to copy the list from Apple Music on this iPad.' : people && !q ? 'The artists did not arrive with the songs. Press Update songs.' : 'No match. Try fewer letters.'}</p>`;
+  shown = 0; $('liblist').scrollTop = 0; more();
+}
+function more(){
+  const people = view === 'artists' && artist == null, part = rows.slice(shown, shown + 120);
+  if (!part.length) return;
+  $('liblist').insertAdjacentHTML('beforeend', part.map((x, i) => people
+    ? `<button class="song" data-artist="${shown + i}"><b dir="auto">${esc(x[0])}</b><span>${x[1]} ${x[1] === 1 ? 'song' : 'songs'}</span></button>`
+    : `<a class="song" data-song="${shown + i}" href="${esc(run('JSDeck Song', x.s[0]))}"><b dir="auto">${esc(x.s[0])}</b><span dir="auto">${esc([x.s[1], x.s[2]].filter(Boolean).join(', '))}</span></a>`).join(''));
+  shown += part.length;
+}
+function setup(){ if (!$('lib').open) $('lib').showModal(); $('setup').hidden = false; $('liblist').hidden = true; $('libbar').hidden = true; $('libq').disabled = true; $('libback').hidden = true; }
+function openLibrary(){ if (!$('lib').open) $('lib').showModal(); $('liblist').focus({ preventScroll: true }); list(); loadLibrary(); }
+$('music').addEventListener('click', e => { if (e.target.closest('[data-run]') && !ready){ e.preventDefault(); setup(); } });
+$('libopen').onclick = () => ready ? openLibrary() : setup();
+$('libclose').onclick = () => $('lib').close();
+$('libhelp').onclick = setup;
+$('setupdone').onclick = () => { ready = true; keep('music', '1'); openLibrary(); };
+$('libback').onclick = () => { artist = null; $('libq').value = ''; list(); };
+$('libq').oninput = list;
+document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { view = b.dataset.view; artist = null; list(); }; });
+$('liblist').addEventListener('scroll', e => { const l = e.target; if (l.scrollTop + l.clientHeight > l.scrollHeight - 600) more(); });
+$('liblist').addEventListener('click', e => {
+  const b = e.target.closest('.song'); if (!b) return;
+  if (b.dataset.artist){ artist = rows[b.dataset.artist][0]; $('libq').value = ''; list(); }
+  else { const s = rows[b.dataset.song].s; picked(s); keep('picked', JSON.stringify(s)); }
+});
+// The list arrives while Shortcuts is in front, when this page may be asleep
+document.addEventListener('visibilitychange', () => { if (!document.hidden && es) loadLibrary(); });
+
 /* ---------- connection ---------- */
 let es = null, lastAt = 0;
 function online(on){ $('lamp').classList.toggle('on', on); $('app').classList.toggle('stale', !on); if (!on) $('where').textContent = 'No connection to the laptop. Trying again.'; }
 function connect(){
   $('gate').hidden = true; $('app').hidden = false; clock();
   if (es) es.close();
-  lastAt = Date.now(); es = new EventSource('/api/live');
+  loadLibrary(); lastAt = Date.now(); es = new EventSource('/api/live');
   es.addEventListener('keys', e => drawKeys(JSON.parse(e.data)));
   es.addEventListener('stats', e => show(JSON.parse(e.data)));
+  es.addEventListener('music', e => { const m = JSON.parse(e.data); if (m.error) toast(m.error); else { toast(m.count + ' songs added.'); loadLibrary(); } });
   es.addEventListener('revoked', () => gate('This device is no longer paired'));
   es.onerror = () => online(false);
 }
@@ -153,6 +212,7 @@ async function recheck(){
 setInterval(recheck, 2000); document.addEventListener('visibilitychange', recheck);
 function gate(title, err){
   if (es){ es.close(); es = null; }
+  if ($('lib').open) $('lib').close();
   $('app').hidden = true; $('gate').hidden = false; $('gtitle').textContent = title || 'Pair this device'; $('gerr').textContent = err || '';
   return new Promise(() => {});
 }

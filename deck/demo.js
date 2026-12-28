@@ -17,3 +17,4 @@ module.exports = () => {
       procCount: 263, open: ['msedge', 'claude', 'explorer'], brightness: 65,
       machine: { maker: 'Demo', model: 'Laptop', os: 'Windows 11', build: '26100', cpu: 'Demo processor', cores: 8, threads: 16, screen: '1920 x 1080, 144 Hz' } } };
 };
+module.exports.library = () => ({ at: Date.now(), artists: true, songs: Array.from({ length: 640 }, (_, i) => ['Demo song ' + (i + 1), 'Demo artist ' + (i % 23 + 1), 'Demo album ' + (i % 61 + 1)]) });
