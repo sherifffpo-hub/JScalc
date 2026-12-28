@@ -26,7 +26,7 @@ const sub = s => String(s).replace(/<code>.*?<\/code>|<[^>]*>|([\p{L}∂ℛ′])
 const fmtV = (x, [, , u, sc, sig, abs]) => typeof x === 'boolean' ? (x ? 'yes' : 'no') : typeof x !== 'number' ? esc(x) : sc === 'e' ? X.unit(abs ? Math.abs(x) : x, u) : f((abs ? Math.abs(x) : x) * (sc === 100 ? 100 : 1), sig || 4) + (u ? ` <i>${u}</i>` : '');
 
 // ---------- grid of cells ----------
-const LIM = {m: [1, 6, 1, 6], ma: [1, 6, 2, 7], mv: [1, 6, 1, 1], mr: [1, 1, 1, 6]};
+const LIM = {m: [1, 8, 1, 8], ma: [1, 8, 2, 9], mv: [1, 8, 1, 1], mr: [1, 1, 1, 8]};
 const cellTxt = c => String(c ?? '').replace(/−/g, '-');
 const grid = (k, ty, M, l) => { const n = M.length, m = M[0].length, [r0, r1, c0, c1] = LIM[ty], btn = (d, t, dis) => `<button type="button" class="btn sm" data-sz="${d}" aria-label="${t}" title="${t}"${dis ? ' disabled' : ''}>${d.endsWith('+') ? '+' : '−'}</button>`;
   return `<div class="mxf wide" data-k="${k}" data-ty="${ty}"><div class="mxh"><span>${sub(l)}</span><span class="mxs">${r1 > r0 ? `rows ${btn('r-', 'Fewer rows', n <= r0)}<b>${n}</b>${btn('r+', 'More rows', n >= r1)}` : ''}${c1 > c0 ? ` ${ty === 'mr' ? 'size' : 'columns'} ${btn('c-', 'Fewer columns', m <= c0)}<b>${m}</b>${btn('c+', 'More columns', m >= c1)}` : ''}</span></div><div class="mxg${ty === 'ma' ? ' aug' : ''}" style="--c:${m}">${M.map((r, i) => r.map((x, j) => `<input class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-label="Row ${i + 1}, column ${j + 1}" value="${esc(cellTxt(x))}">`).join('')).join('')}</div></div>`; };

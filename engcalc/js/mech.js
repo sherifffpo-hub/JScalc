@@ -155,5 +155,5 @@ EC.sheets.ecalc = EC.sheet({app: 'ecalc', pre: 'ec', P: EC.electric.P, title: 'E
   bar.append(b);
 }});
 EC.sheets.calculus = EC.sheet({app: 'calculus', pre: 'cu', P: EC.calcmore.P, title: 'Calculus', exName: 'Example', note: 'Write functions as in the calculator: <span class="mono">x^2*sin(x)</span>, <span class="mono">e^(-x)</span>, <span class="mono">sqrt(x)</span>, <span class="mono">2pi</span>. For one antiderivative with its steps use Solve → Calculus.'});
-EC.sheets.linalg = EC.sheet({app: 'linalg', pre: 'la', P: EC.linalg.P, title: 'Linear algebra', note: 'Grids go up to 6 × 6. Cells accept <span class="mono">1/2</span>, <span class="mono">0.25</span> or <span class="mono">sqrt(2)</span>; an empty cell is 0. Move with the arrow keys, or paste a whole matrix from a spreadsheet. Rational entries are kept as exact fractions.'});
+EC.sheets.linalg = EC.sheet({app: 'linalg', pre: 'la', P: EC.linalg.P, title: 'Linear algebra', note: 'Grids go up to 8 × 8. Cells accept <span class="mono">1/2</span>, <span class="mono">0.25</span> or <span class="mono">sqrt(2)</span>; an empty cell is 0. Move with the arrow keys, or paste a whole matrix from a spreadsheet. Rational entries are kept as exact fractions.'});
 })();

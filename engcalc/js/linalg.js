@@ -4,7 +4,7 @@
 (function(root){
 'use strict';
 const NODE = typeof module !== 'undefined' && module.exports, B = NODE ? require('./calcbase.js') : root.EC.cb, roots = (NODE ? require('./calc-mecha.js') : root.EC.mecha).roots;
-const {f, step, fail, has, table, deg} = B, MAX = 6;
+const {f, step, fail, has, table, deg} = B, MAX = 8;
 // ---------- number fields ----------
 const gcd = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
 const q = (n, d = 1n) => { if (d < 0n){ n = -n; d = -d; } const g = gcd(n, d) || 1n; return {n: n / g, d: d / g}; };
@@ -137,6 +137,6 @@ const PR = {solve: [['type', 'x', 'rank'], (r, v) => { const n = ri(r, 2, 3), k 
   mar: [['pi'], r => ({how: 'row', A: pr(r, 2)})], ops: [['prod', 'sum', 'dif'], r => ({A: rm(r, 2, 2, 5), B: rm(r, 2, 2, 5)})], prop: [[]], hill: [['out'], r => { const W = ['MATH', 'CODE', 'GEAR', 'BOLT', 'VOLT', 'WAVE', 'ROBOTS', 'MATRIX']; for (;;){ const A = rm(r, 2, 2, 6).map(q0 => q0.map(Math.abs)), d = A[0][0] * A[1][1] - A[0][1] * A[1][0]; if (d % 2 && d % 13) return {how: 'encode', sys: 'Hill cipher (mod 26)', A, text: W[ri(r, 0, W.length - 1)]}; } }]};
 Object.values(P).forEach(t => t.items.forEach(i => { [i.ask, i.gen] = PR[i.id]; }));
 P.sys.items[0].opts = {type: ['one solution', 'infinitely many', 'no solution']}; P.eig.items.forEach(i => { i.any = ['vals']; });
-const api = {P, MAX, Q, D, Z, eigen, diagonal, reduce, mat, mul, entry, detOf};
+const api = {P, MAX, Q, D, Z, eigen, diagonal, reduce, mat, mul, entry, detOf, T, mx, vec, sub, logSteps, par, dot};
 if (NODE) module.exports = api; else root.EC.linalg = api;
 })(typeof window !== 'undefined' ? window : globalThis);

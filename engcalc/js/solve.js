@@ -259,7 +259,7 @@ const RESERVED = new Set(['pi','e','i','Infinity','NaN','true','false','E','PI',
 let lastSys = null; // [A | b] of the last linear system
 // copy and print, above every result
 function shareBar(){ const c = $('#sout') && $('#sout').parentElement; if (!c) return; const b = EC.share.bar(c, () => [$('#sout')], () => 'Solve: ' + (($('#seq') || $('#ssys') || $('#sf') || $('#mexpr') || {}).value || '').split('\n').join(' ; ')); b && c.querySelector('h3').after(b); }
-function toLinalg(t, i, v){ const big = Object.values(v).some(M => Array.isArray(M) && (M.length > 6 || M[0].length > (i === 'solve' ? 7 : 6))); if (big) return EC.toast('Worked steps go up to 6 × 6.'); EC.sheets.linalg.solveWith(t, i, v); EC.go('linalg'); }
+function toLinalg(t, i, v){ const big = Object.values(v).some(M => Array.isArray(M) && (M.length > 8 || M[0].length > (i === 'solve' ? 9 : 8))); if (big) return EC.toast('Worked steps go up to 8 × 8.'); EC.sheets.linalg.solveWith(t, i, v); EC.go('linalg'); }
 function solveSystem(text){
   lastSys = null;
   const lines = text.split(/\n+/).map(s => s.trim()).filter(Boolean);

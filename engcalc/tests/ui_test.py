@@ -766,6 +766,10 @@ def sheets(browser, base):
     check('linalg: paste from a spreadsheet', pg.locator('#laform .mxg input').count() == 4 and pg.locator('#laform .mxg input').last.input_value() == '1/2' and '1' in pg.inner_text('#lasum'), pg.inner_text('#lasum'))
     go(pg, 'solve'); pg.evaluate("document.querySelector('#v-solve [data-tab=\"mat\"]').click()"); pg.click('[data-op1="det"]'); pg.wait_for_timeout(100); pg.click('#msteps'); pg.wait_for_timeout(200)
     check('solve: matrix steps open in linear algebra', pg.evaluate("EC.sheets.linalg.item().id") == 'det' and pg.locator('#v-linalg').is_visible())
+    pg.evaluate("() => EC.sheets.linalg.solveWith('fac', 'svd', {A: [[3, 0], [4, 5]]})"); check('linalg: SVD', '6.708' in pg.inner_text('#lasum'), pg.inner_text('#lasum'))
+    pg.click('#latabs [data-t=mat]'); pg.evaluate("() => EC.sheets.linalg.solveWith('mat', 'sym', {how: 'determinant', A: [['k', '1'], ['4', 'k']]})"); check('linalg: letters in the matrix', 'k = 2' in pg.inner_text('#lasum'), pg.inner_text('#lasum'))
+    go(pg, 'materials'); pg.evaluate("() => EC.sheets.materials.solveWith('frac', 'kic', {...EC.sheets.materials.P.frac.items[0].ex[0][1]})"); check('materials: critical crack', '15.86' in pg.evaluate("document.querySelector('#v-materials .msum').textContent"), pg.evaluate("document.querySelector('#v-materials .msum').textContent"))
+    pg.evaluate("() => EC.sheets.materials.solveWith('corr', 'galv', {...EC.sheets.materials.P.corr.items[1].ex[0][1]})"); check('materials: galvanic cell', 'Zinc' in pg.evaluate("document.querySelector('#v-materials .msum').textContent"))
     go(pg, 'solve'); pg.evaluate("document.querySelector('#v-solve [data-tab=\"sys\"]').click()"); pg.fill('#ssys', '2x + y = 5\nx - y = 1'); pg.click('#sgo'); pg.click('#ssteps'); pg.wait_for_timeout(200)
     check('solve: system steps', '(2, 1)' in pg.inner_text('#lasum'), pg.inner_text('#lasum'))
     # practice: marking, hints, steps, score, every topic and circuit
