@@ -478,4 +478,4 @@ M.eccWeld = ({lines, P, ang = -90, lx, ly, s, tau}) => {
 
 root.mechcalc = M;
 if (typeof module !== 'undefined') module.exports = M;
-})(typeof window !== 'undefined' ? (window.EC = window.EC || {}) : this);
+})(typeof window !== 'undefined' ? (window.EC = window.EC || {}) : typeof module === 'undefined' && typeof self !== 'undefined' ? (self.EC = self.EC || {}) : this);

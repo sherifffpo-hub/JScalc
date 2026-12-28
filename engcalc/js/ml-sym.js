@@ -141,9 +141,16 @@ function pr(n, prec = 0){ // prec: 0 sum, 1 product, 2 unary, 3 power base
 }
 // '(a + b)' is already one group; '(a)*(b)' is not
 function wrapped(t){ if (t[0] !== '(' || t[t.length - 1] !== ')') return false; let d = 0; for (let i = 0; i < t.length; i++){ if (t[i] === '(') d++; else if (t[i] === ')' && --d === 0 && i < t.length - 1) return false; } return true; }
-function pretty(s){ try { return pr(parseN(s)); } catch (e){ return s.replace(/\be\^/g, 'exp'); } }
-M.symText = pretty;
-const elText = v => v.e.map(s => v.rel ? s.split('=').map(pretty).join(' == ') : pretty(s));
+let pretty = function(s){ try { return pr(parseN(s)); } catch (e){ return s.replace(/\be\^/g, 'exp'); } };
+M.symText = s => pretty(s);
+/* unknown functions: syms y(t) makes the variable y__D0; y__D1 is diff(y(t), t), y__D1__P0 is its value at PTS[0] */
+const FN = Object.create(null), PTS = [];
+const ptIndex = s => { let k = PTS.indexOf(s); if (k < 0) k = PTS.push(s) - 1; return k; };
+const fnText = s => s.replace(/\b([A-Za-z]\w*?)__D(\d+)(?:__P(\d+))?\b/g, (_, y, k, p) => { const t = FN[y] || 't', q = p === undefined ? null : pretty0(PTS[+p]), dy = `diff(${y}(${t})${`, ${t}`.repeat(+k)})`; return +k === 0 ? `${y}(${q === null ? t : q})` : q === null ? dy : `subs(${dy}, ${t}, ${q})`; });
+const pretty0 = pretty; pretty = s => fnText(pretty0(s));
+// d/dt of an expression that may hold unknown functions of t
+function dt(s, t){ let o = nstr(`diff(${s},${t})`); const seen = new Set(s.match(/\b[A-Za-z]\w*?__D\d+\b/g) || []); for (const u of seen){ const m = /^(\w+?)__D(\d+)$/.exec(u); if (FN[m[1]] === t) o = nstr(`(${o})+(diff(${s},${u}))*${m[1]}__D${+m[2] + 1}`); } return o; }
+const elText = v => v.e.map(s => v.rel ? s.split('=').map(x => pretty(x)).join(' == ') : pretty(s));
 function symDisp(name, v){
   const t = elText(v);
   let body;
@@ -188,7 +195,8 @@ function spow(a, b){
   for (let t = 0; t < Math.abs(k); t++) r = smul(r, base); return r;
 }
 OBJ.sym = {
-  bin(op, a, b){
+  bin(op, a, b){ const r = OBJ.sym.bin0(op, a, b), g = a && a.args || b && b.args; if (g && isSym(r)) r.args = g; return r; },
+  bin0(op, a, b){
     a = toSym(a); b = toSym(b);
     switch (op){
       case '+': return elemwise(a, b, (x, y) => nstr(`${wrap(x)}+${wrap(y)}`));
@@ -222,10 +230,17 @@ OBJ.sym = {
   size: v => [v.r, v.c],
   truth(v){ const vals = v.e.map(s => symNum(s)); if (v.rel) return v.e.every(s => { const [l, r] = s.split('='); const d = symNum(`(${l})-(${r})`); if (typeof d !== 'number') fail('Unable to decide a symbolic condition.'); return Math.abs(d) < 1e-12; }); if (vals.some(x => typeof x !== 'number')) fail('Conversion to logical from sym is not possible.'); return vals.every(x => x !== 0); },
   index(v, args){
+    if (v.args && args.length && args.every(a => a !== COLON && (isN(a) || isSym(a)))){ // a symbolic function: f(3), y(0)
+      if (args.length !== v.args.length) fail(`This symbolic function takes ${v.args.length} input${v.args.length > 1 ? 's' : ''}.`);
+      const A = args.map(toSym), n = A.find(a => a.r * a.c !== 1) || A[0], one = (s, k) => { const o = {}; v.args.forEach((x, i) => { const p = A[i].e[A[i].r * A[i].c === 1 ? 0 : k]; if (p !== x) o[x] = wrap(p); }); if (!Object.keys(o).length) return s;
+        const h = q => nstr(q.replace(/\b([A-Za-z]\w*?)__D(\d+)\b(?!__)/g, (m, y, d) => o[FN[y]] ? `${y}__D${d}__P${ptIndex(nstr(o[FN[y]]))}` : m), o); return v.rel ? s.split('=').map(h).join('=') : h(s); };
+      const ex = v.rel ? {rel: true} : undefined; return v.r * v.c === 1 ? mk(n.r, n.c, n.e.map((_, k) => one(v.e[0], k)), ex) : mk(v.r, v.c, v.e.map(s => one(s, 0)), ex);
+    }
     const tmp = T(v.r, v.c, Float64Array.from({length: v.r * v.c}, (_, k) => k));
     const ix = M.index(tmp, args); return mk(ix.r, ix.c, Array.from(ix.re, k => v.e[k]), v.rel ? {rel: true} : undefined);
   },
   assign(v, args, rhs){
+    if (args.length && args.every(a => isSym(a) && a.r * a.c === 1 && /^[A-Za-z]\w*$/.test(a.e[0]))){ const q = toSym(rhs); return mk(q.r, q.c, q.e.slice(), Object.assign({args: args.map(a => a.e[0])}, q.rel ? {rel: true} : {})); }   // f(x) = x^2
     const base = v && isSym(v) ? v : v ? toSym(v) : mk(0, 0, []);
     const r = toSym(rhs);
     const ids = T(base.r, base.c, Float64Array.from({length: base.r * base.c}, (_, k) => k + 1));
@@ -301,20 +316,21 @@ F.subs = (a, nout, ip, sc) => {
   if (newVals.length === 1 && newVals[0].r * newVals[0].c > 1 && f.r * f.c === 1){ // vector of values: one result each
     const nv = newVals[0]; return mk(nv.r, nv.c, nv.e.map(s => nstr(f.e[0], {[oldList[0]]: s})));
   }
-  const subs = {}; oldList.forEach((o, k) => { subs[o] = newVals[k].e[0]; });
+  const subs = {}; oldList.forEach((o, k) => { const m = /^(\w+?)__D0$/.exec(o); subs[o] = newVals[k].e[0]; if (m && FN[m[1]]) for (let j = 1, q = subs[o]; j < 12; j++){ q = dt(q, FN[m[1]]); subs[`${m[1]}__D${j}`] = q; } });
+  if (f.rel) return mk(f.r, f.c, f.e.map(s => s.split('=').map(x => nstr(x, subs)).join('=')), {rel: true});
   return mk(f.r, f.c, f.e.map(s => { // nerdamer substitutes variables only: replace other expressions as text
     const simple = {}; let t = s; for (const [o, n] of Object.entries(subs)){ if (/^[A-Za-z]\w*$/.test(o)) simple[o] = n; else t = t.split(o).join(wrap(n)); } return nstr(t, Object.keys(simple).length ? simple : undefined);
   }));
 };
-function symvars(v){ const set = new Set(); for (const s of v.e){ try { for (const x of ner(s.replace(/=/g, '-')).variables()) set.add(x); } catch (e){} } return [...set].filter(x => !['e', 'pi', 'i'].includes(x)).sort(); }
+function symvars(v){ const set = new Set(); for (const s of v.e){ try { for (const x of ner(s.replace(/=/g, '-')).variables()){ const m = /^(\w+?)__D\d+(__P\d+)?$/.exec(x); if (!m) set.add(x); else if (!m[2] && FN[m[1]]) set.add(FN[m[1]]); } } catch (e){} } return [...set].filter(x => !['e', 'pi', 'i'].includes(x)).sort(); }
 function defaultVar(v){ const vs = symvars(v); if (!vs.length) return 'x'; if (vs.includes('x')) return 'x'; const d = s => Math.abs(s.charCodeAt(0) - 120) + (s.charCodeAt(0) > 120 ? 0 : 0.5) + s.length / 100; return vs.slice().sort((p, q) => d(p) - d(q))[0]; }
 const varArg = (x, f) => x ? (isSym(x) ? x.e[0] : sv(x)) : defaultVar(f);
 F.symvar = a => { const vs = symvars(toSym(a[0])); let list = vs; if (a[1]){ const n = M.S(a[1]); list = vs.slice().sort((p, q) => Math.abs(p.charCodeAt(0) - 120) - Math.abs(q.charCodeAt(0) - 120)).slice(0, n); } return mk(1, list.length, list); };
 F.diff = a => {
   const f = toSym(a[0]); let x = null, n = 1;
   for (const v of a.slice(1)){ if (isSym(v) || isStr(v)) x = varArg(v); else n = M.S(v); }
-  x = x || defaultVar(f);
-  return mk(f.r, f.c, f.e.map(s => { let t = s; for (let k = 0; k < n; k++) t = nstr(`diff(${t},${x})`); return t; }));
+  x = x || (f.args ? f.args[0] : defaultVar(f)); const xs = a.slice(1).filter(v => isSym(v) || isStr(v)).map(v => varArg(v)), q = xs.length > 1 ? xs : Array(n).fill(x);
+  return mk(f.r, f.c, f.e.map(s => q.reduce((t, z) => dt(t, z), s)), f.args ? {args: f.args} : undefined);
 };
 F.int = (a, nout, ip) => {
   const f = toSym(a[0]); let x = null, rest = a.slice(1);
@@ -429,7 +445,6 @@ F.latex = a => { const f = toSym(a[0]); return str(f.r * f.c === 1 ? ner(f.e[0])
 F.isAlways = a => M.bool(OBJ.sym.truth(toSym(a[0])));
 F.lhs = a => { const f = a[0]; return mk(f.r, f.c, f.e.map(s => nstr(s.split('=')[0]))); };
 F.rhs = a => { const f = a[0]; return mk(f.r, f.c, f.e.map(s => nstr(s.split('=')[1] || '0'))); };
-F.dsolve = () => fail('dsolve is not available yet. For linear ODEs use laplace/ilaplace; for numbers use ode45.');
 F.fplot = (a, nout, ip) => B.fplot(a.map(v => isSym(v) ? M.toHandle(v, ip) : v), nout, ip);
 F.ezplot = F.fplot; F.fsurf = (a, n, ip) => B.fsurf(a.map(v => isSym(v) ? M.toHandle(v, ip) : v), n, ip); F.fmesh = F.fsurf; F.ezsurf = F.fsurf; F.fimplicit = (a, n, ip) => B.fimplicit(a.map(v => isSym(v) ? M.toHandle(v, ip) : v), n, ip);
 F.fcontour = (a, n, ip) => B.fimplicit(a, n, ip);
@@ -460,12 +475,14 @@ B.sym = a => {
 };
 B.str2sym = a => B.sym([a[0]]);
 B.syms = (a, nout, ip, sc) => {
-  need(); const names = [];
-  for (const x of a){ const s = sv(x); if (/^(real|positive|integer|rational|clear|complex)$/.test(s)) continue; const m = s.match(/^([A-Za-z]\w*)(\(.*\))?$/); if (!m) fail(`Invalid variable name '${s}'.`); if (m[2]) fail('Symbolic functions like y(t) are not supported yet; use expressions in t instead.'); names.push(m[1]); }
+  need(); const names = [], fns = [];
+  for (const x of a){ const s = sv(x); if (/^(real|positive|integer|rational|clear|complex)$/.test(s)) continue; const m = s.match(/^([A-Za-z]\w*)(\(.*\))?$/); if (!m) fail(`Invalid variable name '${s}'.`); if (m[2]){ const g = m[2].slice(1, -1).split(',').map(q => q.trim()); if (!g.every(q => /^[A-Za-z]\w*$/.test(q))) fail(`Invalid variable name '${s}'.`); g.forEach(q => { if (!names.includes(q)) names.push(q); }); if (g.length > 1) fail('Unknown functions of several variables are not supported; use one, like y(t).'); fns.push([m[1], g[0]]); continue; } names.push(m[1]); }
   if (nout) return mk(1, names.length, names);
   for (const n of names) ip.setVar(sc || ip.base, n, mk(1, 1, [n]));
+  for (const [y, t] of fns){ FN[y] = t; ip.setVar(sc || ip.base, y, mk(1, 1, [`${y}__D0`], {args: [t]})); }
 };
-B.symfun = () => fail('Symbolic functions are not supported yet.');
+B.symfun = a => { const f = toSym(isStr(a[0]) ? B.sym([a[0]]) : a[0]), g = a[1] ? toSym(a[1]).e : symvars(f); return mk(f.r, f.c, f.e.slice(), {args: g}); };
+M.symKit = {FN, PTS, ptIndex, nstr, mk, toSym, isSym, exactNum, symNum, fromMatlab, dt, pretty: s => pretty(s)};
 B.assume = B.assumeAlso = () => undefined;
 B.isSym = a => M.bool(isSym(a[0]));
 });

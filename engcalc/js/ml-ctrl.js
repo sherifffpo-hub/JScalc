@@ -2,7 +2,7 @@
    state space (ss), connections (series, parallel, feedback), poles/zeros/dcgain/damp, time responses
    (step, impulse, lsim, stepinfo), frequency responses (bode, margin, nyquist, freqresp), rlocus, pzmap, c2d. */
 (function(root, factory){
-  const M = typeof module === 'object' && module.exports ? require('./ml-sym.js') : root.EC.ml;
+  const M = typeof module === 'object' && module.exports ? require('./ml-ode.js') : root.EC.ml;
   factory(M);
   if (typeof module === 'object' && module.exports) module.exports = M;
 })(typeof self !== 'undefined' ? self : this, function(M){

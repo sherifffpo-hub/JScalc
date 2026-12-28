@@ -291,7 +291,7 @@ function matNames(b){
   for (const r = /^\s*function\s+(?:(?:\[([^\]]*)\]|(\w+))\s*=\s*)?([A-Za-z]\w*)\s*(?:\(([^)]*)\))?/gm; (m = r.exec(b));){ funcs.set(m[3], {args: (m[4] || '').trim(), out: (m[1] || m[2] || '').trim()}); ((m[4] || '') + ',' + (m[1] || m[2] || '')).split(/[\s,]+/).forEach(n => /^[A-Za-z]\w*$/.test(n) && vars.add(n)); }
   for (const r = /(?:^|[;,\n])\s*(?:for\s*\(?\s*|parfor\s*\(?\s*)?([A-Za-z]\w*)(?:\([^=\n]*\)|\{[^=\n]*\}|\.\w+)*\s*=(?!=)/g; (m = r.exec(b));){ vars.add(m[1]); r.lastIndex = m.index + m[0].length; }
   for (const r = /(?:^|[;,\n])\s*\[([\w\s,~]+)\]\s*=(?!=)/g; (m = r.exec(b));) m[1].split(/[\s,]+/).forEach(n => /^[A-Za-z]\w*$/.test(n) && vars.add(n));
-  for (const r = /^\s*(?:syms|global|persistent)\s+([\w ]+)/gm; (m = r.exec(b));) m[1].split(/\s+/).forEach(n => n && vars.add(n)); return {vars, funcs};
+  for (const r = /^\s*(?:syms|global|persistent)\s+([\w (),]+)/gm; (m = r.exec(b));) m[1].split(/[\s(),]+/).forEach(n => n && vars.add(n)); return {vars, funcs};
 }
 const mat = {
   complete(text, pos, env, explicit){
@@ -326,6 +326,6 @@ const fmt = L => t => { const lines = t.split('\n'), I = L.indents(lines); let d
 ino.format = fmt(ino); mat.format = fmt(mat);
 /* where a new line starts: the lines before it and the text that comes after the cursor */
 const newIndent = (L, lines, after) => { let i = lines.length - 1; while (i > 0 && !lines[i].trim()) i--; const I = L.indents(lines.concat(after.trim() || 'x')), n = I[I.length - 1]; if (n === null) return /^\s*/.exec(lines[lines.length - 1] || '')[0].length; let d = 0; for (let k = i; k >= 0; k--) if (I[k] !== null && lines[k].trim()){ d = /^\s*/.exec(lines[k])[0].length - I[k]; break; } return Math.max(0, n + d); };
-root.codesense = {ino, mat, INO: Object.keys(ADOC), newIndent, near, blankCpp, blankMat, cppNames, matNames};
+root.codesense = {ino, mat, INO: Object.keys(ADOC), newIndent, near, blankCpp, blankMat, cppNames, matNames, MSN};
 if (typeof module !== 'undefined') module.exports = root.codesense;
 })(typeof window !== 'undefined' ? (window.EC = window.EC || {}) : this);

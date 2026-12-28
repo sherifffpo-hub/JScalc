@@ -57,6 +57,13 @@ r = solve(f == 0, x)
 factor(f)
 taylor(exp(x), x, 'Order', 5)
 fplot(f, [0 4]); grid on; title(['f(x) = ' char(f)])`,
+  'Differential equation (dsolve)': `% mass, spring and damper: m = 1, c = 2, k = 5
+syms y(t)
+Dy = diff(y, t);
+ode = diff(y, t, 2) + 2*Dy + 5*y == 0
+ySol(t) = dsolve(ode, [y(0) == 1, Dy(0) == 0])
+fplot(ySol(t), [0 5]); grid on; xlabel('t'); ylabel('y')
+check = simplify(subs(diff(y, t, 2) + 2*Dy + 5*y, y, ySol(t)))`,
   'Control: step & Bode': `G = tf(10, [1 2 10])
 T = feedback(G, 1)
 info = stepinfo(T)
@@ -239,7 +246,7 @@ function startWorker(){
   };
   return W;
 }
-const LIBS = ['ml.js', 'ml-num.js', 'ml-more.js', 'ml-plot.js', 'ml-sym.js', 'ml-ctrl.js', 'ml-host.js'];
+const LIBS = ['ml.js', 'ml-num.js', 'ml-more.js', 'ml-plot.js', 'ml-sym.js', 'ml-ode.js', 'ml-ctrl.js', 'ml-host.js'];
 let loading = null;
 function loadEngine(){
   if (EC.mlHost && EC.ml && EC.ml.Interp) return Promise.resolve();
@@ -355,7 +362,7 @@ $('#lhelp').addEventListener('click', () => {
     statistics, random numbers (rng rand randn randi), strings, regexp, cellfun, sprintf/fprintf.
   Plots: plot plot3 scatter bar histogram stem stairs area pie errorbar quiver polarplot fplot
     surf mesh contour contourf imagesc, subplot, hold, legend, axis, colormap, colorbar, view.
-  Symbolic (syms x): diff int solve simplify expand factor subs limit taylor laplace ilaplace vpa.
+  Symbolic (syms x): diff int solve dsolve simplify expand factor subs limit taylor laplace ilaplace vpa.
   Control: tf zpk ss pid feedback series parallel step impulse lsim bode margin nyquist rlocus pzmap c2d.
   Not here: Simulink, App Designer, toolboxes beyond the ones above, file and network I/O, classdef.
 `, 'hint');

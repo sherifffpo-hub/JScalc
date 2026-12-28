@@ -1502,7 +1502,7 @@ function select(p){
     case 'ic': h += opt('chip', 'Chip', Object.entries(CHIPS).map(([k, c]) => [k, `${k} (${c[0]})`])) + '<p class="sfix">Inputs come from Arduino output pins; read the output Y with digitalRead().</p>'; break;
     case 'resistor': { const [a, b2, e] = bands(p.p.ohm); h += rng('ohm', 'Ohms', 10, 100000, 10) + `<p class="sfix">Colour code: ${BANDN[a]}, ${BANDN[b2]}, ${BANDN[Math.min(9, e)]}, gold (±5 %). For an LED on 5 V: R = (5 − 2) / 0.02 = 150 Ω.</p><button class="btn sm" data-pact="tocalc" data-ex="(5 - 2) / 20 mA to ohm">Open in Calculator</button>`; break; }
     case 'capacitor': h += rng('uf', 'µF', 1, 2200, 1) + `<p class="sfix">With 10 kΩ: τ = RC = ${(10 * p.p.uf).toFixed(0)} ms.</p><button class="btn sm" data-pact="tocalc" data-ex="10 kohm * ${p.p.uf} uF to ms">Open in Calculator</button>`; break;
-    case 'diode': case 'npn': h += '<p class="sfix">Shown for building the circuit; currents are worked out in the Circuits screen.</p><button class="btn sm" data-pact="toelec">Open Circuits</button>'; break;
+    case 'diode': case 'npn': h += (p.t === 'npn' ? '<p class="sfix">With “My wires” it works as a switch: emitter to GND, collector to the ground side of an LED, motor, buzzer or relay whose + side is on 5V, and the base to an output pin (PWM works too).</p>' : '<p class="sfix">With “My wires” it lets the level through from the anode to the cathode (the end with the band) only.</p>') + '<p class="sfix">Currents are worked out in the Circuits screen.</p><button class="btn sm" data-pact="toelec">Open Circuits</button>'; break;
   }
   const status = partStatus(p); if (status) h += `<p class="swarn">${esc(status)}</p>`;
   h += `<div class="row"><button class="btn sm" data-pact="rot">⟳ Rotate</button><button class="btn sm" data-pact="del">Delete</button></div>`;
@@ -1794,7 +1794,8 @@ function autoWires(){
   return W.map(([a, b, c]) => ({id: 'w' + (wid++), a, b, c}));
 }
 // nets: every hole strip, rail, Arduino pin and part leg that touch are one node
-const PASS = new Set(['resistor', 'diode']);
+const PASS = new Set(['resistor']);
+const SWITCHED = new Set(['led', 'rgb', 'ledbar', 'motor', 'buzzer', 'relay']);   // loads whose ground may go through a transistor
 const hk = k => /^GND/.test(k) ? 'GND' : k === 'SDAT' || k === 'SDA' ? 'h18' : k === 'SCLT' || k === 'SCL' ? 'h19' : /^\d+$/.test(k) ? 'h' + k : k;
 function endNode(key){ if (key.startsWith('bb:')){ const h = HOLES.get(key.slice(3)); return h ? 'S:' + h.strip : null; } if (key.startsWith('h:')) return hk(key.slice(2)); return key; }
 function buildNets(){
@@ -1805,26 +1806,43 @@ function buildNets(){
   for (const p of S.parts){
     const M = meshes.get(p.id); if (!M) continue;
     for (const k in M.A){ const key = 'p:' + p.id + ':' + k; f(key); const w = anchorWorld(p, k); if (BB.n && heightAt(w.x, w.z)){ const h = holeNear(w.x, w.z, .9); if (h) u(key, 'S:' + h.strip); } }
-    if (PASS.has(p.t) && M.A.pin && M.A.k) u('p:' + p.id + ':pin', 'p:' + p.id + ':k');
   }
   if (!mcu()) for (const k of ['', '2']){ u('S:bp' + k, '5V'); u('S:tp' + k, '5V'); u('S:bn' + k, 'GND'); u('S:tn' + k, 'GND'); }   // the power module feeds every rail
   for (const w of S.wires){ if (!shown(w)) continue; const a = endNode(w.a), b = endNode(w.b); if (a && b && endPos(w.a) && endPos(w.b)) u(a, b); }
+  // what is joined by metal alone, before any resistor: a supply joined to ground here is a short circuit
+  const hard = new Map(); for (const k of [...par.keys()]) hard.set(k, f(k));
+  const h = k => hard.get(k), faults = [], sup = [['5V', '5V'], ['3V3', '3.3V'], ['VIN', 'VIN']].filter(([k]) => mcu() || k === '5V');
+  for (const [k, n] of sup) if (h(k) === h('GND')) faults.push(`Short circuit: ${n} is joined to GND. The supply shuts down.`);
+  if (mcu() && h('5V') === h('3V3')) faults.push('5V and 3.3V are joined: this damages the 3.3 V regulator.');
+  const dead = faults.length > 0 && sup.some(([k]) => h(k) === h('GND')), sens = new Set(); for (let i = 0; i < 20; i++) sens.add(h('h' + i));
+  for (const p of S.parts) if (p.t === 'ic' && meshes.get(p.id)) for (const k in meshes.get(p.id).A) if (/^[ab]\d/.test(k)) sens.add(h('p:' + p.id + ':' + k));
+  // a resistor joins its two ends, except one from a supply to a pin or a chip input: that one only pulls the level up or down
+  const pulls = [], supply = x => x === h('5V') || x === h('3V3') ? 1 : x === h('GND') ? 0 : null;
+  for (const p of S.parts){
+    const M = meshes.get(p.id); if (!M || !M.A.pin || !M.A.k) continue; const a = 'p:' + p.id + ':pin', b = 'p:' + p.id + ':k', sa = supply(h(a)), sb = supply(h(b));
+    if (p.t === 'diode'){ if (sa === 1 && sb === 0) faults.push('A diode is wired straight across the supply (5V to GND): it needs a resistor in series.'); continue; }
+    if (p.t === 'npn' && M.A.c && supply(h('p:' + p.id + ':c')) === 1 && sb === 0) faults.push('The transistor has its collector on 5V and its emitter on GND with no load between: switching it on shorts the supply.');
+    if (p.t === 'capacitor' && sa === 0 && sb === 1) faults.push('The electrolytic capacitor is the wrong way round: its + leg is on GND.');
+    if (!PASS.has(p.t)) continue;
+    if (sa !== null && sens.has(h(b)) && sb === null) pulls.push([b, sa]); else if (sb !== null && sens.has(h(a)) && sa === null) pulls.push([a, sb]); else if (sa !== null && sb !== null) continue; else u(a, b);
+  }
   const rootPin = new Map(); for (let i = 0; i < 20; i++){ const r = f('h' + i); if (!rootPin.has(r)) rootPin.set(r, i); }
   const cnt = new Map(); for (const x of [...par.keys()]){ if (x.startsWith('S:')) continue; const r = f(x); cnt.set(r, (cnt.get(r) || 0) + 1); }   // a pin alone in its strip is not wired
-  NET = {f, rootPin, cnt, vr: [], vi: new Map()};
+  NET = {f, rootPin, cnt, vr: [], vi: new Map(), hard: h, faults, dead, pulls, sw: [], dio: new Set()};
 }
 function vpin(r){ let i = NET.vi.get(r); if (i === undefined){ i = NET.vr.length; NET.vr.push(r); NET.vi.set(r, i); } return 100 + i; }
 function applyNets(){
-  if (!manual() || !ready){ NET = null; for (const p of S.parts){ p.state.miss = null; for (const [k] of TYPES[p.t].pins) if (p.p[k] >= 100) p.p[k] = -1; } return; }
-  buildNets();
+  if (!manual() || !ready){ NET = null; showFaults(); for (const p of S.parts){ p.state.miss = null; for (const [k] of TYPES[p.t].pins) if (p.p[k] >= 100) p.p[k] = -1; } return; }
+  faultSeen.clear(); buildNets();
   const f = NET.f, g = f('GND'), v5 = [f('5V'), f('VIN'), f('3V3')];
   for (const p of S.parts){
     const T2 = TYPES[p.t], M = meshes.get(p.id); if (!M) continue;
-    if (PASS.has(p.t) || p.t === 'capacitor' || p.t === 'npn'){ p.state.miss = null; continue; }
-    const miss = [];
+    if (PASS.has(p.t) || p.t === 'capacitor' || p.t === 'diode' || p.t === 'npn'){ p.state.miss = null; continue; }
+    const miss = []; let tr = null;
     for (const [k, w] of T2.fixed){
       if (!M.A[k]) continue;
       const wt = p.t === 'button' && p.p.wire === '5v' ? '5V' : w, r = f('p:' + p.id + ':' + k);
+      if (wt === 'GND' && r !== g && SWITCHED.has(p.t)){ tr = S.parts.find(q => q.t === 'npn' && meshes.get(q.id) && f('p:' + q.id + ':c') === r && f('p:' + q.id + ':k') === g) || null; if (tr) continue; }
       const ok = wt === 'GND' ? r === g : wt === '5V' ? v5.includes(r) : wt === 'SDA' ? r === f('h18') : r === f('h19');
       if (!ok) miss.push(`${k.toUpperCase()} → ${wt}`);
     }
@@ -1832,6 +1850,7 @@ function applyNets(){
     for (const [k] of T2.pins){
       if (!M.A[k]){ p.p[k] = -1; continue; }
       const r = f('p:' + p.id + ':' + k);
+      if (tr && !miss.length){ const v0 = f('sw:' + p.id + ':' + k); NET.sw.push([v0, r, f('p:' + tr.id + ':pin')]); p.p[k] = vpin(v0); continue; }
       p.p[k] = miss.length ? -1 : NET.rootPin.has(r) ? NET.rootPin.get(r) : NET.cnt.get(r) > 1 ? vpin(r) : -1;
     }
   }
@@ -1840,10 +1859,10 @@ function applyNets(){
 // what each net carries: 5 V and GND, the Arduino's outputs, switches and buttons, then the chips until nothing changes
 function solveLevels(){
   LV = new Map(); EXT = new Map(); if (!NET) return;
-  const f = NET.f, on = !!(rt && !rt.done && !rt.error);
+  const f = NET.f, on = !!(rt && !rt.done && !rt.error) && !NET.dead;
   const set = (r, x) => { LV.set(r, x); EXT.set(r, x); };
   set(f('GND'), 0);
-  if (on){ set(f('5V'), 1); set(f('3V3'), 1); set(f('VIN'), 1); for (let i = 0; i < 20; i++){ const o = rt.pinOut(i); if (o !== null) LV.set(f('h' + i), o); } }
+  if (on){ for (const [k, x] of NET.pulls) set(f(k), x); set(f('5V'), 1); set(f('3V3'), 1); set(f('VIN'), 1); for (let i = 0; i < 20; i++){ const o = rt.pinOut(i); if (o !== null) LV.set(f('h' + i), o); } }
   const key = (p, k) => f('p:' + p.id + ':' + k);
   for (const p of S.parts){
     if (!meshes.get(p.id) || p.state.miss || !on) continue;
@@ -1872,6 +1891,8 @@ function solveLevels(){
         if (LV.get(r) !== out){ set(r, out); ch = true; }
       }
     }
+    // a diode passes a high from its anode on, and pulls a floating anode down to a low cathode
+    for (const p of S.parts) if (p.t === 'diode' && meshes.get(p.id)){ const a = key(p, 'pin'), k = key(p, 'k'), x = LV.get(a), y = LV.get(k); if (a === k) continue; if (x > 0 && y === undefined || x > 0 && NET.dio.has(k) && y < x){ set(k, x); NET.dio.add(k); ch = true; } else if (x === undefined && y === 0){ set(a, 0); ch = true; } }
     if (ch) continue;
     // everything has settled: flip-flops whose clock just rose load D together, then the gates settle again
     let up = false; const FF = S.parts.filter(p => p.t === 'ic' && meshes.get(p.id) && !p.state.miss && CHIPS[p.p.chip] && !CHIPS[p.p.chip][1]).map(p => [p, {}]);
@@ -1879,13 +1900,35 @@ function solveLevels(){
     FF.forEach(([p, m]) => { for (const n of [1, 2]) if (ffStep(p, n, k => m[k], true)) up = true; });
     if (!up) break;
   }
+  for (const [v0, src, base] of NET.sw) LV.set(v0, (LV.get(src) || 0) * Math.max(0, LV.get(base) || 0));
+  showFaults(on ? liveFaults() : []);
+}
+// an output pin that fights the supply or another output
+function liveFaults(){
+  const o = [], by = new Map(), h = NET.hard;
+  for (let i = 0; i < 20; i++){
+    const x = rt.pinOut(i); if (x === null) continue; const r = h('h' + i);
+    if (x > 0 && r === h('GND')) o.push(`Pin ${pinName(i)} is an output set HIGH and is wired straight to GND: too much current, it can burn the pin.`);
+    if (x < 1 && r === h('5V')) o.push(`Pin ${pinName(i)} is an output set LOW and is wired straight to 5V: too much current, it can burn the pin.`);
+    if (by.has(r) && by.get(r)[1] !== x) o.push(`Pins ${pinName(by.get(r)[0])} and ${pinName(i)} are both outputs, joined together, one HIGH and one LOW: they short each other.`); else by.set(r, [i, x]);
+  }
+  for (const p of S.parts) if (p.t === 'ic' && p.state.y && !p.state.miss && meshes.get(p.id)) for (const k in p.state.y){ if (!meshes.get(p.id).A[k]) continue; const r = h('p:' + p.id + ':' + k); if (r === h('GND') && p.state.y[k] || r === h('5V') && !p.state.y[k]) o.push(`Output ${k.toUpperCase()} of the ${p.p.chip} is wired straight to ${r === h('GND') ? 'GND' : '5V'}.`); }
+  return o;
+}
+let faultKey = '';
+const faultSeen = new Map();
+function showFaults(live){
+  const now = performance.now(); (live || []).forEach(x => faultSeen.set(x, now)); for (const [x, t] of faultSeen) if (!live || now - t > 1500) faultSeen.delete(x);   // a blinking pin keeps its message
+  const L = NET ? NET.faults.concat([...faultSeen.keys()]) : [], k = L.join('|'); if (k === faultKey) return; faultKey = k;
+  let b = $('#arfault'); if (!b){ b = document.createElement('div'); b.id = 'arfault'; b.className = 'shint arfault'; b.setAttribute('role', 'alert'); stage.appendChild(b); }
+  b.classList.toggle('on', L.length > 0); b.innerHTML = L.slice(0, 3).map(x => `<div>⛔ ${esc(x)}</div>`).join('');
 }
 const vlevel = q => { if (!NET) return 0; const r = NET.vr[q - 100], x = r == null ? null : LV.get(r); return x == null ? 0 : x; };
 const extPin = pin => { if (!NET || pin < 0 || pin > 19) return null; const x = EXT.get(NET.f('h' + pin)); return x == null ? null : x >= .5 ? 1 : 0; };
 // what the parts see: pins numbered 100 and up are nets with no Arduino pin
 function vrt(r){
   if (!r || !manual()) return r;
-  if (!r._vp) r._vp = new Proxy(r, {get(t, k){ if (k === 'pinOut') return q => q >= 100 ? vlevel(q) : q < 0 ? null : (t.pinOut(q) ?? extPin(q)); const x = t[k]; return typeof x === 'function' ? x.bind(t) : x; }});
+  if (!r._vp) r._vp = new Proxy(r, {get(t, k){ if (k === 'pinOut') return q => NET && NET.dead ? 0 : q >= 100 ? vlevel(q) : q < 0 ? null : (t.pinOut(q) ?? extPin(q)); const x = t[k]; return typeof x === 'function' ? x.bind(t) : x; }});
   return r._vp;
 }
 
@@ -2208,7 +2251,9 @@ EC.sim = {
     if (ready) go(); else loadScripts().then(() => { if (!ready && !initTried){ initTried = true; init3d(); } go(); });
   },
   bbInfo: () => ({n: BB.n, rails: BB.rails, railHas, sizes: Object.keys(BBSIZES)}),
-  get nets(){ return NET; }, level: q => q >= 100 ? vlevel(q) : extPin(q), addWire, guideGo, openBB,
+  get nets(){ return NET; }, get faults(){ return NET ? NET.faults.concat([...faultSeen.keys()]) : []; }, get compiler(){ return EC.inoCC; }, level: q => q >= 100 ? vlevel(q) : extPin(q), addWire, guideGo, openBB,
+  // how bright the lights of a part are now (for tests)
+  look(id){ const M = meshes.get(id), o = []; if (M) M.g.traverse(q => { if (q.material && q.material.emissiveIntensity !== undefined && q.material.emissive && q.material.emissive.getHex() && !o.some(z => z[0] === q.material)) o.push([q.material, q.material.emissiveIntensity]); }); return o.map(z => +z[1].toFixed(3)); },
   holeScreen(id){ const h = HOLES.get(id); if (!h || !ready) return null; const v3 = new T.Vector3(h.x, BB.h, h.z).project(camera), r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (v3.x + 1) / 2 * r.width, y: r.top + (1 - v3.y) / 2 * r.height}; },
   pointScreen(key){ const v0 = ready && endPos(key); if (!v0) return null; const v3 = v0.clone().project(camera), r = renderer.domElement.getBoundingClientRect(); return {x: r.left + (v3.x + 1) / 2 * r.width, y: r.top + (1 - v3.y) / 2 * r.height}; },
   zoomTo(x, z, dist){ cam.tx = x; cam.tz = z; cam.dist = dist; placeCam(); dirty = true; },

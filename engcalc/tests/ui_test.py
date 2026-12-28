@@ -382,6 +382,11 @@ def desktop(browser, base):
     lab_ready(pg)
     check('lab: control example', 'Continuous-time transfer function.' in pg.inner_text('#lout'))
     check('lab: two figures', pg.locator('#lfigbar [data-fig]').count() >= 2)
+    pg.evaluate("(() => { const e = document.querySelector('#lsrc'); e.value = 'syms y(t)\\ndsolve(diff(y,t) == 1 + y^2, y(0) == 0)'; e.dispatchEvent(new Event('input')); })()"); pg.click('#lrun')
+    try: pg.wait_for_function("document.querySelector('#lout').textContent.includes('tan(t)')", timeout=20000)
+    except Exception: pass
+    lab_ready(pg)
+    check('lab: dsolve in the page (nonlinear, loads the calculus engine)', 'tan(t)' in pg.inner_text('#lout'), pg.inner_text('#lout')[-160:])
     pg.click('#lcmd')
     pg.keyboard.type('k = 0; while true, k = k + 1; end')
     pg.keyboard.press('Enter')
@@ -468,6 +473,61 @@ void loop(){}`, [{t:'sr595',id:'s',x:100,z:0,p:{}},{t:'ic',id:'i',x:60,z:70,p:{}
     pg.click('#arlab'); pg.wait_for_timeout(1800)
     check('sim: → Lab sends the serial numbers to the Lab', pg.evaluate("location.hash").endswith('lab') and 'serial' in pg.inner_text('#lout'), pg.inner_text('#lout')[-160:])
     check('laptop: no page errors', not errs, str(errs[:3]))
+    c.close()
+
+
+def wiring(browser, base):
+    """Hand-made wiring on the Arduino bench: shorts and wrong wires are named; transistor, diode, pull-ups, relay, motor and strip work."""
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1366, 'height': 768})
+    go(pg, 'sim'); pg.wait_for_function('EC.sim && EC.sim.ready', timeout=20000)
+    def project(code, parts, wires, wait=700):
+        """parts: (type, id, {props}); wires: 'a>b' with h:13 (Arduino pin), id.leg"""
+        ps = [{'t': t, 'id': i, 'x': 150 + 45 * (k % 3), 'z': -90 + 45 * (k // 3), 'r': 0, 'p': p} for k, (t, i, p) in enumerate(parts)]
+        ws = [{'a': a, 'b': b, 'c': 0xffffff} for a, b in (tuple(x if x.startswith('h:') or x.startswith('bb:') else 'p:' + x.replace('.', ':') for x in w.split('>')) for w in wires)]
+        pg.evaluate("a => EC.sim.loadProject(a)", {'code': code, 'parts': ps, 'wires': ws, 'bb': {'size': 'half', 'wires': 'manual', 'mcu': True}})
+        pg.wait_for_function('EC.sim.rt && !EC.sim.rt.done', timeout=15000); pg.wait_for_timeout(wait)
+        return pg.evaluate('EC.sim.faults')
+    out = lambda p, v: 'void setup() { pinMode(%d, OUTPUT); digitalWrite(%d, %s); }\nvoid loop() { }' % (p, p, v)
+    look = lambda i: max(pg.evaluate(f"EC.sim.look('{i}')") or [0])
+    LED = ('led', 'l', {'color': 'red'})
+    f = project(out(13, 'HIGH'), [LED], ['h:13>l.pin', 'l.k>h:GND']); check('wiring: LED on pin 13 lights, no fault', not f and look('l') > 2, f'{f} {look("l")}')
+    f = project(out(13, 'HIGH'), [LED], ['h:13>l.pin']); check('wiring: LED without GND stays dark', look('l') == 0 and pg.evaluate("EC.sim.project.parts[0].state.miss") == ['K → GND'])
+    f = project(out(13, 'HIGH'), [LED], ['h:13>l.pin', 'l.k>h:GND', 'h:5V>h:GND']); check('wiring: 5V to GND is a short, everything goes dark', len(f) == 1 and 'Short circuit: 5V' in f[0] and look('l') == 0 and pg.locator('#arfault.on').is_visible(), str(f))
+    f = project(out(13, 'HIGH'), [LED], ['h:13>l.pin', 'l.k>h:GND', 'h:5V>bb:tp3', 'h:GND>bb:tn3', 'bb:tp5>bb:a5', 'bb:c5>bb:tn8']); check('wiring: a short through the breadboard is found', any('Short circuit' in x for x in f), str(f))
+    f = project(out(8, 'HIGH'), [], ['h:8>h:GND']); check('wiring: output HIGH tied to GND', any('D8' in x and 'GND' in x for x in f), str(f))
+    f = project(out(8, 'LOW'), [], ['h:8>h:GND']); check('wiring: output LOW on GND is harmless', not f, str(f))
+    f = project(out(8, 'LOW'), [], ['h:8>h:5V']); check('wiring: output LOW tied to 5V', any('D8' in x and '5V' in x for x in f), str(f))
+    f = project('void setup() { pinMode(8, OUTPUT); pinMode(9, OUTPUT); digitalWrite(8, HIGH); }\nvoid loop() { }', [], ['h:8>h:9']); check('wiring: two outputs fight', any('D8' in x and 'D9' in x for x in f), str(f))
+    f = project(out(8, 'HIGH'), [('resistor', 'r', {'ohm': 1000})], ['h:8>r.pin', 'r.k>h:GND']); check('wiring: an output with a resistor to GND is fine', not f, str(f))
+    f = project(out(13, 'HIGH'), [('resistor', 'r', {'ohm': 10000})], ['h:5V>r.pin', 'r.k>h:GND']); check('wiring: a resistor across the supply is no short', not f, str(f))
+    f = project(out(13, 'HIGH'), [('diode', 'd', {})], ['h:5V>d.pin', 'd.k>h:GND']); check('wiring: a diode across the supply', any('diode' in x for x in f), str(f))
+    f = project(out(13, 'HIGH'), [('capacitor', 'c', {'uf': 100})], ['h:5V>c.k', 'c.pin>h:GND']); check('wiring: capacitor the wrong way round', any('capacitor' in x for x in f), str(f))
+    f = project(out(13, 'HIGH'), [('npn', 't', {})], ['h:5V>t.c', 't.k>h:GND', 'h:13>t.pin']); check('wiring: transistor with no load', any('transistor' in x for x in f), str(f))
+    f = project(out(13, 'HIGH'), [LED, ('resistor', 'r', {'ohm': 220})], ['h:13>r.pin', 'r.k>l.pin', 'l.k>h:GND']); check('wiring: LED through a resistor', not f and look('l') > 2, str(f))
+    f = project(out(13, 'HIGH'), [LED, ('diode', 'd', {})], ['h:13>d.pin', 'd.k>l.pin', 'l.k>h:GND']); a = look('l')
+    f2 = project(out(13, 'HIGH'), [LED, ('diode', 'd', {})], ['h:13>d.k', 'd.pin>l.pin', 'l.k>h:GND']); check('wiring: a diode passes one way only', a > 2 and look('l') == 0 and not f and not f2, f'{a} {look("l")}')
+    RD = 'void setup() { Serial.begin(9600); pinMode(2, INPUT); pinMode(3, INPUT); Serial.print(digitalRead(2)); Serial.print(digitalRead(3)); Serial.print("|"); }\nvoid loop() { }'
+    f = project(RD, [('resistor', 'u', {'ohm': 10000}), ('resistor', 'd', {'ohm': 10000})], ['h:5V>u.pin', 'u.k>h:2', 'h:3>d.pin', 'd.k>h:GND']); check('wiring: pull-up reads 1, pull-down reads 0', '10|' in pg.inner_text('#arout') and not f, pg.inner_text('#arout')[-40:])
+    BT = 'void setup() { pinMode(2, INPUT); pinMode(13, OUTPUT); }\nvoid loop() { digitalWrite(13, !digitalRead(2)); delay(5); }'
+    f = project(BT, [('button', 'b', {'wire': 'gnd'}), ('resistor', 'u', {'ohm': 10000}), LED], ['h:5V>u.pin', 'u.k>h:2', 'b.pin>h:2', 'b.o>h:GND', 'h:5V>l.pin', 'l.k>h:GND'])
+    bt = pg.evaluate("EC.sim.screenOf('b', 'press')"); led = lambda: pg.evaluate('EC.sim.rt.pinOut(13)'); a = led(); pg.mouse.move(bt['x'], bt['y']); pg.mouse.down(); pg.wait_for_timeout(250); b2, b3 = led(), look('l'); pg.mouse.up(); pg.wait_for_timeout(250)
+    check('wiring: button with a pull-up resistor; the 5V LED stays on while it is pressed', (a, b2, led()) == (0, 1, 0) and b3 > 2, f'{a} {b2} {led()} {b3}')
+    NP = lambda duty: 'void setup() { analogWrite(9, %d); }\nvoid loop() { }' % duty
+    TW = ['h:9>r.pin', 'r.k>t.pin', 't.k>h:GND', 'h:5V>m.pin', 'm.k>t.c']; TP = lambda m: [('npn', 't', {}), ('resistor', 'r', {'ohm': 1000}), (m, 'm', {})]
+    f = project(NP(255), TP('motor'), TW); full = pg.evaluate("EC.sim.project.parts[2].state.rpm"); f2 = project(NP(127), TP('motor'), TW); half = pg.evaluate("EC.sim.project.parts[2].state.rpm"); f3 = project(NP(0), TP('motor'), TW); off = pg.evaluate("EC.sim.project.parts[2].state.rpm")
+    check('wiring: a transistor drives a motor, PWM sets its speed', full == 9000 and 4300 < half < 4700 and off == 0 and not (f or f2 or f3), f'{full} {half} {off} {f} {f2}')
+    project(NP(255), TP('led'), TW); a = look('m'); project(NP(0), TP('led'), TW); check('wiring: a transistor switches an LED', a > 2 and look('m') == 0, f'{a}')
+    f = project(NP(255), [('npn', 't', {}), ('led', 'm', {'color': 'green'})], ['h:9>t.pin', 'h:5V>m.pin', 'm.k>t.c']); check('wiring: with the emitter open nothing flows', look('m') == 0)
+    f = project(out(7, 'HIGH'), [('relay', 'q', {})], ['h:7>q.pin', 'q.v>h:5V', 'q.g>h:GND']); a = pg.evaluate("EC.sim.project.parts[0].state.on"); project(out(7, 'LOW'), [('relay', 'q', {})], ['h:7>q.pin', 'q.v>h:5V', 'q.g>h:GND']); check('wiring: relay on and off', (a, pg.evaluate("EC.sim.project.parts[0].state.on")) == (1, 0), str(a))
+    f = project(out(7, 'HIGH'), [('relay', 'q', {})], ['h:7>q.pin', 'q.v>h:5V']); check('wiring: relay without GND names the missing wire', pg.evaluate("EC.sim.project.parts[0].state.miss") == ['G → GND'], str(pg.evaluate("EC.sim.project.parts[0].state.miss")))
+    # every part with the automatic wires, driven by code
+    load = lambda code, parts: (pg.evaluate("([c, p]) => EC.sim.load(c, p)", [code, [{'t': t, 'id': i, 'x': 60 + 40 * k, 'z': -20, 'p': p} for k, (t, i, p) in enumerate(parts)]]), pg.wait_for_function('EC.sim.rt && !EC.sim.rt.done'), pg.wait_for_timeout(700))
+    load('void setup() { for (int i = 2; i < 12; i++) { pinMode(i, OUTPUT); digitalWrite(i, i % 2); } }\nvoid loop() { }', [('ledbar', 'b', {f'l{i}': i + 1 for i in range(1, 11)})]); L = pg.evaluate("EC.sim.look('b')"); check('parts: LED bar shows ten pins', [x > 1 for x in L] == [i % 2 == 1 for i in range(2, 12)], str(L))
+    load('void setup() { analogWrite(5, 128); pinMode(7, OUTPUT); digitalWrite(7, HIGH); }\nvoid loop() { }', [('motor', 'm', {'pin': 5}), ('relay', 'r', {'pin': 7})]); check('parts: motor speed follows PWM, relay is on', abs(pg.evaluate("EC.sim.project.parts[0].state.rpm") - 4518) < 5 and pg.evaluate("EC.sim.project.parts[1].state.on") == 1)
+    load('#include <Adafruit_NeoPixel.h>\nAdafruit_NeoPixel s(30, 6, NEO_GRB + NEO_KHZ800);\nvoid setup() { s.begin(); s.setPixelColor(29, s.Color(0, 0, 255)); s.fill(s.Color(9, 0, 0), 0, 3); s.show(); }\nvoid loop() { }', [('neo', 'n', {'pin': 6, 'n': 30, 'shape': 'strip'})]); check('parts: LED strip of 30', pg.evaluate("(() => { const d = EC.sim.rt.devices[0]; return [d.n, d.shown[29], d.shown[2], d.shown[3]].join(); })()") == '30,255,589824,0')
+    load('void setup() { analogWrite(9, 255); analogWrite(10, 0); analogWrite(11, 128); }\nvoid loop() { }', [('rgb', 'c', {'r': 9, 'g': 10, 'b': 11})]); check('parts: RGB LED lit', look('c') > 0)
+    load('class Led { byte p; public: Led(byte p) : p(p) { pinMode(p, OUTPUT); } void set(bool v) { digitalWrite(p, v); } };\nLed l[2] = {Led(12), Led(13)};\nvoid setup() { for (Led &x : l) x.set(true); PORTB &= ~(1 << 4); }\nvoid loop() { }', [('led', 'a', {'pin': 12}), ('led', 'b', {'pin': 13})]); check('parts: own classes and PORTB drive the LEDs', look('a') == 0 and look('b') > 2)
+    check('wiring: no page errors', not errs, str(errs[:3])); check('wiring: no missing files', not bad, str(bad[:3]))
     c.close()
 
 
@@ -1329,7 +1389,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         PHONE.update(p.devices['iPhone 13'])
-        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
+        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
                  'phones': lambda: [phone(b, base, {'name': dev, 'ctx': dict(p.devices[dev])}) for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE', 'iPhone 13 landscape')]}
         for part in sys.argv[1:] or parts:   # a phone name runs that phone only, e.g.  ui_test.py 'Pixel 7'
             parts[part]() if part in parts else phone(b, base, {'name': part, 'ctx': dict(p.devices[part])})
