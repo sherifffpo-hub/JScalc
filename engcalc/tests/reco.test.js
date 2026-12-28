@@ -9,6 +9,7 @@ require(E('vendor/mathsteps.min.js'));
 globalThis.EC = {M: () => math, prep: s => s};
 require(E('js/logic.js'));
 require(E('js/hwnet.js')); EC.ink = require(E('js/ink.js'));
+EC.calcint = require(E('js/calcint.js')); EC.calcmore = require(E('js/calcmore.js'));
 require(E('js/reco.js'));
 const R = EC.reco;
 let ok = 0, n = 0; const fails = [];
@@ -95,6 +96,16 @@ T('rearrange', R.work('2x+y=5').write[0].replace(/\s/g, '') === 'y=-2x+5' || R.w
 T('implicit 2x', R.toMath('2x+3') === '2*x+3'); T('implicit xy', R.toMath('xy') === 'x*y'); T('implicit sin', R.toMath('2sin(x)') === '2*sin(x)'); T('implicit brackets', R.toMath('(x+1)(x-1)') === '(x+1)*(x-1)');
 T('mathy', R.mathy('2x+3=7') && R.mathy("F=AB+C'") && !R.mathy('hello') && !R.mathy('x'));
 T('merge keeps device /', R._merge('x14+2=6', {alts: 'x/4+2=6'.split('').map(c => ({c, p: c === '/' ? .6 : .9}))}) === 'x/4+2=6');
+// 9) symbols: × ÷ √ Greek, integrals with limits, sums
+const head = t => { try { return R.work(t).head.replace(/<sup>/g, '^').replace(/<[^>]+>/g, ''); } catch (e){ return 'ERR ' + e.message; } };
+for (const [t, w] of [['2×3', '2×3 = 6'], ['12÷4', '12÷4 = 3'], ['3·4', '3·4 = 12'], ['√(16)+2', '√(16)+2 = 6'], ['√(x+1)=3', 'x = 8'], ['2√(x)=6', 'x = 9'], ['2α=8', 'α = 4'], ['(x+1)/2=3', 'x = 5'], ['(1/2)x+3=5', 'x = 4'], ['sinθ=0.5', 'θ = (1/6)·π or θ = (5/6)·π'],
+  ['∫_0^1 x^2dx', '∫ = 1/3 ≈ 0.3333333'], ['∫_0^π sin(θ)dθ', '∫ = 2'], ['∫_0^∞ e^(-x)dx', '∫ = 1'], ['∫_1^∞ 1/xdx', '∫ diverges'], ['∫_0^a x^2dx', '∫ = (1/3)·a^3'], ['∫ (3dx)/(x+1)', '∫ = 3·ln(abs(x + 1)) + C'], ['∫x^2dx', '∫ = x^3/3 + C'], ['∫_1^2 2xdx=', '∫ = 3'],
+  ['Σ_(n=1)^10 n^2', 'Σ = 385'], ['Σ_(n=1)^4 1/n', 'Σ = 2.0833333'], ['Σ_(n=0)^∞ (1/2)^n', 'Σ = 2'], ['Σ_(n=1)^∞ 1/n', 'Σ diverges'], ['Σ_(n=1)^∞ 1/n^2', 'Σ ≈ 1.644934'], ['Σ_(n=0)^∞ 2^n', 'Σ diverges'], ['Σ_(k=1)^n k', 'Σ = (1/2)·n·(1+n)'], ['Σ_(n=1)^∞ (-1)^n/n', 'Σ ≈ -0.69314718'], ['d/(dx)(x^2+3x)', 'd/dx = 3+2x'], ['(d/(dx))sin(x)', 'd/dx = cos(x)']]) T('symbols ' + t, head(t) === w, head(t));
+// closed forms of sums against adding up; definite integrals against Simpson
+for (const f of ['k', 'k^2', 'k^3', '2k+1', 'k(k+1)', 'k^4-k']) { const w = R.work(`Σ_(k=1)^n ${f}`), F = w.write[0].slice(2), g = R.toMath(f); for (const N of [1, 2, 7, 23]) { let s = 0; for (let k = 1; k <= N; k++) s += math.evaluate(g, {k}); T(`Σ ${f} to ${N}`, Math.abs(math.evaluate(R.toMath(F), {n: N}) - s) < 1e-6 * (1 + Math.abs(s)), F); } }
+for (const [f, a, b] of [['x^3-2x', 0, 2], ['sin(x)', 0, 3], ['1/(x+1)', 0, 4], ['xe^x', 0, 1], ['√(x)', 1, 9], ['1/(x^2+1)', 0, 1]]) { const w = R.work(`∫_${a}^${b} ${f}dx`), g = math.compile(R.toMath(f)); let s = 0; const N = 2000, h = (b - a) / N; for (let i = 0; i <= N; i++) s += (i && i < N ? i % 2 ? 4 : 2 : 1) * g.evaluate({x: a + i * h}); s *= h / 3; const v = +w.write[0].split(/[=≈]/).pop(); T(`∫ ${f}`, Math.abs(v - s) < 1e-5 * (1 + Math.abs(s)), w.write[0] + ' ' + s); }
+T('sum with no limits says so', /limits/.test(head('Σ n^2'))); T('integral with no dx says so', /dx/.test(head('∫_0^1 x^2')));
+T('mathy symbols', R.mathy('2×3') && R.mathy('∫_0^1 x^2dx') && R.mathy('Σ_(n=1)^10 n^2') && R.mathy('12÷4') && !R.mathy('θ'));
 console.log(fails.slice(0, 20).map(f => 'FAIL ' + f).join('\n'));
 console.log(`${ok}/${n} recommendation-engine checks passed`);
 process.exit(ok === n ? 0 : 1);

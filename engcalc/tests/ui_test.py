@@ -1379,6 +1379,57 @@ def database(browser, base):
     check('db phone: no page errors', not errs and not bad, str(errs[:3] + bad[:3])); c.close()
 
 
+def paper(browser, base):
+    """Handwriting symbols, reading from a photo, and the backup file."""
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1280, 'height': 860}, accept_downloads=True)
+    font = open(os.path.join(ROOT, 'tests', 'synthfont.js')).read().replace('module.exports=', 'window.SF=')
+    pg.evaluate("s => { (0, eval)('(function(){' + s + '})()'); }", font)
+    pg.route('https://inputtools.google.com/**', lambda r: r.abort())
+    go(pg, 'notes')
+    for name, tex, want in (('integral', "[{i:['0','1']},'x^2dx']", '1/3'), ('fraction equation', "[{n:['x+1'],d:['2']},'=3']", 'x = 5'), ('root', "[{r:['x+1']},'=3']", 'x = 8'), ('sum', "[{s:['n=1','10']},'n^2']", '385')):
+        pg.evaluate(f"EC.notes._strokes(SF.tex({tex}, 80, 140, 44, .02, 7).strokes, true)"); pg.wait_for_selector('#nsug .nsr')
+        check(f'notes: {name} read and solved', want in pg.inner_text('#nsug .nsr'), pg.inner_text('#nsug .nsc')[:200])
+    # a photo of two lines, one on uneven paper
+    n0 = pg.evaluate("EC.store.get('notes', {pages: []}).pages.length")
+    pg.evaluate("""async () => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1500; c.height = 1000; const g = x.createLinearGradient(0, 0, 1500, 1000); g.addColorStop(0, '#f1ede2'); g.addColorStop(1, '#a9a498'); x.fillStyle = g; x.fillRect(0, 0, 1500, 1000);
+      x.strokeStyle = '#1d2a55'; x.lineWidth = 7; x.lineCap = x.lineJoin = 'round'; for (const s of SF.write('2x+3=7', 70, 60, 44, .02, 5).strokes.concat(SF.tex([{n: ['1'], d: ['2']}, '+3'], 70, 210, 44, .02, 9).strokes)){ x.beginPath(); s.p.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0] * 2.4, q[1] * 2.4)); x.stroke(); }
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .8)), d = new DataTransfer(); d.items.add(new File([b], 'page.jpg', {type: 'image/jpeg'})); const f = document.getElementById('nphotof'); f.files = d.files; f.dispatchEvent(new Event('change')); }""")
+    pg.wait_for_function("document.querySelectorAll('#nsug .nsc').length === 2", timeout=15000)
+    t = pg.inner_text('#nsug'); check('photo: both lines read and solved', 'x = 2' in t and '3.5' in t, t[:300])
+    pg.wait_for_timeout(400); check('photo: goes on a new page, the old one is kept', pg.evaluate("EC.store.get('notes').pages.length") == max(1, n0) + 1)
+    if os.environ.get('SHOT'): pg.screenshot(path=os.environ['SHOT'] + '/photo.png')
+    pg.click('#nundo'); pg.wait_for_timeout(400); check('photo: undo takes all of it back', pg.evaluate("(() => { const d = EC.store.get('notes'); return d.pages[d.cur].s.length; })()") == 0)
+    pg.click('#nredo'); pg.wait_for_timeout(400)
+    pg.evaluate("""async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; const x = c.getContext('2d'); x.fillStyle = '#eee'; x.fillRect(0, 0, 600, 400); const b = await new Promise(r => c.toBlob(r)), d = new DataTransfer(); d.items.add(new File([b], 'e.png', {type: 'image/png'})); const f = document.getElementById('nphotof'); f.files = d.files; f.dispatchEvent(new Event('change')); }""")
+    pg.wait_for_function("/No writing/.test((document.getElementById('toast') || {}).innerText)", timeout=8000); check('photo: a blank page says so', True)
+
+    # backup: save, clear the browser, restore in a new one
+    pg.evaluate("async () => { EC.store.set('gfns', ['x^2']); EC.db.put('tasks', {id: 'k1', title: 'Report'}); await EC.files.put('file1', new Blob(['hello'], {type: 'text/plain'})); localStorage.setItem('ec.srv', JSON.stringify({code: 'secret-code', uid: 'zz'})); }")
+    go(pg, 'me')
+    with pg.expect_download() as dl: pg.click('[data-bk="save"]')
+    path = dl.value.path(); raw = open(path).read(); check('backup: file named by date', dl.value.suggested_filename.startswith('jscalc-backup-20'))
+    check('backup: the server code is not in the file', 'secret-code' not in raw)
+    c.close()
+    c, pg, errs2, bad2 = open_page(browser, base, _fresh=True, viewport={'width': 1280, 'height': 860})
+    pg.evaluate("localStorage.setItem('ec.zz', JSON.stringify('mine'))"); pg.click('#mebtn'); pg.wait_for_selector('#onb')
+    pg.on('dialog', lambda d: d.accept())
+    def restore(data):
+        with pg.expect_file_chooser() as fc: pg.click('#onb [data-bk="load"]')
+        fc.value.set_files({'name': 'b.json', 'mimeType': 'application/json', 'buffer': data})
+    for junk in (b'not json', b'{"app":"other"}', b'{"app":"JScalc backup","v":1,"data":{"ec.notes":"{broken"}}'):
+        restore(junk); pg.wait_for_function("/not a JScalc|damaged/.test((document.getElementById('toast') || {}).innerText)"); pg.evaluate("(document.getElementById('toast') || {}).innerText = ''")
+    check('backup: a wrong or damaged file changes nothing', pg.evaluate("localStorage.getItem('ec.zz')") == '"mine"')
+    with pg.expect_navigation(): restore(raw.encode())
+    pg.wait_for_load_state('networkidle')
+    r = pg.evaluate("(async () => ({who: EC.auth.current() && EC.auth.current().name, task: (EC.db.get('tasks', 'k1') || {}).title, pages: EC.store.get('notes').pages.length, g: EC.store.get('gfns'), f: await (await EC.files.get('file1')).text(), lab: localStorage.getItem('ec.zz')}))()")
+    check('backup: everything is back in a clean browser', r['who'] == 'Tester' and r['task'] == 'Report' and r['pages'] == max(1, n0) + 1 and r['f'] == 'hello' and r['lab'] is None, str(r))
+    check('paper: no page errors', not [e for e in errs + errs2 if 'ERR_FAILED' not in e] and not bad + bad2, str((errs + errs2)[:3] + (bad + bad2)[:3])); c.close()
+    # phone: the photo button is reachable and the page does not scroll sideways
+    c, pg, errs, bad = open_page(browser, base, **{k: v for k, v in PHONE.items()}); go(pg, 'notes')
+    check('notes phone: photo button can be tapped', pg.evaluate("(() => { const b = document.getElementById('nphoto'); b.scrollIntoView({inline: 'center', block: 'nearest'}); const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b.contains(e) && r.width >= 32 && document.documentElement.scrollWidth <= innerWidth; })()"))
+    go(pg, 'me'); check('backup phone: fits', pg.evaluate("document.querySelector('#bkc').scrollWidth <= document.querySelector('#bkc').clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth")); c.close()
+
+
 def main():
     base = os.environ.get('BASE_URL')
     httpd = None
@@ -1389,7 +1440,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         PHONE.update(p.devices['iPhone 13'])
-        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
+        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'paper': lambda: paper(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
                  'phones': lambda: [phone(b, base, {'name': dev, 'ctx': dict(p.devices[dev])}) for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE', 'iPhone 13 landscape')]}
         for part in sys.argv[1:] or parts:   # a phone name runs that phone only, e.g.  ui_test.py 'Pixel 7'
             parts[part]() if part in parts else phone(b, base, {'name': part, 'ctx': dict(p.devices[part])})

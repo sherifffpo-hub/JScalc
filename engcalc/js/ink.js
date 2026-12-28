@@ -1,6 +1,8 @@
 /* Ink recognition for Notes: reads handwritten truth tables and equations from pen strokes.
-   - classify(): a small CNN (weights in hwnet.js, trained on MNIST + HASYv2) for 0-9 x y + ( ) / f
-   - geometric rules for − = . and superscripts (exponents)
+   - classify(): a small CNN (weights in hwnet.js, trained on MNIST, EMNIST and HASYv2) for digits, letters, Greek,
+     + ( ) / √ ∫ Σ ∞ (o is read as 0, l as 1 and × as x: the neighbours decide afterwards, see settle())
+   - geometric rules for − = . · ÷ and superscripts (exponents)
+   - layout: fraction bars, roots, integrals and sums with limits are read from the inside out
    - analyze(strokes): finds blocks on the page and says what each one is (truth table, equation, function, expression)
    Pure functions: runs in the browser (EC.ink) and in Node (tests). A stroke is {p: [[x, y, pressure], ...]}. */
 (function(root){
@@ -41,10 +43,9 @@ function pool(x, C, H, W){ const h = H >> 1, w = W >> 1, y = new Float32Array(C 
 function fc(x, w, b, O, relu){ const N = x.length, y = new Float32Array(O); for (let o = 0; o < O; o++){ let s = b[o]; for (let i = 0; i < N; i++) s += x[i] * w[o * N + i]; y[o] = relu && s < 0 ? 0 : s; } return y; }
 I.logits = img => {
   const n = loadNet(); if (!n) return null; const L = n.L;
-  let x = conv(img, 1, 28, 28, L['c1.weight'].a, L['c1.bias'].a, 16); x = pool(x, 16, 28, 28);
-  x = conv(x, 16, 14, 14, L['c2.weight'].a, L['c2.bias'].a, 32); x = pool(x, 32, 14, 14);
-  x = conv(x, 32, 7, 7, L['c3.weight'].a, L['c3.bias'].a, 64); x = pool(x, 64, 7, 7);
-  x = fc(x, L['f1.weight'].a, L['f1.bias'].a, 128, true);
+  const O = k => L[k + '.weight'].shape[0]; let x = img, C = 1, N = 28;
+  for (const k of ['c1', 'c2', 'c3']){ x = pool(conv(x, C, N, N, L[k + '.weight'].a, L[k + '.bias'].a, O(k)), O(k), N, N); C = O(k); N >>= 1; }
+  x = fc(x, L['f1.weight'].a, L['f1.bias'].a, O('f1'), true);
   return fc(x, L['f2.weight'].a, L['f2.bias'].a, n.classes.length, false);
 };
 I.classes = () => (loadNet() || {classes: []}).classes;
@@ -69,9 +70,12 @@ I.raster = ss => {
   return img;
 };
 // classify a symbol: returns [{c, p}] sorted; allow restricts the classes
+const GREEK = 'πθαβγδελμρστφψωΩΔ';
+// letters are rarer than digits in what is written here: how much a class counts
+const PRIOR = c => /[\dxy+()/]/.test(c) ? 1 : /[abcdefntz]/.test(c) ? .5 : /[kmrvsgi]/.test(c) ? .3 : /[δεγτψρσ]/.test(c) ? .15 : GREEK.includes(c) ? .5 : c === '√' || c === 'Σ' || c === '∫' ? .15 : .7;
 I.classify = (ss, allow) => {
   const z = I.logits(I.raster(ss)); if (!z) return [{c: '?', p: 0}];
-  const cl = I.classes(); let pr = softmax(z).map((p, i) => ({c: cl[i], p}));
+  const cl = I.classes(); let pr = softmax(z).map((p, i) => ({c: cl[i], p: allow ? p : p * PRIOR(cl[i])})); if (!allow){ const s = pr.reduce((a, q) => a + q.p, 0); pr.forEach(q => { q.p /= s; }); }
   if (allow){ pr = pr.filter(q => allow.includes(q.c)); const s = pr.reduce((a, q) => a + q.p, 0) || 1; pr.forEach(q => { q.raw = q.p; q.p /= s; }); }
   return pr.sort((a, b) => b.p - a.p);
 };
@@ -81,16 +85,26 @@ I.classify = (ss, allow) => {
 I.symbols = (strokes, vmax = 0.6) => {
   const items = strokes.map(s => ({ss: [s], b: bboxOf([s])})).sort((a, b) => a.b.x0 - b.b.x0);
   const H = median(items.map(q => Math.max(q.b.h, q.b.w * 0.6))) || 20, HB = Math.max(H, ...items.map(q => q.b.h).sort((a, b) => a - b).slice(Math.floor(items.length * 0.85), Math.floor(items.length * 0.85) + 1));
+  // the two lines of =, whatever the size of the rest
+  const lineish = q => q.ss.length === 1 && q.b.w > 2.2 * q.b.h && q.b.w > 0.15 * H && len(q.ss[0]) < 1.3 * q.b.w;
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++){ const p = items[i], q = items[j], a = p.b, b = q.b, W = Math.max(a.w, b.w), g = Math.abs(a.cy - b.cy); if (!lineish(p) || !lineish(q) || Math.min(a.w, b.w) < 0.5 * W || Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 0.6 * Math.min(a.w, b.w) || g > 1.25 * W || g > 1.2 * HB) continue;
+    if (items.some(t => t !== p && t !== q && t.b.cx > Math.min(a.x0, b.x0) && t.b.cx < Math.max(a.x1, b.x1) && t.b.cy > Math.min(a.cy, b.cy) && t.b.cy < Math.max(a.cy, b.cy))) continue; const ss = p.ss.concat(q.ss); items[i] = {ss, b: bboxOf(ss), eq: true}; items.splice(j, 1); break; }
+  const crosses = (a, b) => a.w > 2 * a.h && a.w < 1.1 * HB && a.x0 < b.cx && a.x1 > b.cx && a.cy > b.y0 + 0.15 * b.h && a.cy < b.y1 - 0.2 * b.h && b.h > b.w; // the bar of f and t
+  // from a photo: lines that were joined ink belong to one symbol
+  for (let i = 0; i < items.length; i++) for (let j = items.length - 1; j > i; j--){ const p = items[i], q = items[j], g = p.ss[0].g; if (!g || q.ss[0].g !== g || p.eq || q.eq) continue; const ss = p.ss.concat(q.ss), b = bboxOf(ss); if (b.w < 1.3 * HB){ items[i] = {ss, b}; items.splice(j, 1); } }
+  // a slanted line beside a letter without touching it is a division sign, not part of the letter
+  const slash = q => { if (q.ss.length > 1 || q.b.h < 0.6 * HB || q.b.w < 0.15 * q.b.h || q.b.w > 0.95 * q.b.h || !straight(q.ss[0])) return false; const p = q.ss[0].p, a = p[0], z = p[p.length - 1]; return (a[0] - z[0]) * (a[1] - z[1]) < 0; };
+  const apart = (p, q) => { let m = 1e9; for (const s of p.ss) for (const a of s.p) for (const t of q.ss) for (let i = 0; i < t.p.length; i++){ const b = t.p[i], c = t.p[i + 1] || b, dx = c[0] - b[0], dy = c[1] - b[1], L = dx * dx + dy * dy, k = L ? Math.max(0, Math.min(1, ((a[0] - b[0]) * dx + (a[1] - b[1]) * dy) / L)) : 0; m = Math.min(m, Math.hypot(b[0] + k * dx - a[0], b[1] + k * dy - a[1])); } return m > 0.1 * HB; };
   let merged = true;
   while (merged){
     merged = false;
     outer: for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++){
-      const a = items[i].b, b = items[j].b;
+      if (items[i].eq || items[j].eq) continue; const a = items[i].b, b = items[j].b;
       const ov = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + 3, narrow = Math.max(4, Math.min(a.w, b.w));
       const vgap = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
       const tiny = q => q.w < 0.25 * H && q.h < 0.25 * H;
       if (tiny(a) || tiny(b)) { if (!(ov > 0 && vgap < 0.15 * H && !(tiny(a) && tiny(b)))) continue; }
-      if (ov > 0.3 * narrow && vgap < vmax * H && Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) < 1.3 * HB){
+      if (ov > 0.3 * narrow && vgap < vmax * H && (Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0) < 1.3 * HB || crosses(a, b) || crosses(b, a)) && !((slash(items[i]) || slash(items[j])) && Math.min(a.h, b.h) > 0.3 * HB && apart(items[i], items[j]))){
         items[i] = {ss: items[i].ss.concat(items[j].ss), b: bboxOf(items[i].ss.concat(items[j].ss))}; items.splice(j, 1); merged = true; break outer;
       }
     }
@@ -103,9 +117,10 @@ I.rules = (strokes, H) => strokes.filter(s => { const b = bboxOf([s]); return st
 
 // geometric symbols that the CNN does not know
 function geom(sym, H){
+  if (sym.eq) return '=';
   const b = sym.b, ss = sym.ss;
   const flat = q => q.w > 1.8 * q.h && q.w > 0.2 * H;
-  if (ss.length === 1 && b.w < 0.22 * H && b.h < 0.22 * H) return '.';
+  if (ss.length === 1 && b.w < 0.22 * H && b.h < 0.22 * H) return b.w > 0.12 * H && b.w > 2.5 * b.h ? '-' : '.';
   if (ss.length === 1 && flat(b) && straight(ss[0])) return '-';
   if (ss.length === 2){ const a = bboxOf([ss[0]]), c = bboxOf([ss[1]]); if (flat(a) && flat(c) && Math.abs(a.cy - c.cy) > 0.12 * H && Math.abs(a.cy - c.cy) < 0.9 * H) return '='; }
   return null;
@@ -118,7 +133,7 @@ I.blocks = strokes => {
   const bs = strokes.map(s => bboxOf([s])), H = median(bs.map(b => Math.max(b.h, b.w * 0.5)).filter(h => h > 3)) || 24;
   const par = strokes.map((_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
   const gap = (a, b) => Math.hypot(Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1)), Math.max(0, Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1)));
-  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) if (gap(bs[i], bs[j]) < 1.6 * H) par[find(i)] = find(j);
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) if (gap(bs[i], bs[j]) < (Math.min(bs[i].y1, bs[j].y1) - Math.max(bs[i].y0, bs[j].y0) > 0.5 * Math.min(bs[i].h, bs[j].h) ? 2 : 1.6) * H) par[find(i)] = find(j);
   const groups = new Map(); strokes.forEach((s, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });
   return [...groups.values()].map(ss => ({ss, b: bboxOf(ss), H}));
 };
@@ -169,45 +184,146 @@ function readTable(blk){
   return {kind: 'table', n, nOut, names, onames, outs, rows: grid.map(r => r.map(q => q.v)), missing, header: !!header, conf};
 }
 
+/* ---------------- fractions, roots, sums, integrals ---------------- */
+const flat = (b, H) => b.w > 1.8 * b.h && b.w > 0.2 * H;
+const near = (a, b) => Math.max(0, Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1));
+// a root sign in one stroke: a dip on the left, up to the top, then a long line to the right
+function isRoot(s, b, H){
+  const p = s.p; if (p.length < 5 || b.w < 0.7 * H || b.h < 0.5 * H) return false;
+  let k = 0; const n = p.length; p.forEach((q, i) => { if (q[1] > p[k][1]) k = i; }); if (k < 1 || k > 0.75 * n || p[k][0] > b.x0 + 0.5 * b.w) return false;
+  let t = k; while (t < n - 1 && p[t][1] > b.y0 + 0.22 * b.h) t++; const e = p[n - 1], top = p.slice(t), bt = bboxOf([{p: top}]);
+  return e[0] > b.x1 - 0.08 * b.w && bt.w > 0.4 * b.w && bt.h < 0.4 * b.h && len({p: top}) < 1.3 * bt.w + 0.1 * H && p.slice(k, t + 1).every((q, i, a) => !i || q[1] <= a[i - 1][1] + 0.08 * b.h);
+}
+const one = t => /^(?:\d+(?:\.\d+)?|[a-zπθαβγδελμρστφψωΩΔ∞])$/.test(t), group = t => one(t) ? t : `(${t})`;
+// strokes → items; an item is {ss, b} or, once read, {ss, b, atom: text, k: kind}
+function layout(strokes, H){
+  let items = strokes.map(s => ({ss: [s], b: bboxOf([s])})), found = false;
+  const single = q => !q.atom && q.ss.length === 1, take = (q, inside, text, k, extra) => { items = items.filter(t => t !== q && !inside.includes(t)); const ss = q.ss.concat(...inside.map(t => t.ss)); items.push(Object.assign({ss, b: bboxOf(ss), atom: text, k, conf: extra && extra.conf}, extra)); };
+  // ÷ and the dot of an i
+  for (const q of items.slice()){
+    if (!items.includes(q) || !single(q)) continue; const b = q.b, dot = t => single(t) && t.b.w < 0.25 * H && t.b.h < 0.25 * H;
+    if (flat(b, H) && straight(q.ss[0]) && b.w < 1.6 * H){ const u = items.find(t => dot(t) && t.b.cx > b.x0 && t.b.cx < b.x1 && t.b.cy < b.cy && b.y0 - t.b.y1 < 0.5 * H), d = items.find(t => dot(t) && t.b.cx > b.x0 && t.b.cx < b.x1 && t.b.cy > b.cy && t.b.y0 - b.y1 < 0.5 * H); if (u && d) take(q, [u, d], '÷', 'op'); }
+    else if (b.h > 0.15 * H && b.w < 0.6 * b.h){ const u = items.find(t => dot(t) && t.b.h < 0.6 * b.h && t.b.cx > b.x0 - 0.2 * H && t.b.cx < b.x1 + 0.2 * H && t.b.y1 <= b.y0 + 2 && b.y0 - t.b.y1 < Math.min(0.75 * H, 0.9 * b.h)); if (u){ items = items.filter(t => t !== u && t !== q); const ss = q.ss.concat(u.ss); items.push({ss, b: bboxOf(ss), sym: true}); } }
+  }
+  const roots = items.filter(q => single(q) && (isRoot(q.ss[0], q.b, H) || q.b.w > 1.1 * H && q.b.h > 0.6 * H && (r => r.c === '√' && r.p > 0.4)(I.classify(q.ss)[0]))), bars = items.filter(q => single(q) && !roots.includes(q) && flat(q.b, H) && len(q.ss[0]) < 1.3 * q.b.w && q.b.h < 0.35 * q.b.w);
+  for (const q of roots.concat(bars).sort((a, b) => a.b.w - b.b.w)){
+    if (!items.includes(q)) continue; const b = q.b, rest = items.filter(t => t !== q);
+    if (roots.includes(q)){ const inn = rest.filter(t => t.b.cx > b.x0 + 0.12 * b.w && t.b.cx < b.x1 + 0.1 * H && t.b.cy > b.y0 - 0.05 * H && t.b.cy < b.y1 + 0.35 * H); if (!inn.length) continue; const r = seq(inn, H); if (!r) continue; found = true; take(q, inn, `√(${r.text})`, 'root', {conf: r.conf}); continue; }
+    const over = t => t.b.cx > b.x0 - 0.15 * H && t.b.cx < b.x1 + 0.15 * H && t.b.w < b.w + 0.7 * H, grow = up => { // what is stacked on one side of the bar
+      const wall = bars.filter(z => z !== q && items.includes(z) && z.b.w > 0.7 * b.w && z.b.w > 1.2 * H && z.b.x0 < b.cx && z.b.x1 > b.cx && (up ? z.b.cy < b.cy : z.b.cy > b.cy)).map(z => z.b.cy), beyond = t => wall.some(y => up ? t.b.cy < y : t.b.cy > y);
+      const side = rest.filter(t => !beyond(t) && !(wall.length && bars.includes(t) && wall.includes(t.b.cy)) && (over(t) || up && t.b.w < b.w && t.b.cx < b.x1 + 0.7 * H && t.b.cx > b.cx && t.b.y1 < b.y0 - 0.3 * H && t.b.h < 0.75 * H && rest.some(z => z !== t && over(z) && z.b.cy < b.cy && z.b.cy > t.b.cy && t.b.x0 - z.b.x1 < 0.4 * H)) && (up ? t.b.y1 < b.cy + 0.12 * H && t.b.cy < b.cy : t.b.y0 > b.cy - 0.12 * H && t.b.cy > b.cy)); const got = side.filter(t => (up ? b.y0 - t.b.y1 : t.b.y0 - b.y1) < (b.w > 0.7 * H ? 0.8 : 0.6) * H); if (!got.length) return got;
+      for (let more = true; more;){ more = false; const g = bboxOf(got.flatMap(t => t.ss)); for (const t of side) if (!got.includes(t) && near(t.b, g) < 0.12 * H && Math.abs(t.b.cy - b.cy) < g.h + 1.2 * H){ got.push(t); more = true; } } return got; };
+    const up = grow(true), dn = grow(false); if (!up.length || !dn.length) continue;
+    const plain = L => L.every(t => !t.atom && flat(t.b, H)); if (plain(up) || plain(dn)) continue;   // the lines of = and ≡
+    const U = seq(up, H), V = seq(dn, H); if (!U || !V) continue; found = true; take(q, up.concat(dn), `${group(U.text)}/${group(V.text)}`, 'frac', {conf: Math.min(U.conf, V.conf), cy: b.cy});
+  }
+  for (const q of items.slice()){
+    if (!items.includes(q) || !single(q) || q.b.h < 1.05 * H) continue; if (items.some(t => t !== q && single(t) && flat(t.b, H) && t.b.x0 < q.b.x1 && t.b.x1 > q.b.x0 && t.b.w < 1.3 * H && t.b.cy > q.b.y0 + 0.2 * q.b.h && t.b.cy < q.b.y1 - 0.25 * q.b.h && t.b.x0 < q.b.cx && t.b.x1 > q.b.cx)) continue; // f and t have a bar across
+    const c = I.classify(q.ss)[0], b = q.b, small = t => t !== q && t.b.h < 0.75 * b.h;
+    const lim = L => { if (!L.length) return null; const r = seq(L, H * 0.6); return r && r.text; };
+    if (c.c === 'Σ' && c.p > 0.3){ const inx = t => small(t) && t.b.cx > b.x0 - 0.7 * H && t.b.cx < b.x1 + 0.5 * H, lo = items.filter(t => inx(t) && t.b.cy > b.y1 - 0.05 * b.h && t.b.y0 - b.y1 < 0.9 * H), hi = items.filter(t => inx(t) && t.b.cy < b.y0 + 0.05 * b.h && b.y0 - t.b.y1 < 0.9 * H), l = lim(lo), h = lim(hi); found = true; take(q, lo.concat(hi), 'Σ' + (l ? `_${group(l)}` : '') + (h ? `^${group(h)}` : ''), 'big', {b0: b}); }
+    else if (c.c === '∫' && c.p > 0.2 && b.h > 1.25 * H || b.h > 1.7 * H && I.classify(q.ss).slice(0, 3).some(t => t.c === '∫' && t.p > 0.08)){
+      const right = t => small(t) && t.b.x0 > b.x0 - 0.3 * H && t.b.x0 < b.x1 + Math.max(0.6 * H, 0.4 * b.h) && t.b.h < 0.45 * b.h, chain = t0 => { const got = t0; for (let more = true; more;){ more = false; const g = bboxOf(got.flatMap(t => t.ss)); for (const t of items) if (small(t) && !got.includes(t) && t.b.h < 0.45 * b.h && t.b.x0 < g.x1 + 0.3 * H && t.b.x0 > g.x0 && Math.abs(t.b.cy - g.cy) < 0.3 * H){ got.push(t); more = true; } } return got; };
+      const hi = chain(items.filter(t => right(t) && t.b.cy < b.y0 + 0.2 * b.h)), lo = chain(items.filter(t => right(t) && t.b.cy > b.y1 - 0.2 * b.h)), l = lim(lo), h = lim(hi); found = true; take(q, l && h ? lo.concat(hi) : [], l && h ? `∫_${group(l)}^${group(h)}` : '∫', 'big', {b0: b}); }
+  }
+  return {items, found};
+}
+const symsOf = items => { const raw = items.filter(q => !q.atom && !q.sym); return items.filter(q => q.atom || q.sym).concat(raw.length ? I.symbols(raw.flatMap(q => q.ss)) : []).sort((a, b) => a.b.x0 - b.b.x0); };
+const seq = (items, H) => readLine(symsOf(items), H);
+
 /* ---------------- one line of math ---------------- */
 const pct = (a, q) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
+const WORDS = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'log', 'ln', 'exp', 'lim'];
+const OP = c => c === undefined || /^[=+\-×÷·]$/.test(c);
 function readLine(syms, H0){
   if (!syms.length) return null;
-  const H = pct(syms.map(q => q.b.h).filter(h => h > 0.3 * H0), 0.8) || H0;
+  const plain = syms.filter(q => !q.atom), H = pct(plain.map(q => q.b.h).filter(h => h > 0.3 * H0), 0.8) || H0;
   // baseline / middle of the normal-size symbols
-  const big = syms.filter(q => q.b.h > 0.7 * H && !geom(q, H));
-  const mid = median(big.map(q => q.b.cy)) || median(syms.map(q => q.b.cy));
-  let out = '', alts = [], conf = 1, prevSup = false;
-  syms.forEach((q, i) => {
-    let c = geom(q, H), p = 1, alt = null;
-    if (!c){ const r = I.classify(q.ss); c = r[0].c; p = r[0].p; alt = r[1];
-      if (c === '1' || c === '/'){ // the CNN mixes these up: decide by the slant of the main stroke
-        const st = q.ss.reduce((a, t) => len(t) > len(a) ? t : a), A = st.p[0], B = st.p[st.p.length - 1], sl = Math.atan2(Math.abs(B[0] - A[0]), Math.abs(B[1] - A[1]) || 1e-9);
-        const want = sl > 0.25 ? '/' : '1'; if (want !== c){ alt = {c, p}; c = want; } } }
-    // superscript: clearly smaller and sitting above the middle line, right after something
-    const sup = i > 0 && q.b.h < 0.75 * H && q.b.cy < mid - 0.3 * H && !['-', '=', '.'].includes(c);
-    if (sup && !prevSup) out += '^';
-    if (!sup && prevSup && out.endsWith('^')) out = out.slice(0, -1);
-    prevSup = sup;
-    out += c; conf = Math.min(conf, p);
-    alts.push({c, p, alt: alt && alt.c, b: q.b, sup, ss: q.ss});
+  const big = plain.filter(q => q.b.h > 0.7 * H && !geom(q, H));
+  const mid = median(big.map(q => q.b.cy)) || median(syms.map(q => q.cy || q.b.cy));
+  let T = syms.map(q => { const b = q.b0 || q.b; if (q.atom) return {c: q.atom, p: q.conf == null ? 1 : q.conf, cand: [], b: q.b, ss: q.ss, k: q.k, h: b.h, cy: q.cy || b.cy}; const g = geom(q, H), r = g ? [{c: g, p: 1}] : I.classify(q.ss); return {c: r[0].c, p: r[0].p, cand: g ? [] : r.slice(0, 8), b, ss: q.ss, h: b.h, cy: b.cy, g: !!g}; });
+  // two strokes that did not touch enough to be joined: / and \ make a y or an x
+  for (let i = 0; i + 1 < T.length; i++){ const a = T[i], b = T[i + 1]; if (a.k || b.k || a.g || b.g || !/^[1/()\\vk]$/.test(a.c) || !/^[1/()]$/.test(b.c) || b.b.x0 - a.b.x1 > 0.12 * H || near(a.b, b.b) > 0.1 * H) continue; const ss = a.ss.concat(b.ss), r = I.classify(ss); if (/[xy4]/.test(r[0].c) && r[0].p > 0.75){ const bb = bboxOf(ss); T.splice(i, 2, {c: r[0].c, p: r[0].p, cand: r.slice(0, 8), b: bb, ss, h: bb.h, cy: bb.cy}); } }
+  T.forEach((q, i) => {
+    q.sup = i > 0 && T[i - 1].k !== 'big' && !(T[i - 1].k === 'op') && (q.h < 0.75 * H && q.cy < mid - 0.3 * H || !q.k && q.b.y1 < mid + 0.05 * H && q.cy < mid - 0.42 * H || (p => !q.k && !p.k && !p.g && !/[-=+.·×÷(\/]/.test(p.c) && q.b.y1 < p.b.y0 + 0.55 * p.b.h && q.cy < p.b.y0 + 0.22 * p.b.h && p.b.h > 0.5 * H || p.sup && Math.abs(q.cy - p.cy) < 0.35 * Math.min(p.b.h, q.b.h) && q.b.x0 - p.b.x1 < 0.5 * H && !/[-=+]/.test(p.c))(T[i - 1])) && q.c !== '=' && q.k !== 'op' && !(q.c === '.' && !T[i - 1].sup) && !(q.k === 'frac' && q.h > 0.6 * H);
+    if (q.c === '.' && !q.sup && Math.abs(q.cy - mid) < 0.22 * H && i && i < T.length - 1) q.c = '·';
   });
-  return {kind: 'line', text: tidy(out), raw: out, conf, alts, b: bboxOf(syms.flatMap(q => q.ss)), ss: syms.flatMap(q => q.ss)};
+  settle(T, H);
+  const text = emit(T), conf = T.reduce((a, q) => Math.min(a, q.p), 1), all = syms.flatMap(q => q.ss);
+  return {kind: 'line', text: tidy(text), raw: text, conf, alts: T.map(q => ({c: q.c, p: q.p, alt: q.cand[1] && q.cand[1].c, b: q.b, sup: q.sup, ss: q.ss})), b: bboxOf(all), ss: all};
+}
+// the neighbours decide between shapes that look alike
+function settle(T, H){
+  const P = (q, c) => { const t = q && q.cand.find(z => z.c === c); return t ? t.p : 0; }, set = (q, c, p) => { q.c = c; q.p = Math.max(q.p * 0.5, p == null ? P(q, c) : p); };
+  // 1 or /: by the slant of the main stroke; an operator cannot stand at the ends or beside another one
+  T.forEach((q, i) => { if (q.c !== '1' && q.c !== '/' || q.k) return; const st = q.ss.reduce((a, t) => len(t) > len(a) ? t : a), A = st.p[0], B = st.p[st.p.length - 1], sl = Math.atan2(Math.abs(B[0] - A[0]), Math.abs(B[1] - A[1]) || 1e-9), l = T[i - 1], r = T[i + 1], free = !!l && !!r && !l.sup === !q.sup && !r.sup === !q.sup && !OP(l.c) && !OP(r.c) && l.c !== '(' && r.c !== ')' && l.c !== '/' && l.k !== 'big'; const want = free && sl > (/^\d$/.test(l.c) || l.c === ')' ? 0.25 : 0.14) ? '/' : '1'; if (want !== q.c) set(q, want, q.p); });
+  // names of functions: s i n, l o g… (o was read as 0, l as 1)
+  for (let i = 0; i < T.length; i++) for (const w of WORDS){
+    const L = T.slice(i, i + w.length); if (L.length < w.length || L.some(q => q.k || q.g || q.sup)) continue; if (L.some((q, k) => k && q.b.x0 - L[k - 1].b.x1 > 0.7 * H)) continue;
+    const ps = L.map((q, k) => Math.max(P(q, w[k]) / PRIOR(w[k]), w[k] === 'o' ? P(q, '0') : w[k] === 'l' ? Math.max(P(q, '1'), P(q, '/')) : w[k] === 's' ? P(q, '5') * 0.5 : w[k] === 'i' ? P(q, '1') * 0.4 : w[k] === 'x' || w[k] === 'p' ? P(q, w[k]) : 0)), next = T[i + w.length];
+    if (!next || Math.exp(ps.reduce((a, p) => a + Math.log(Math.max(p, 1e-4)), 0) / ps.length) < (w.length > 2 ? 0.22 : 0.4) || ps.filter(p => p < 0.03).length) continue;
+    const ss = L.flatMap(q => q.ss); T.splice(i, w.length, {c: w, p: Math.min(1, Math.max(0.5, ...ps)), cand: [], b: bboxOf(ss), ss, h: H, cy: L[0].cy, k: 'fn'}); break;
+  }
+  // t or +
+  T.forEach((q, i) => { if (q.k || q.c !== '+' && q.c !== 't') return; const l = T[i - 1], r = T[i + 1], side = (!l || OP(l.c) || l.c === '(' || l.k === 'fn' || l.k === 'big') + 2 * (!r || OP(r.c) || r.c === ')' ); if (q.c === '+' && side && side !== 1 && !(l && l.c === '+') && !(r && r.c === '+') && P(q, 't') > 0.01) set(q, 't'); else if (q.c === '+' && side === 1 && (!l || OP(l.c)) && P(q, 't') > 0.2) set(q, 't'); else if (q.c === 't' && !side && P(q, '+') > 0.12 && !(l && l.c === 'd')) set(q, '+'); });
+  // dx at the end of an integral or a derivative
+  if (T.some(q => q.k === 'big' && q.c[0] === '∫')) for (let i = 1; i < T.length; i++) if (!T[i].k && /[a-zθαβφωτ]/.test(T[i].c) && (i === T.length - 1 || T[i + 1].c === '=' || T[i + 1].c === '+') && !T[i - 1].k && P(T[i - 1], 'd') > 0.02) set(T[i - 1], 'd');
+  // × between two operands looks like x: 2 × 3, x × 2, (…) × 4
+  const num = q => q && !q.k && /^\d$/.test(q.c), opd = q => q && (q.k ? q.k === 'frac' || q.k === 'root' || q.k === 'fn' : /^[\da-z(πθαβγδελμρστφψωΩΔ]$/.test(q.c));
+  for (let i = 0; i < T.length; i++){ if (T[i].c !== 'x' || T[i].k || T[i].sup) continue; let j = i; while (T[j + 1] && T[j + 1].c === 'x' && !T[j + 1].k && !T[j + 1].sup) j++; const n = j - i + 1, l = T[i - 1], r = T[j + 1];
+    if (n === 1){ if ((num(l) || l && l.c === ')' || l && (l.k === 'frac' || l.k === 'root')) && r && !r.sup && (num(r) || r.k === 'frac' && !num(l) || l.c === ')' && r.c === '(')) T[i].c = '×'; }
+    else if (n === 2) { if (opd(l) && l.c !== '(' || l && l.c === ')') T[i].c = '×'; else T[i + 1].c = '×'; if (!r && T[j].c === '×') T[j].c = 'x'; } else if (n === 3) T[i + 1].c = '×'; i = j; }
+  // a letter that cannot be there: 5 not s between digits, 9 not g, 2 not z, 6 not b
+  const twin = {s: '5', g: '9', z: '2', b: '6', i: '1', a: '9'}; T.forEach((q, i) => { const c = twin[q.c]; if (c && !q.k && (num(T[i - 1]) || num(T[i + 1]) && !q.sup) && P(q, c) > 0.12) set(q, c); });
+}
+function emit(T){
+  let o = '', i = 0; const wrapLast = [];
+  while (i < T.length){
+    const q = T[i]; if (q.sup){ let j = i; while (j < T.length && (T[j].sup || T[j].c === '-' && T[j + 1] && T[j + 1].sup && T[j].cy < T[j + 1].cy + T[j + 1].h * 0.6 && T[j].b.w < T[j + 1].h * 1.6 && T[j].cy < T[i].cy + T[i].h * 0.6)) j++; const L = T.slice(i, j).map(t => Object.assign({}, t, {sup: false})), e = emit(L); if (wrapLast.length && wrapLast[wrapLast.length - 1][1] === o.length){ const [a] = wrapLast.pop(); o = o.slice(0, a) + `(${o.slice(a)})`; } o += '^' + (one(e) ? e : `(${e})`); i = j; continue; }
+    if (q.k === 'frac'){ const a = o.length, r = T[i + 1], alone = /[/÷^\da-zπθαβγδελμρστφψωΩΔ)]$/.test(o) || r && !r.sup && !/^[=+\-)×÷·]$/.test(r.c) && !(r.c === 'd' && T.some(t => t.k === 'big')); o += alone ? `(${q.c})` : q.c; if (!alone) wrapLast.push([a, o.length]); i++; continue; }
+    if (q.k === 'fn'){ // sin x, sin 2x, sin² x: the argument gets its brackets
+      let j = i + 1, e = ''; if (T[j] && T[j].sup){ let m = j; while (T[m] && T[m].sup) m++; const x = emit(T.slice(j, m).map(t => Object.assign({}, t, {sup: false}))); e = '^' + (one(x) ? x : `(${x})`); j = m; }
+      let arg = '', k = j, d = 0; if (T[j] && T[j].c === '('){ for (; k < T.length; k++){ if (T[k].c === '(') d++; if (T[k].c === ')' && !--d){ k++; break; } } arg = emit(T.slice(j, k)); if (d) arg += ')'; } else { while (k < T.length && !/^[=+\-)×÷·]$/.test(T[k].c) && T[k].k !== 'fn' && !(T[k].c === 'd' && T[k + 1] && k + 2 >= T.length && k > j)) k++; arg = `(${emit(T.slice(j, k))})`; }
+      const w = q.c === 'lim' ? 'lim' : q.c; if (arg === '()') arg = ''; o += e ? `(${w}${arg})${e}` : w + arg; i = k; continue; }
+    if (q.k === 'big'){ o += q.c + ' '; i++; continue; }
+    o += q.c; i++;
+  }
+  return o;
 }
 // "2x+3" style cleanup: wrap multi-character exponents, fix "--" and leading "+"
 function tidy(s){
-  s = s.replace(/\^(\d+|[a-z])(?=\d)/g, '^$1').replace(/--/g, '=').replace(/\.{2,}/g, '.');
+  s = s.replace(/--/g, '=').replace(/\.{2,}/g, '.');
   return s;
 }
 I.tidy = tidy;
 
+// exponents that were taken for a line of their own go back to what they stand on
+function joinSup(rows, H){
+  for (let i = 0; i + 1 < rows.length; i++){
+    const A = rows[i], B = rows[i + 1], on = q => B.items.concat(A.items.filter(t => t.up)).some(b => b !== q && q.b.x0 > b.b.x0 + 0.4 * b.b.w && q.b.x0 - b.b.x1 < 0.95 * H && (b.up || q.b.cy < b.b.y0 + 0.35 * b.b.h && q.b.y1 > b.b.y0 - 0.5 * H));
+    const L = [...A.items].sort((a, b) => a.b.x0 - b.b.x0); L.forEach(q => { q.up = q.b.h < 1.1 * H && on(q); });
+    if (L.every(q => q.up)){ B.items.push(...L); rows.splice(i, 1); i--; } L.forEach(q => delete q.up);
+  }
+  return rows;
+}
 I.analyze = strokes => I.blocks(strokes).flatMap(blk => {
   const t = readTable(blk); if (t) return [Object.assign(t, {b: blk.b, ss: blk.ss})];
+  // fractions, roots, sums and integrals: each becomes one piece of its line
+  const up = blk.ss.map(s => bboxOf([s])).filter(b => b.h > 0.3 * b.w && b.h > 0.4 * blk.H).map(b => b.h), HL = Math.max(blk.H, Math.min(pct(up, 0.7), 2.2 * blk.H)), lay = layout(blk.ss, HL);
+  if (lay.found || lay.items.some(q => q.atom || q.sym)){
+    const syms = symsOf(lay.items), Hs = pct(syms.filter(q => !q.atom).map(q => q.b.h), 0.8) || blk.H, cy = q => q.cy || (q.b0 || q.b).cy, rows = [];
+    // the tall pieces place the lines first, then the rest joins the nearest one
+    [...syms].sort((a, b) => (b.b.h - a.b.h)).forEach(q => { const hit = rows.map(r => [Math.abs(cy(q) - r.cy) / Math.max(0.75 * Hs, 0.55 * r.h), r]).filter(t => t[0] < 1).sort((a, b) => a[0] - b[0])[0]; if (hit) hit[1].items.push(q); else rows.push({cy: cy(q), h: q.b.h, items: [q]}); });
+    return joinSup(rows.sort((a, b) => a.cy - b.cy), Hs).map(r => { const l = readLine(r.items.sort((a, b) => a.b.x0 - b.b.x0), Hs); if (l && r.items.some(q => q.atom && q.k !== 'op')) l.struct = true; return l; }).filter(Boolean);
+  }
   // otherwise split the block into written lines; runs of 0/1 rows inside it can still be a table
-  const rules = I.rules(blk.ss, blk.H), ink = blk.ss.filter(s => !rules.includes(s));
+  const tall = pct(blk.ss.map(s => bboxOf([s])).filter(b => b.h > 0.5 * b.w).map(b => b.h), 0.75) || blk.H, rules = I.rules(blk.ss, blk.H).filter(s => { const b = bboxOf([s]); return b.w > b.h || b.h > 1.6 * tall; }), ink = blk.ss.filter(s => !rules.includes(s));
   const syms = I.symbols(ink), Hs = pct(syms.map(q => q.b.h), 0.8) || blk.H;
-  const rows = []; [...syms].sort((a, b) => a.b.cy - b.b.cy).forEach(q => { const r = rows.find(r => Math.abs(q.b.cy - r.cy) < 0.75 * Hs); if (r){ r.items.push(q); r.cy = median(r.items.filter(t => t.b.h > 0.6 * Hs).map(t => t.b.cy)) || r.cy; } else rows.push({cy: q.b.cy, items: [q]}); });
-  rows.sort((a, b) => a.cy - b.cy);
+  // the taller signs lay out the lines, the smaller ones join the nearest
+  const rows = [], body = q => q.b.h > 0.55 * Hs && q.b.h < 1.7 * Hs; [...syms].sort((a, b) => body(b) - body(a) || a.b.cy - b.b.cy).forEach(q => { let best = null, m = 1; rows.forEach(r => { const d = Math.abs(q.b.cy - r.cy) / (0.75 * Hs); if (d < m){ m = d; best = r; } }); if (!best) best = rows.find(r => q.b.h < 2.5 * Hs && q.b.y0 + 0.1 * q.b.h < r.cy && q.b.y1 - 0.1 * q.b.h > r.cy); if (best){ best.items.push(q); best.cy = median(best.items.filter(t => t.b.h > 0.6 * Hs).map(t => t.b.cy)) || best.cy; } else rows.push({cy: q.b.cy, items: [q]}); });
+  // a tall letter (y, brackets) caught between two rows joins the one it runs through or next to
+  for (let i = 0; i < rows.length; i++) for (let j = 0; j < rows.length; j++){ const A = rows[i], B = rows[j]; if (A === B || !A || !B || A.items.length > 2 || B.items.length < 2 || !A.items.every(q => { const n = B.items.filter(t => Math.max(q.b.x0 - t.b.x1, t.b.x0 - q.b.x1) < 2.2 * Hs), ov = t => Math.min(q.b.y1, t.b.y1) - Math.max(q.b.y0, t.b.y0); return n.length && !B.items.some(t => Math.min(q.b.x1, t.b.x1) - Math.max(q.b.x0, t.b.x0) > 0.5 * Math.min(q.b.w, t.b.w)) && (n.some(t => ov(t) > 0.45 * Math.min(q.b.h, t.b.h) && t.b.h > 0.4 * Hs) || B.items.length > 2 && B.items.filter(t => t.b.h > 0.4 * Hs && ov(t) > 0.6 * Math.min(q.b.h, t.b.h)).length > 1); })) continue; B.items.push(...A.items); rows.splice(i, 1); i = -1; break; }
+  joinSup(rows.sort((a, b) => a.cy - b.cy), Hs);
   rows.forEach(r => { r.tab = r.items.length >= 2 && r.items.every(q => !geom(q, Hs) && I.classify(q.ss, ['0', '1', 'x'])[0].raw > 0.3); });
   const out = [];
   for (let i = 0; i < rows.length;){

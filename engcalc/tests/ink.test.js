@@ -2,7 +2,7 @@
 // segmented, classified by the CNN, parsed and solved. Also checks the equation / function solvers.
 const path = require('path'), E = p => path.join(__dirname, '..', p);
 globalThis.math = require(E('vendor/math.js'));
-require(E('js/hwnet.js')); const I = require(E('js/ink.js')); const {write, table} = require('./synthfont.js');
+require(E('js/hwnet.js')); const I = require(E('js/ink.js')); const {write, table, tex} = require('./synthfont.js');
 let ok = 0, n = 0; const T = (name, got, exp) => { n++; const g = JSON.stringify(got), e = JSON.stringify(exp); if (g === e) ok++; else console.log('FAIL', name, 'got', g, 'exp', e); };
 {
 const eqs=[['2x+3=7',[2]],['3x-5=10',[5]],['5x=20',[4]],['x+8=2',[-6]],['4x-1=2x+9',[5]],['x^2-4=0',[-2,2]],['x^2-5x+6=0',[2,3]],['7=2x+1',[3]],['6x+4=16',[2]],['9-x=3',[6]]];
@@ -35,6 +35,11 @@ for(const [e,a] of chk){const w=I.work(e);T('solve '+e,w.res.ans.map(v=>+v.toFix
 const f=I.work('y=x^2-4x+3').res;T('vertex',f.stat.map(p=>[+p.x.toFixed(6),+p.y.toFixed(6),p.kind]),[[2,-1,'minimum']]);
 const g=I.work('x^3-3x').res;T('cubic stat',g.stat.map(p=>[+p.x.toFixed(6),p.kind]),[[-1,'maximum'],[1,'minimum']]);T('cubic roots',g.roots.map(v=>+v.toFixed(6)),[-1.732051,0,1.732051]);
 
+// fractions, roots, integrals, sums, × ÷ · and Greek letters
+const C=[[[{n:['1'],d:['2']}],'1/2'],[[{n:['x+1'],d:['2']},'=3'],'(x+1)/2=3'],[['y=',{n:['1'],d:['x']}],'y=1/x'],[[{r:['x+1']},'=3'],'√(x+1)=3'],[[{r:['16']},'+2'],'√(16)+2'],[[{i:['0','1']},'x^2dx'],'∫_0^1 x^2dx'],[[{i:[]},'x^2dx'],'∫ x^2dx'],[[{s:['n=1','10']},'n^2'],'Σ_(n=1)^10 n^2'],[['2×3'],'2×3'],[['12÷4'],'12÷4'],[['2π'],'2π'],[['sin(x)'],'sin(x)'],[['cos(2x)'],'cos(2x)'],[['3x=',{n:['5'],d:['4']}],'3x=5/4'],[[{n:['-3+',{r:['5']}],d:['2']}],'(-3+√(5))/2'],[['x=',{n:['1'],d:['1+',{n:['1'],d:['2']}]}],'x=1/(1+1/2)'],[['e^2x'],'e^2x'],[['1.5+2.25'],'1.5+2.25'],[['tan(θ)=1'],'tan(θ)=1'],[[{i:['0','∞']},'e^xdx'],'∫_0^∞ e^xdx'],[['2α=8'],'2α=8'],[['3·4'],'3·4'],[['x^10=5'],'x^10=5']];
+for(const [p,w] of C)for(const H of [30,48])for(const j of [.02,.04])for(let s=1;s<=3;s++)T(`built-up ${w} H${H} j${j} s${s}`,I.analyze(tex(p,60,120,H,j,s*37+H).strokes).map(q=>q.text||q.kind).join(' | '),w);
+// two expressions far apart stay two; a line below another stays a line
+{const a=tex([{n:['1'],d:['2']}],40,100,36,.02,3).strokes,b=tex(['2+3'],40,300,36,.02,4).strokes;T('two blocks',I.analyze(a.concat(b)).map(q=>q.text),['1/2','2+3']);}
 }
 console.log(`${ok}/${n} handwriting checks passed`);
 // a few synthetic samples are deliberately hard (heavy jitter); require 97 %

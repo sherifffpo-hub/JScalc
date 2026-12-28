@@ -89,6 +89,9 @@ EC.files = {
     const bin = atob(r.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const blob = new Blob([u8], {type: r.type || ''}); local.put(id, blob).catch(() => {}); return blob;
   },
+  // every file kept on this device, and putting one back, for the backup file
+  dump: () => idb().then(db => new Promise((ok, bad) => { const out = [], r = db.transaction('f', 'readonly').objectStore('f').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return ok(out); out.push([c.key, c.value]); c.continue(); }; r.onerror = () => bad(r.error); })),
+  keep: (id, blob) => local.put(id, blob),
   async del(id){ await local.del(id).catch(() => {}); if (srvOn()) await call('jsc_fdel', {p_id: id}).catch(() => {}); }
 };
 

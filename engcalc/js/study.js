@@ -478,6 +478,7 @@ function renderMe(){
     <div class="card"><div class="ch"><h2>Accounts on this device</h2></div>${EC.auth.accounts().map(a => `<div class="trow"><span class="avf">${A.face(a.avatar, 34)}</span><div class="tt"><div class="tti">${esc(a.name)}${me && a.uid === me.uid ? ' <span class="tb ok">signed in</span>' : ''}</div></div>${me && a.uid === me.uid ? '' : `<button class="btn sm" data-signin="${esc(a.uid)}">Switch</button>`}</div>`).join('')}
       <div class="row"><button class="btn" id="mnew">+ New account</button><button class="btn" id="mout">Sign out</button><button class="btn" id="mexp">Export my data</button><button class="btn" id="mimp">Import</button><input type="file" id="mimpf" accept=".json" hidden><button class="btn danger" id="mdel">Delete this account</button></div>
       <p class="mut small">Accounts and your study data are saved on this device. To study and work on projects with a friend on another device, use the private server below.</p></div>
+    ${EC.backup ? EC.backup.card() : ''}
     <div class="card" id="srvc"></div>
   </div></div>`;
   if (EC.serverCard) EC.serverCard($('#srvc'));
@@ -508,7 +509,8 @@ EC.study.onboard = (adding, target) => {
   o.innerHTML = `<div class="sovl-in onb-in" role="dialog" aria-modal="true" aria-labelledby="onbh"><h2 id="onbh">${adding ? 'New account' : 'Welcome to JScalc'}</h2><p class="mut">Your study system: tasks, courses, focus timer, XP and levels. First, make your character.</p>
     ${!adding && accs.length ? `<div class="onb-acc"><div class="mut small">Sign in as</div>${accs.map(a => `<button class="btn" data-acc="${esc(a.uid)}"><span class="avf">${A.face(a.avatar, 30)}</span>${esc(a.name)}</button>`).join('')}</div><div class="mut small">or create a new one:</div>` : ''}
     <div class="row"><label class="field grow">Your name<input class="inp" id="onbn" maxlength="32" placeholder="e.g. Sara" autocomplete="nickname"></label><label class="field grow">University<input class="inp" id="onbu" maxlength="80" placeholder="e.g. Cairo University" autocomplete="organization"></label><label class="field grow">Faculty / major (optional)<input class="inp" id="onbm" maxlength="80" placeholder="e.g. Mechatronics"></label></div><div id="onbc"></div>
-    <div class="row"><button class="btn pri" id="onbgo">Create my character</button><button class="btn" id="onbx">${adding ? 'Cancel' : 'Not now'}</button></div></div>`;
+    <div class="row"><button class="btn pri" id="onbgo">Create my character</button><button class="btn" id="onbx">${adding ? 'Cancel' : 'Not now'}</button></div>
+    ${!adding && EC.backup ? '<div class="row"><button class="btn sm" data-bk="load">Restore a backup file</button><button class="btn sm" data-bk="save">Save a backup of this device</button></div>' : ''}</div>`;
   document.body.appendChild(o);
   let look = A.random();
   A.creator(o.querySelector('#onbc'), look, l => { look = l; });

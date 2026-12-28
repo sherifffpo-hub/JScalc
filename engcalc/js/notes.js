@@ -1,5 +1,5 @@
 /* Notes: handwriting pad for a stylus or finger. Pages of vector strokes, saved on the device.
-   Tools: pen, highlighter, eraser (removes whole strokes). Undo/redo, paper styles, PNG export. */
+   Tools: pen, highlighter, eraser (removes whole strokes). Undo/redo, paper styles, PNG export, writing read from a photo. */
 (function(){
 'use strict';
 const {$} = EC;
@@ -34,6 +34,7 @@ v.innerHTML = `<div class="ntool">
   <button class="nb" id="nclr" title="Clear page">${ico('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>
   <button class="nb" id="ndelp" title="Delete page">${ico('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 14h6"/>')}</button>
   <button class="nb" id="nsugb" title="Smart suggestions (reads truth tables and equations)">${ico('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>')}</button>
+  <button class="nb" id="nphoto" title="Read from a photo (camera or picture)">${ico('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/>')}</button><input type="file" id="nphotof" accept="image/*" hidden>
   <button class="nb" id="nexp" title="Save as PNG">${ico('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')}</button>
  </div>
 </div>
@@ -162,6 +163,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 function apply(a, back){
   D.cur = Math.min(a.pg, D.pages.length - 1); const s = page().s;
   if (a.t === 'add'){ if (back){ const i = s.lastIndexOf(a.s); if (i >= 0) s.splice(i, 1); } else s.push(a.s); }
+  else if (a.t === 'adds'){ if (back) page().s = s.filter(q => !a.ss.includes(q)); else s.push(...a.ss); }
   else if (a.t === 'er'){ if (back) [...a.gone].reverse().forEach(o => s.splice(Math.min(o.i, s.length), 0, o.s)); else a.gone.forEach(o => { const i = s.indexOf(o.s); if (i >= 0) s.splice(i, 1); }); }
   else if (a.t === 'clr'){ page().s = back ? a.old.slice() : []; page().o = back ? (a.oldO || []).slice() : []; }
   else if (a.t === 'obj'){ const os = page().o || (page().o = []); if (back){ const i = os.indexOf(a.o); if (i >= 0) os.splice(i, 1); } else os.push(a.o); }
@@ -205,6 +207,32 @@ $('#nexp').addEventListener('click', () => {
   a.download = `notes-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}-p${D.cur + 1}.png`;
   a.href = c.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
 });
+// ---------- writing on paper: a photo becomes strokes on the page, read like any other writing ----------
+async function fromPhoto(file){
+  let bmp; try { bmp = await createImageBitmap(file); } catch (e){ EC.toast('This picture could not be opened'); return 0; }
+  sugBusy(true, 'Reading the photo…'); await new Promise(r => setTimeout(r, 30));
+  try {
+    const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true}); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const R = EC.inkphoto.trace(x.getImageData(0, 0, c.width, c.height)); if (!R.strokes.length){ EC.toast('No writing found in the photo. Take it closer, in good light.'); return 0; }
+    return place(R.strokes);
+  } catch (e){ console.warn('photo', e); EC.toast('The photo could not be read'); return 0; }
+  finally { sugBusy(false); }
+}
+// scaled to the size people write at on screen; what does not fit goes on to the next page
+function place(ss){
+  if (!W || !H) resize();
+  const boxes = ss.map(s => INK.bbox([s])), all = INK.bbox(ss), tall = boxes.map(b => b.h).filter(h => h > 0.008 * all.h + 4).sort((a, b) => a - b), h0 = tall.length ? tall[Math.floor(tall.length * 0.7)] : all.h || 40, sc = Math.min(44 / h0, (W - 48) / Math.max(1, all.w)), room = H - 40;
+  const L = ss.map((s, i) => ({s, b: boxes[i]})).sort((a, b) => a.b.y0 - b.b.y0), bands = []; L.forEach(q => { const l = bands[bands.length - 1]; if (l && q.b.y0 < l.y1 + 0.35 * h0){ l.y1 = Math.max(l.y1, q.b.y1); l.L.push(q); } else bands.push({y0: q.b.y0, y1: q.b.y1, L: [q]}); });
+  const pages = []; bands.forEach(b => { const p = pages[pages.length - 1]; if (p && (b.y1 - p.y0) * sc <= room){ p.y1 = b.y1; p.L.push(...b.L); } else pages.push({y0: b.y0, y1: b.y1, L: b.L.slice()}); });
+  let first = -1; pages.forEach((p, n) => {
+    if (page().s.length || (page().o || []).length){ D.pages.splice(D.cur + 1, 0, {s: []}); hist = hist.map(a => a.pg > D.cur ? Object.assign({}, a, {pg: a.pg + 1}) : a); D.cur++; } if (!n) first = D.cur;
+    const z = Math.min(sc, room / Math.max(1, p.y1 - p.y0)), out = p.L.map(({s}) => ({t: 'pen', c: D.col, w: SIZES[D.sz][0], g: s.g, p: s.p.map(q => [Math.round((24 + (q[0] - all.x0) * z) * 10) / 10, Math.round((20 + (q[1] - p.y0) * z) * 10) / 10, 0.5])}));
+    page().s.push(...out); hist.push({t: 'adds', pg: D.cur, ss: out}); });
+  redo = []; D.cur = first; save(); redraw(); ui(); if (sugOn) runSug(); else EC.toast('Written on the page. Turn on suggestions to have it read.');
+  return pages.length;
+}
+$('#nphoto').addEventListener('click', () => $('#nphotof').click());
+$('#nphotof').addEventListener('change', async e => { const f = e.target.files[0]; if (f){ const n = await fromPhoto(f); if (n > 1) EC.toast(`The photo filled ${n} pages`); } e.target.value = ''; });
 function ui(){
   v.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === D.tool));
   const hl = D.tool === 'hl', list = hl ? HCOLORS : COLORS, curC = hl ? D.hcol : D.col;
@@ -248,7 +276,7 @@ function runSug(){
   sugBusy(true);
   return Promise.all(todo.map(b => EC.reco.read(b).catch(() => ({text: b.text, src: 'device'})).then(r => reads.set(b.sig, r)))).then(() => { sugBusy(false); finish(); });
 }
-function sugBusy(on){ let el = pad.querySelector('.nbusy'); if (!el){ el = document.createElement('div'); el.className = 'nbusy'; el.textContent = 'Reading your handwriting…'; pad.appendChild(el); } el.hidden = !on; }
+function sugBusy(on, msg){ let el = pad.querySelector('.nbusy'); if (!el){ el = document.createElement('div'); el.className = 'nbusy'; pad.appendChild(el); } el.textContent = msg || 'Reading your handwriting…'; el.hidden = !on; }
 const fixed = b => { const f = (page().fix || {})[b.sig]; return f != null ? f : b.text; };
 // equations written one under another with shared unknowns → one system card
 function systems(list){

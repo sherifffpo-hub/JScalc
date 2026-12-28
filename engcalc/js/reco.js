@@ -32,11 +32,12 @@ async function google(groups){ // groups: [[strokes]] → [[candidates]] (one re
 R.google = google;
 // candidate text → maths text
 function normal(s){
-  return s.replace(/\s+/g, '').replace(/[×✕✖X]/g, 'x').replace(/[÷]/g, '/').replace(/[−–—_]/g, '-').replace(/[·•]/g, '*')
+  return s.replace(/\s+/g, '').replace(/[×✕✖X]/g, 'x').replace(/(\d|\))x(?=\d)|\)x(?=\()/g, m => m.slice(0, -1) + '×').replace(/[−–—_]/g, '-').replace(/[•∙⋅]/g, '·').replace(/ϕ/g, 'φ').replace(/ϵ/g, 'ε').replace(/µ/g, 'μ').replace(/Ω/g, 'Ω').replace(/∆/g, 'Δ').replace(/∑/g, 'Σ')
+    .replace(/(sin|cos|tan|sec|csc|cot|ln|log)(\d*(?:[a-zπθαβγδλμφψω]|$))(?![a-z(])/g, (m, f, a) => a ? `${f}(${a})` : m)
     .replace(/²/g, '^2').replace(/³/g, '^3').replace(/[‘’`´]/g, "'")
     .replace(/(\d)[oO](?=\d|$)/g, '$10').replace(/^[oO](?=\d)/, '0').replace(/(\d)[lI|](?=\d)/g, '$11').replace(/^[lI|](?=\d)/, '1');
 }
-const FN = ['asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'log', 'ln', 'sqrt', 'exp', 'abs', 'pi'];
+const FN = ['asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'log', 'ln', 'sqrt', 'exp', 'abs', 'pi', 'infinity'];
 // how plausible a reading is as maths (lower is better)
 function cost(t, local){
   let c = 0;
@@ -45,7 +46,7 @@ function cost(t, local){
   if (/\*/.test(t)) c += 3;                                  // usually a misread x
   const words = (t.match(/[a-z]{2,}/gi) || []).filter(w => !FN.some(f => w.toLowerCase().includes(f)));
   c += words.length * 6;
-  if (/[^0-9a-zA-Z+\-*/^=().,'√π<>≤≥]/.test(t)) c += 8;
+  if (/[^0-9a-zA-Z+\-*/^=().,'√π<>≤≥×÷·∫Σ∞θαβγδελμρστφψωΩΔ]/.test(t)) c += 8;
   if (/[A-Z]/.test(t) && /[a-z]/.test(t.replace(/sin|cos|tan|log|ln|sqrt|exp|abs|pi/g, ''))) c += 4; // mixed case: rare
   if (local && t === local) c -= 2;
   if (/^[=+*/^)]|[=+\-*/^(]$/.test(t)) c += 10;
@@ -58,6 +59,7 @@ function parses(t){
 // pick the best reading: one request per run of same-level symbols (baseline / exponent), then the best combination
 R.read = async (blk) => {
   const local = blk.text || '';
+  if (blk.struct) return {text: local, src: 'device'};   // fractions, roots, integrals and sums: a line reader would flatten them
   if (!R.online() || !blk.alts || !blk.alts.length) return {text: local, src: 'device'};
   const runs = [];
   blk.alts.forEach(a => { const last = runs[runs.length - 1]; if (last && last.sup === !!a.sup) last.ss.push(...a.ss); else runs.push({sup: !!a.sup, ss: a.ss.slice()}); });
@@ -79,11 +81,11 @@ R.read = async (blk) => {
 // (its geometric rules for − = . and the slant test for / are reliable; Google often reads / as 1)
 function merge(g, blk){
   const dev = blk.alts.map(a => a.c).join('');
-  if (g.includes('^') || g.length !== dev.length || g === dev) return g;
+  if (blk.alts.some(a => a.c.length > 1) || g.includes('^') || g.length !== dev.length || g === dev) return g;
   let out = '';
   for (let k = 0; k < g.length; k++){
     const a = blk.alts[k];
-    out += g[k] !== a.c && (a.p >= .97 || ['/', '-', '=', '.'].includes(a.c)) && !(a.c === '/' && /[\d]/.test(g[k]) && g[k] !== '1') ? a.c : g[k];
+    out += g[k] !== a.c && (a.p >= .97 || ['/', '-', '=', '.', '÷', '·', '×'].includes(a.c)) && !(a.c === '/' && /[\d]/.test(g[k]) && g[k] !== '1') ? a.c : g[k];
   }
   return parses(out) && cost(out) <= cost(g) + 1 ? out : g;
 }
@@ -92,7 +94,8 @@ R._merge = merge;
 /* ---------------- maths text ---------------- */
 // implicit multiplication the way people write it: 2x, 3(x+1), xy, x(x+1), (x+1)(x-1), 2sin(x)
 function toMath(s){
-  s = String(s).replace(/−/g, '-').replace(/×/g, '*').replace(/÷/g, '/').replace(/π/g, 'pi').replace(/√\s*\(/g, 'sqrt(').replace(/√(\w+)/g, 'sqrt($1)').replace(/\bln\(/g, 'log(');
+  s = String(s).replace(/−/g, '-').replace(/[×·]/g, '*').replace(/∞/g, 'Infinity')
+    .replace(/(sin|cos|tan|sec|csc|cot|ln|log)([θαβγδλμφψωπ])/g, '$1($2)').replace(/([\da-zA-Z)θαβγδελμρστφψωΩΔπ])(?=[θαβγδελμρστφψωΩΔπ√])/g, (m, c, i, t) => /(?:^|[^a-z])(?:sin|cos|tan|sec|csc|cot|ln|log)$/.test(t.slice(0, i + 1)) ? c : c + '*').replace(/([θαβγδελμρστφψωΩΔπ])(?=[\da-zA-Z(])/g, '$1*').replace(/÷/g, '/').replace(/π/g, 'pi').replace(/√\s*\(/g, 'sqrt(').replace(/√([\wθαβγδελμρστφψωΩΔ]+)/g, 'sqrt($1)').replace(/\bln\(/g, 'log(');
   // split letter runs that are not function names: "xy" → "x*y"
   s = s.replace(/[a-z]{2,}/gi, w => { let out = '', i = 0; while (i < w.length){ const f = FN.find(q => w.slice(i).toLowerCase().startsWith(q)); if (f){ out += (out ? '*' : '') + w.substr(i, f.length); i += f.length; } else { out += (out ? '*' : '') + w[i]; i++; } } return out; });
   s = s.replace(/\*(asin|acos|atan|sinh|cosh|tanh|sin|cos|tan|sec|csc|cot|log|sqrt|exp|abs)\*?\(/g, '*$1(').replace(/(^|[^a-z])(asin|acos|atan|sinh|cosh|tanh|sin|cos|tan|sec|csc|cot|log|sqrt|exp|abs)\*\(/g, '$1$2(');
@@ -100,9 +103,9 @@ function toMath(s){
   return s;
 }
 R.toMath = toMath;
-const pretty = s => String(s).replace(/(\w+|\([^()]*\))\^\(1\/2\)/g, '√$1').replace(/\blog\(/g, 'ln(').replace(/\s*\*\s*/g, '·').replace(/(\d)·([a-z(])/gi, '$1$2').replace(/-/g, '−').replace(/\^\(([^()]+)\)/g, '<sup>$1</sup>').replace(/\^(−?[\w.]+)/g, '<sup>$1</sup>').replace(/sqrt/g, '√').replace(/\bpi\b/g, 'π');
+const pretty = s => String(s).replace(/(\w+|\([^()]*\))\^\(1\/2\)/g, '√$1').replace(/\*(\w+|\([^()]*\))\^\(-1\/2\)/g, '/√$1').replace(/(\w+|\([^()]*\))\^\(-1\/2\)/g, '1/√$1').replace(/\bpi\b/g, 'π').replace(/\bInfinity\b/g, '∞').replace(/\blog\(/g, 'ln(').replace(/\s*\*\s*/g, '·').replace(/(?<![√\d]\d*)(\d+)·([a-zπ(])/gi, '$1$2').replace(/-/g, '−').replace(/\^\(([^()]+)\)/g, '<sup>$1</sup>').replace(/\^(−?[\w.]+)/g, '<sup>$1</sup>').replace(/sqrt/g, '√').replace(/\bpi\b/g, 'π');
 R.pretty = pretty;
-const vars = t => { const s = new Set(); try{ t.split('=').forEach(side => M().parse(toMath(side)).traverse((n, path, parent) => { if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && !['pi', 'e', 'i'].includes(n.name)) s.add(n.name); })); }catch(e){} return [...s].sort(); };
+const vars = t => { const s = new Set(); try{ t.split('=').forEach(side => M().parse(toMath(side)).traverse((n, path, parent) => { if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && !['pi', 'e', 'i', 'Infinity'].includes(n.name)) s.add(n.name); })); }catch(e){} return [...s].sort(); };
 R.vars = vars;
 // electrical symbols carry their unit in the answer: V/v → V, I/i₁ → A, R → Ω, P → W
 const UNIT = n => /^[Vv](_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'V' : /^(I(_?[A-Za-z0-9]{1,4})?|i_?[A-Za-z0-9]{1,4})$/.test(n) ? 'A' : /^R(_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'Ω' : /^P(_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'W' : '';
@@ -273,25 +276,80 @@ function expression(t){
   return {kind: 'expr', head: `<b>${pretty(simp || e)}</b>`, steps: st};
 }
 
-// calculus written out: d/dx(...), ∫ ... dx
-function calculus(t){
-  let m;
-  if ((m = t.match(/^d\/d([a-z])\((.+)\)$/)) || (m = t.match(/^d\/d([a-z])(.+)$/))){
-    const v = m[1], e = toMath(m[2]), d = quiet(() => NER()(`diff(${e},${v})`).toString());
+// calculus written out: d/dx(...), ∫ ... dx, ∫_0^1 ... dx, Σ_(n=1)^10 ...
+const G = 'θαβγδελμρστφψωΩΔ', LIM = `(\\((?:[^()]|\\([^()]*\\))*\\)|[-−]?\\d+(?:\\.\\d+)?(?:\\/\\d+)?|[-−]?[a-zπ∞${G}])`;
+const HEAD = new RegExp(`^(?:_${LIM}\\^${LIM}|\\^${LIM}_${LIM}|_${LIM})?(.*)$`), bare = x => x && x.replace(/^\((.*)\)$/, '$1');
+const lims = r => { const m = r.replace(/^\s+/, '').match(HEAD); return {lo: bare(m[1] || m[4] || m[5]), hi: bare(m[2] || m[3]), rest: m[6].replace(/\s+/g, '').replace(/=$/, '')}; };
+const flatSteps = L => L.map(q => Array.isArray(q) ? `<b>${q[0]}</b>${q[1] && q[1].length ? '<br>' + [].concat(q[1]).join('<br>') : ''}` : q);
+const sym = (s, a, b) => s.replace(new RegExp(`(?<![A-Za-z${G}])${a}(?![A-Za-z${G}(])`, 'g'), b);
+function integral(r){
+  const {lo, hi, rest} = lims(r); let m, e = rest.replace(new RegExp(`^\\(([^()]*?)d([a-z${G}])\\)\\/(\\(.*\\)|[\\w${G}]+)$`), (q, a, v, d) => `(${a || 1})/${d}d${v}`);
+  if (!(m = e.match(new RegExp(`^(.*)d([a-z${G}])$`)))) throw new Error('Write the integral with its dx at the end, on a line of its own.');
+  const v = m[2], f = toMath(m[1].replace(/[·×]$/, '') || '1'), CI = EC.calcint, CM = EC.calcmore, X = sym(f, v, 'x'), clean1 = vars(X).every(q => q === 'x') && (v === 'x' || !vars(f).includes('x'));
+  if (lo == null){
+    let F = null, st = null;
+    if (CI && clean1) try { const A = CI.antiderivative(X, 'x'); if (v === 'x'){ F = A.text; st = flatSteps(A.steps); return {kind: 'calc', head: `<b>∫ = ${A.html} + C</b>`, steps: st, write: [`= ${F} + C`]}; } } catch (err){}
+    F = quiet(() => NER()(`integrate(${f},${v})`).toString()); if (!F || /integrate/.test(F)) throw new Error('No antiderivative found with the rules here.');
+    return {kind: 'calc', head: `<b>∫ = ${pretty(F)} + C</b>`, steps: [`Integrate ${pretty(f)} with respect to ${v}`, `= <b>${pretty(F)} + C</b>`], write: [`= ${F} + C`]};
+  }
+  if (hi == null) throw new Error('The upper limit is missing.');
+  const L = [lo, hi].map(q => toMath(q));
+  if (CM && clean1 && !vars(L.join('+')).length){ const o = CM.definite({F: X, a: L[0].replace(/Infinity/, 'inf'), b: L[1].replace(/Infinity/, 'inf')}), a = o.ans, val = a.conv === false ? 'diverges' : a.exact && a.exact !== num(a.I) ? `${a.exact} ≈ ${num(+(+a.I).toPrecision(7))}` : num(+(+a.I).toPrecision(9)); return {kind: 'calc', head: `<b>∫ ${a.conv === false ? 'diverges' : '= ' + val}</b>`, steps: (v === 'x' ? [] : [`Written with x in place of ${v}: the name of the variable does not change the value.`]).concat(flatSteps(o.steps)), write: a.conv === false ? ['diverges'] : [`= ${val}`]}; }
+  const F = quiet(() => NER()(`integrate(${f},${v})`).toString()); if (!F || /integrate/.test(F) || /Infinity/.test(L.join())) throw new Error('No closed form found for this integral with letters in it.');
+  const at = q => quiet(() => NER()(F).sub(v, `(${q})`).toString()), val = quiet(() => NER()(`expand((${at(L[1])})-(${at(L[0])}))`).toString()); if (!val) throw new Error('Could not put the limits in.');
+  return {kind: 'calc', head: `<b>∫ = ${pretty(val)}</b>`, steps: [`Antiderivative: F(${v}) = ${pretty(F)}`, `F(${pretty(L[1])}) − F(${pretty(L[0])})`, `= <b>${pretty(val)}</b>`], write: [`= ${val}`]};
+}
+function sum(r){
+  const {lo, hi, rest} = lims(r), m = lo && lo.replace(/\s+/g, '').match(/^([a-z])=(.+)$/); if (!m || hi == null || !rest) throw new Error('Write the sum with its limits: n = 1 below and the last value above.');
+  const v = m[1], e = toMath(rest), a = Number(M().evaluate(toMath(m[2]))), inf = /∞/.test(hi), other = vars(e).filter(q => q !== v), st = [`Terms: ${pretty(e)} for ${v} = ${m[2]}${inf ? `, ${+m[2] + 1}, … without end` : ` to ${hi}`}`];
+  if (!Number.isInteger(a)) throw new Error(`${v} must start at a whole number.`);
+  const code = M().compile(e), t = n => { const x = code.evaluate({[v]: n}); return typeof x === 'number' ? x : NaN; };
+  if (inf){
+    if (other.length) throw new Error('A sum without end needs numbers only.');
+    st.push(`First terms: ${[0, 1, 2, 3].map(k => num(+t(a + k).toPrecision(6))).join(' + ')} + …`);
+    const q = [5, 9, 14].map(k => t(a + k + 1) / t(a + k)), done = (h, w) => ({kind: 'calc', head: `<b>Σ ${h}</b>`, steps: st, write: [w || h]});
+    if (q.every(z => isFinite(z) && Math.abs(z - q[0]) < 1e-9) && Math.abs(t(a + 1) / t(a) - q[0]) < 1e-9){ const z = q[0]; st.push(`Geometric series: first term ${num(t(a))}, ratio r = ${EC.ink.frac(z)}`); if (Math.abs(z) >= 1){ st.push('|r| ≥ 1, so it diverges'); return done('diverges'); } const S = t(a) / (1 - z); st.push(`S = a/(1 − r) = <b>${EC.ink.frac(S)}</b>`); return done('= ' + EC.ink.frac(S)); }
+    const N = [1000, 2000, 4000], A = N.map(k => t(a + k)); let S = 0;
+    if (A.every(z => Math.abs(z) < 1e-14) || Math.abs(t(a + 60) / t(a + 59)) < .9){ for (let k = 0; k < 4000; k++){ const z = t(a + k); if (!isFinite(z)) break; S += z; if (Math.abs(z) < 1e-17 * Math.abs(S) && k > 20) break; } st.push(`Ratio test: |a(n+1)/a(n)| stays below 1 (it is ${num(+Math.abs(t(a + 60) / t(a + 59)).toPrecision(3)) } at the 60th term), so it converges`, `Adding the terms: S ≈ <b>${num(+S.toPrecision(9))}</b>`); return done('≈ ' + num(+S.toPrecision(9))); }
+    if (!A.every(isFinite)) throw new Error('The terms have no value far out.');
+    if (Math.abs(A[2]) > .5 * Math.abs(A[0]) && Math.abs(A[2]) > 1e-3 || Math.abs(A[2]) >= Math.abs(A[0])){ st.push('The terms do not go to 0, so it diverges'); return done('diverges'); }
+    if (A.some((z, i) => Math.sign(z) !== Math.sign(t(a + N[i] + 1)))){ let p = 0; const K = 4001; for (let k = 0; k < K; k++) p += t(a + k); const L = []; let z = p; for (let k = 0; k < 14; k++){ L.push(z); z += t(a + K + k); } let R1 = L; while (R1.length > 1) R1 = R1.slice(1).map((y, i) => (y + R1[i]) / 2); st.push('Alternating signs with terms that shrink to 0: it converges (Leibniz)', `Averaged partial sums: S ≈ <b>${num(+R1[0].toPrecision(8))}</b>`); return done('≈ ' + num(+R1[0].toPrecision(8))); }
+    const p = -Math.log2(Math.abs(A[2] / A[1])); st.push(`Far out the terms behave like 1/n<sup>${num(+p.toPrecision(3))}</sup>`);
+    if (p <= 1.0005){ st.push('The power is not above 1, so it diverges, as the harmonic series does'); return done('diverges'); } if (p < 1.2) throw new Error('The terms shrink too slowly to decide here.');
+    const part = n => { let z = 0; for (let k = 0; k < n; k++) z += t(a + k); return z; }, h = [2000, 4000, 8000, 16000].map(part); let T = h; for (let k = 0, w = Math.round(p * 1e3) / 1e3 - 1; k < 3; k++) T = T.slice(1).map((y, i) => y + (y - T[i]) / (2 ** (w + k) - 1)); st.push(`Partial sums to 16000 terms, carried on to the limit: S ≈ <b>${num(+T[0].toPrecision(7))}</b>`); return done('≈ ' + num(+T[0].toPrecision(7)));
+  }
+  const up = toMath(hi), sy = vars(up);
+  if (!sy.length && !other.length){
+    const b = Number(M().evaluate(up)); if (!Number.isInteger(b)) throw new Error('The last value must be a whole number.'); if (b - a > 1e6) throw new Error('Too many terms (up to a million).'); if (b < a) return {kind: 'calc', head: '<b>Σ = 0</b>', steps: st.concat('There are no terms.'), write: ['= 0']};
+    let S = 0, c = 0; for (let n = a; n <= b; n++){ const y = t(n) - c, z = S + y; c = z - S - y; S = z; } const show = b - a < 6 ? Array.from({length: b - a + 1}, (_, k) => t(a + k)) : [t(a), t(a + 1), t(a + 2), null, t(b)];
+    st.push(show.map(x => x == null ? '…' : num(+x.toPrecision(6))).join(' + '), `= <b>${num(S)}</b>`); return {kind: 'calc', head: `<b>Σ = ${num(S)}</b>`, steps: st, write: [`= ${num(S)}`]};
+  }
+  // a polynomial summed up to a letter: closed form through its first values, checked at more points
+  if (sy.length === 1 && !other.length && sy[0] !== v){ const N = sy[0], T = [0]; for (let k = 0; k < 14; k++) T.push(T[k] + t(a + k)); const D = []; let row = T.slice(); while (row.length){ D.push(row[0]); row = row.slice(1).map((y, i) => y - row[i]); } let d = D.length - 1; while (d && Math.abs(D[d]) < 1e-6) d--;
+    if (d <= 9 && D.every(isFinite)){ const n = `(${up}-(${a})+1)`; let ex = '0', fall = '1', fc = 1; for (let k = 0; k <= d; k++){ if (k){ fall += `*(${n}-${k - 1})`; fc *= k; } ex += `+(${Math.round(D[k] * 1e6) / 1e6})*${fall}/${fc}`; } const F = quiet(() => NER()(`factor(expand(${ex}))`).toString()); if (F){ st.push('A sum of powers: the closed form is a polynomial, found from the first values and checked against more of them', `= <b>${pretty(F)}</b>`); return {kind: 'calc', head: `<b>Σ = ${pretty(F)}</b>`, steps: st, write: [`= ${F}`]}; } } }
+  throw new Error('No closed form found for this sum.');
+}
+function calculus(t0){
+  let m; const src = t0.trim(), t = src.replace(/\s+/g, '').replace(new RegExp(`^\\(?d\\/\\(d([a-z${G}])\\)\\)?`), 'd/d$1');
+  if ((m = t.match(/^d\/d([a-zθφαβωτ])\((.+)\)$/)) && bal(m[2]) || (m = t.match(/^d\/d([a-zθφαβωτ])(.+)$/))){
+    const v = m[1], e = toMath(m[2].replace(/=$/, '')), d = quiet(() => NER()(`diff(${e},${v})`).toString()); if (d == null) throw new Error('Could not differentiate this.');
     return {kind: 'calc', head: `<b>d/d${v} = ${pretty(d)}</b>`, steps: [`Differentiate term by term: d/d${v} [${pretty(e)}]`, `= <b>${pretty(d)}</b>`], write: [`= ${d}`]};
   }
-  if ((m = t.match(/^∫(.+)d([a-z])$/))){
-    const v = m[2], e = toMath(m[1]), F = quiet(() => NER()(`integrate(${e},${v})`).toString());
-    return {kind: 'calc', head: `<b>∫ = ${pretty(F)} + C</b>`, steps: [`Integrate ${pretty(e)} with respect to ${v}`, `= <b>${pretty(F)} + C</b>`], write: [`= ${F} + C`]};
-  }
+  if (src[0] === '∫') return integral(src.slice(1));
+  if (src[0] === 'Σ' || src[0] === '∑') return sum(src.slice(1));
   return null;
 }
+const bal = s => { let d = 0; for (const c of s){ if (c === '(') d++; if (c === ')' && --d < 0) return false; } return !d; };
 
-R.work = text => {
+// what goes on the page: 2*x → 2x, pi → π
+const page = s => String(s).replace(/(\d)\*(?=[a-zπ(])/gi, '$1').replace(/\*/g, '·').replace(/pi(?![a-z])/g, 'π');
+R.work = text => { const w = work(text); if (w && w.write) w.write = w.write.map(page); return w; };
+const work = text => {
   const t = String(text).replace(/\s+/g, '');
   if (!t) return null;
   if (isBool(t)) return workBool(t);
-  const c = calculus(t); if (c) return c;
+  const c = calculus(String(text)); if (c) return c;
+  if (/[∫Σ]/.test(t)) throw new Error('Write the integral or the sum on a line of its own.');
   let m;
   if ((m = t.match(/^(?:y|f\(x\))=(.+)$/)) && vars(m[1]).every(v => v === 'x') && vars(m[1]).length) return study(m[1]);
   if (t.includes('=')){
@@ -303,5 +361,5 @@ R.work = text => {
   return expression(t);
 };
 // is a reading worth a suggestion card?
-R.mathy = t => { t = String(t || '').replace(/\s+/g, ''); if (t.length < 2) return false; if (/^(d\/d[a-z]|∫.+d[a-z]$)/.test(t)) return true; if (isBool(t)) return /[+']/.test(t) || /=/.test(t); return parses(t) && (/[=+\-*/^]/.test(t) || /^(d\/d|∫)/.test(t) || /[a-z]\(/.test(t)); };
+R.mathy = t => { t = String(t || '').replace(/\s+/g, ''); if (t.length < 2) return false; if (/^\(?d\/\(?d[a-zθφαβωτ]/.test(t) || /^∫.+d[a-zθφαβωτ]/.test(t) || /^Σ_/.test(t)) return true; if (isBool(t)) return /[+']/.test(t) || /=/.test(t); return parses(t) && (/[=+\-*/^×÷·√]/.test(t) || /^(d\/d|∫)/.test(t) || /[a-z]\(/.test(t)); };
 })();

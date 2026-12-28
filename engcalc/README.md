@@ -41,7 +41,7 @@ Tapping a group opens it as a **mind map**: the group in the middle with a branc
 - **Stats.** Today, this week, streak, total hours, sessions, average session; minutes per day (14 days) and per week (8 weeks), XP per day, time by course, a grades table, exam results with the 50 % line, syllabus bars and the ranks.
 - **Study room.** Create a room or join with its code. Everyone sits at one table with their character studying on a laptop; pausing the timer closes the laptop and the character naps (zZ); leaving picks the laptop up and walks away. "Show demo friends" fills the table to show how it looks.
 - **Projects.** One space per team project: chat, files sorted into folders (upload or drop, open, delete), saved notes and links (pin the important ones), and members with an invite code.
-- **Me.** Character, name, daily goal, absence limit, grade scale, switching between accounts on the device, export / import of your data.
+- **Me.** Character, name, daily goal, absence limit, grade scale, switching between accounts on the device, export / import of your study data, and **Backup**: one file with everything on the device (notes, circuits, Lab, simulator, databases, accounts, study data, project files) that can be restored after clearing the browser or on another device. The private-server code is left out of the file. On a new device the welcome window offers the restore. Code: `js/backup.js`.
 
 **Today the data stays on the device** (localStorage and IndexedDB), and the study room and projects reach the other tabs and accounts of the same browser. Putting them online for friends on other devices only means replacing `js/cloud.js`: the full plan (Firebase Auth + Firestore + Storage + Realtime Database, data model and security rules, or Supabase) is in `BACKEND.md`.
 
@@ -181,9 +181,11 @@ Built-in examples follow the lectures: nodal (3.1 A / −1.4 A), mesh (42 V / 10
 
 A notebook page for a stylus or finger: pen with pressure, highlighter, stroke eraser (or the stylus eraser end), five ink colors and three sizes, undo/redo, grid, lined, dotted or plain paper, multiple pages, and export of a page as PNG. Once a stylus is used, finger touches are ignored (palm rejection). Notes are saved on the device automatically. Code: `js/notes.js`.
 
+**From paper:** the camera button takes a photo or a picture of handwriting, turns it into pen strokes and puts them on a page, where they are read, solved, edited and erased like any other writing. Shadows, ruled paper and light writing on a dark board are handled; a long sheet goes on over several pages. The picture itself never leaves the device (the strokes found in it are read like any other strokes, see the next section). Photograph one sheet from straight above, with dark ink and clear gaps between lines. Code: `js/inkphoto.js` (ink mask, thinning, stroke following).
+
 **Smart suggestions** (light-bulb button) use ready-made engines instead of home-grown ones:
 
-- **Reading handwriting:** Google's handwriting recognizer (the engine behind Google Input Tools and Gboard handwriting) when the device is online, one request per line with exponents read separately. Offline, the on-device CNN in `js/ink.js` / `js/hwnet.js` (MNIST + HASYv2) reads it instead. Where the two disagree on one symbol, the device's geometric rules for − = . / win. Privacy: when online, the pen strokes of the lines being read (coordinates only, no page image) are sent to Google's recognizer; offline nothing leaves the device.
+- **Reading handwriting:** Google's handwriting recognizer (the engine behind Google Input Tools and Gboard handwriting) when the device is online, one request per line with exponents read separately. Offline, the on-device CNN in `js/ink.js` / `js/hwnet.js` (53 signs: digits, letters, Greek, √ ∫ Σ ∞; trained on MNIST, EMNIST, HASYv2 and drawn strokes) reads it instead. Fractions, roots, integrals and sums are always read on the device, because a line reader flattens them. Where the two disagree on one symbol, the device's geometric rules for − = . / × ÷ win. The reader makes mistakes, most of all with letters that look alike (r/γ, 9/g, 1/l) and joined writing: the line it read is shown in a box where you can correct it. Privacy of photos: only strokes, never the picture. Privacy: when online, the pen strokes of the lines being read (coordinates only, no page image) are sent to Google's recognizer; offline nothing leaves the device.
 - **Working the maths:** [nerdamer](https://nerdamer.com) (exact solve, factor, expand, derivatives, integrals, systems), [mathsteps](https://github.com/socraticorg/mathsteps) by Socratic (step-by-step solving and simplifying) and math.js. Logic uses Quine–McCluskey. Electrical unknowns get their unit: solving `12 = I·4` gives **I = 3 A**; V → V, I → A, R → Ω, P → W (also with subscripts like V1, I_x, R_th).
 
 What you can write:
@@ -194,6 +196,7 @@ What you can write:
 - Two or three **equations under each other** (`2x + y = 5`, `x − y = 1`): solved as a system (matrix form, determinant, Cramer's rule).
 - A **function** `y = …` / `f(x) = …`: intercept, exact roots, f′, stationary points with the f″ test, f″, end behaviour, antiderivative, and a button to plot it.
 - An **expression**: simplified, expanded and factored; arithmetic is shown step by step; `d/dx(…)` and `∫ … dx` are worked out.
+- **× ÷ · √ and Greek letters**, **fractions** written one over the other (also inside each other), **integrals with limits** (`∫` from 0 to 1, or to ∞, with the working and a check for divergence) and **sums** `Σ` with limits: numbers, a letter as the last value (closed form for powers), or ∞ (geometric series, ratio test, divergence). They can also be typed in the box: `∫_0^1 x^2 dx`, `Σ_(n=1)^10 n^2`, `√(x+1)=3`.
 - What it read is shown in an editable box; fix a misread symbol there and everything updates.
 
 ## Machine Design ("Mech" screen)
@@ -350,12 +353,13 @@ node tests/robo.test.js   # mobile-robot kinematics vs. hand formulas: drives, o
 node tests/plc.test.js    # PLC: book figures and problems as truth tables, every instruction, scan order, traffic light, P offset, PI/PID, 4–20 mA, Fig 14-16 (48 checks)
 node tests/code.test.js   # Arduino and MATLAB editors: suggestions, function help, error places and fixes, indentation of every example
 node tests/db.test.js     # database: every example ERD ⇄ schema ⇄ SQL in 4 dialects and run, errors, algebra = its SQL, 300 random normalizations (848 checks)
-python3 tests/ui_test.py db   # one part of the UI tests: desktop, bench, logic, wiring, screens, sheets, db, study or phones (they can run side by side)
+python3 tests/ui_test.py db   # one part of the UI tests: paper, desktop, bench, logic, wiring, screens, sheets, db, study or phones (they can run side by side)
 node tests/elec.test.js   # 600 random circuits: KCL/KVL, nodal = mesh = MNA, superposition, Thévenin; 340 diode/Zener/BJT/MOSFET/pot/NTC/meter circuits vs. hand formulas
 node tests/study.test.js  # study engine: XP rules, levels and ranks, tasks, spaced review, readiness, grades, attendance, streak, focus timer (85 checks)
 node tests/ttimport.test.js  # timetable import on OCR text of real lecture/exam timetables and a Google Calendar week, paste, CSV, HTML, .ics, grid tables, merged day cells, right-to-left grids, cell borders, PDF text, exam lists in the shapes real universities publish and common OCR slips (80 checks)
 node tests/fracview.test.js  # stacked fractions: which "/" are drawn as top over bottom, units such as m/s stay inline
-node tests/ink.test.js    # handwriting reader on synthetic handwriting + equation/function solvers
+node tests/ink.test.js    # handwriting reader on synthetic handwriting: lines, truth tables, fractions, roots, integrals, sums, Greek + equation/function solvers
+node tests/inkphoto.test.js # photos of handwriting: uneven light, thick pen, ruled paper, dark board, small writing (75 pictures)
 node tests/reco.test.js   # suggestions engine: ~800 random equations, systems, Boolean expressions, f′ and ∫, each checked independently
 node tests/dev.test.js    # developer tools: programmer, IEEE 754 (2000 random half floats), CRC check values, MD5/SHA vs. Node crypto, timers/UART/I²C;
                           # exported C/JS/Python checked against math.js, logic exported to C (gcc), Verilog (iverilog) and VHDL (ghdl), SPICE vs. ngspice when installed
