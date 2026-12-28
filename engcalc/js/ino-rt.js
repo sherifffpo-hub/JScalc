@@ -259,7 +259,9 @@ function create(prog, hooks){
   const pins = rt.pins = [];
   for (let i = 0; i < 20; i++) pins.push({mode: 0, out: 0, pwm: null, tone: 0, changed: 0, last: 0});
   const $ = rt.$ = {b: SLICE};
-  const nowUs = () => rt.t + (SLICE - $.b);
+  let sl = SLICE;              // steps in this slice: shorter when an interrupt is due
+  const nowUs = () => rt.t + (sl - $.b);
+  const cut = () => { if ($.b > 0){ sl -= $.b; $.b = 0; } };   // end the slice at the next check
   rt.nowUs = nowUs;
   let wake = 0, sleeping = false;
   const sleepUntil = us => { wake = us; sleeping = true; };
@@ -336,12 +338,13 @@ function create(prog, hooks){
     }
   };
   function runISR(I){
-    const sb = $.b, ss = sleeping, sw = wake;
+    const sb = $.b, ss = sleeping, sw = wake, s0 = sl, t0 = rt.t, t1 = nowUs();
+    rt.t = t1; sl = SLICE;
     try {
       $.b = SLICE;
       const g = I.fn(); if (isGen(g)){ for (let k = 0; k < 50; k++){ $.b = SLICE; if (g.next().done) break; } sleeping = ss; wake = sw; }
     } catch (e){ fail(e); }
-    $.b = sb;
+    $.b = sb; sl = s0; rt.t = t0 + (rt.t - t1);
   }
 
   /* ---------- math and helpers ---------- */
@@ -394,10 +397,11 @@ function create(prog, hooks){
     _rtcstart: () => { const d = hooks.now ? hooks.now() : new Date(); return Math.floor(d.getTime() / 1000 - d.getTimezoneOffset() * 60 - rt.t / 1e6) >>> 0; },
     // a function reached through a pointer, or run where nothing can wait (before setup(), in an interrupt)
     *icall(f, a){ if (f === null) throw new Error('a null function pointer was called'); const r = f(...a); return isGen(r) ? yield* r : r; },
-    run(g){ if (!isGen(g)) return g; const s = [sleeping, wake]; for (let k = 0; k < 1e6; k++){ sleeping = false; $.b = SLICE; const r = g.next(); if (r.done){ [sleeping, wake] = s; return r.value; } if (sleeping) rt.t = Math.max(rt.t, wake); else rt.t += SLICE; } throw new Error('a constructor or an interrupt never ends'); },
+    run(g){ if (!isGen(g)) return g; const s = [sleeping, wake]; for (let k = 0; k < 1e6; k++){ sleeping = false; $.b = sl; const r = g.next(); if (r.done){ [sleeping, wake] = s; return r.value; } if (sleeping) rt.t = Math.max(rt.t, wake); else rt.t += sl; } throw new Error('a constructor or an interrupt never ends'); },
     *dall(p, D){ if (p === null) return; const a = p.$a || [p]; for (let i = a.length - 1; i >= 0; i--){ const r = a[i].$d ? a[i].$d(a[i]) : D(a[i]); if (isGen(r)) yield* r; } },
     // PORTB is pins 8–13, PORTC is A0–A5, PORTD is pins 0–7
     port(n, v){
+      if (!/^(PORT|DDR|PIN)[BCD]$/.test(n)) return sfr(n, v);
       const L = n[n.length - 1], lo = L === 'B' ? 8 : L === 'C' ? 14 : 0, cnt = L === 'D' ? 8 : 6, t = n.slice(0, -1); let x = 0;
       for (let i = 0; i < cnt; i++){
         const p = lo + i, P = pins[p], b = t === 'PIN' ? level(p) : t === 'DDR' ? +(P.mode === 1) : P.mode === 1 ? P.out : +(P.mode === 2);
@@ -665,7 +669,61 @@ function create(prog, hooks){
   const T1 = rt.timer1 = {fn: null, per: 1e6, next: 0, on: false};
   $.Timer1 = {initialize(us){ T1.per = Math.max(20, us || 1e6); T1.next = nowUs() + T1.per; T1.on = true; }, setPeriod(us){ T1.per = Math.max(20, us); T1.next = nowUs() + T1.per; }, attachInterrupt(f, us){ if (us) T1.per = Math.max(20, us); T1.fn = f; T1.on = true; T1.next = nowUs() + T1.per; }, detachInterrupt(){ T1.fn = null; },
     start(){ T1.on = true; T1.next = nowUs() + T1.per; }, restart(){ this.start(); }, resume(){ T1.on = true; T1.next = nowUs() + T1.per; }, stop(){ T1.on = false; }, pwm(p, d){ $.analogWrite(p, Math.min(255, d >> 2)); }, setPwmDuty(p, d){ $.analogWrite(p, Math.min(255, d >> 2)); }, disablePwm(p){ $.digitalWrite(p, 0); }};
-  const tick = () => { for (let k = 0; k < 1000 && T1.on && T1.fn && !rt.intOff && T1.next <= rt.t; k++){ T1.next += T1.per; runISR(T1); } if (T1.on && T1.next < rt.t) T1.next = rt.t + T1.per; };
+  let P = null;   // the compiled sketch
+  /* ---------- timers 0–2, external and pin-change interrupts and the ADC through their registers ---------- */
+  const TM = [0, 1, 2].map(n => ({n, A: n ? 1 : 3, B: n === 1 ? 3 : n ? 4 : 3, ocA: 0, ocB: 0, icr: 0, msk: 0, t0: 0, hold: 0, pins: [[6, 5], [9, 10], [11, 3]][n], last: {}, set: false}));   // as the Arduino core leaves them
+  const REG = {EICRA: 0, EIMSK: 0, PCICR: 0, PCMSK0: 0, PCMSK1: 0, PCMSK2: 0, ADMUX: 64, ADCSRA: 135, ADCSRB: 0, ADC: 0}, PCL = {}, VEC = {COMPA: 1, COMPB: 2, OVF: 0};
+  const shape = T => { // {tick µs, top, up-down?, CTC?}
+    const pre = (T.n === 2 ? [0, 1, 8, 32, 64, 128, 256, 1024] : [0, 1, 8, 64, 256, 1024, 0, 0])[T.B & 7];
+    if (T.n === 1){ const m = T.A & 3 | T.B >> 1 & 12, top = [65535, 255, 511, 1023, T.ocA, 255, 511, 1023, T.icr, T.ocA, T.icr, T.ocA, T.icr, 65535, T.icr, T.ocA][m]; return {tick: pre / 16, top, tri: [1, 2, 3, 8, 9, 10, 11].includes(m), ctc: m === 4 || m === 12, max: 65535}; }
+    const m = T.A & 3 | T.B >> 1 & 4; return {tick: pre / 16, top: m === 2 || m === 5 || m === 7 ? T.ocA : 255, tri: m === 1 || m === 5, ctc: m === 2, max: 255};
+  };
+  const cycle = q => q.tri ? Math.max(1, 2 * q.top) : q.top + 1;
+  const count = T => { const q = shape(T); if (!q.tick) return T.hold; const c = Math.floor((nowUs() - T.t0) / q.tick) % cycle(q); return q.tri && c > q.top ? 2 * q.top - c : c; };
+  const outputs = T => { const q = shape(T); T.pins.forEach((p, i) => { const com = T.A >> (i ? 4 : 6) & 3, oc = i ? T.ocB : T.ocA, P = pins[p]; if (!T.com) T.com = [0, 0];
+    if (com >= 2 && q.tick && !q.ctc){ P.pwm = Math.round(255 * Math.min(1, oc / Math.max(1, q.top))); if (com === 3) P.pwm = 255 - P.pwm; }
+    else if (com === 1 && q.tick && q.ctc){ P.tone = 1e6 / (2 * (q.top + 1) * q.tick); P.toneEnd = 0; hooks.tone && hooks.tone(p, P.tone); }
+    if (T.com[i] && !com){ P.pwm = null; if (P.tone && T.com[i] === 1){ P.tone = 0; hooks.tone && hooks.tone(p, 0); } } T.com[i] = com; }); };
+  const change = (T, f) => { const c = count(T); f(); T.set = true; const q = shape(T); T.hold = c; T.t0 = nowUs() - Math.min(c, q.top) * q.tick; T.last = {}; T.from = nowUs(); outputs(T); cut(); };
+  // when a timer raises a vector next, in µs
+  const due = (T, v) => { const q = shape(T); if (!q.tick) return Infinity; let off;
+    if (v === 'OVF'){ if (q.ctc && q.top < q.max) return Infinity; off = [q.tri ? 0 : cycle(q)]; }
+    else { const oc = v === 'COMPA' ? T.ocA : T.ocB; if (oc > q.top) return Infinity; off = q.tri && oc && oc < q.top ? [oc, 2 * q.top - oc] : [oc + (q.tri ? 0 : 1)]; }
+    const per = cycle(q) * q.tick, from = T.last[v] === undefined ? T.from || 0 : T.last[v]; let best = Infinity;
+    for (const c of off){ let t = T.t0 + c * q.tick; if (t <= from + 1e-9) t += Math.floor((from + 1e-9 - t) / per + 1) * per; if (t < best) best = t; } return best; };
+  const ISR = () => P && P.isr || {};
+  const src = () => { const o = []; for (const T of TM) if (T.msk) for (const v in VEC) if (T.msk >> VEC[v] & 1 && ISR()['TIMER' + T.n + '_' + v]) o.push([T, v]); return o; };
+  let anyIsr = null; const nextTimer = () => { if (anyIsr === null) anyIsr = !!Object.keys(ISR()).length; if (!anyIsr || rt.intOff) return Infinity; let m = adcAt; for (const [T, v] of src()) m = Math.min(m, due(T, v)); return m; };
+  let adcAt = Infinity; const convert = () => { REG.ADC = $.analogRead(REG.ADMUX & 15); if (REG.ADCSRA & 8 && ISR().ADC) adcAt = nowUs() + 104; };
+  const vtick = () => { for (let k = 0; k < 2000 && !rt.intOff && !rt.error; k++){ const t = nextTimer(); if (t > rt.t) return;
+    if (adcAt === t){ adcAt = Infinity; runISR({fn: ISR().ADC}); if (REG.ADCSRA & 32 && REG.ADCSRA & 64 && adcAt === Infinity) convert(); continue; }
+    for (const [T, v] of src()) if (due(T, v) === t){ T.last[v] = t; runISR({fn: ISR()['TIMER' + T.n + '_' + v]}); break; } } };
+  const late = () => { for (const [T, v] of src()) if (due(T, v) < nowUs()){ T.last[v] = nowUs(); runISR({fn: ISR()['TIMER' + T.n + '_' + v]}); } };   // one flag per vector waits while interrupts are off
+  $.interrupts = () => { if (!rt.intOff) return; rt.intOff = false; if (P) late(); cut(); };
+  function ext(){ [2, 3].forEach((pin, i) => { const fn = ISR()['INT' + i]; if (REG.EIMSK >> i & 1 && fn){ rt.isr[pin] = {fn, mode: REG.EICRA >> 2 * i & 3, reg: true}; rt.isrLevel[pin] = level(pin); } else if (rt.isr[pin] && rt.isr[pin].reg) delete rt.isr[pin]; }); }
+  const pcPins = () => { const o = []; [[8, 6], [14, 6], [0, 8]].forEach(([lo, n], g) => { if (REG.PCICR >> g & 1 && ISR()['PCINT' + g]) for (let i = 0; i < n; i++) if (REG['PCMSK' + g] >> i & 1) o.push([lo + i, g]); }); return o; };
+  const inputs0 = rt.inputChanged; rt.inputChanged = () => { inputs0(); const hit = new Set(); for (const [p, g] of pcPins()){ const l = level(p); if (PCL[p] !== undefined && PCL[p] !== l) hit.add(g); PCL[p] = l; } if (!rt.intOff) hit.forEach(g => runISR({fn: ISR()['PCINT' + g]})); };
+  function sfr(n, v){
+    const w = v !== undefined, T = TM[+(/\d/.exec(n) || [])[0]] || TM[0];
+    if (/^(TCCR|OCR|TCNT|TIMSK|ICR)/.test(n)){
+      const k = n.replace(/^TCCR\dA$/, 'A').replace(/^TCCR\dB$/, 'B').replace(/^OCR\d/, 'oc').replace(/^ICR1$/, 'icr').replace(/^TIMSK\d$/, 'msk');
+      if (n === 'TCCR1C') return 0;
+      if (/^TCNT/.test(n)){ if (w){ const q = shape(T); T.hold = v; T.t0 = nowUs() - v * q.tick; T.last = {}; T.from = nowUs(); } return w ? v : count(T); }
+      if (w){ if (k === 'msk'){ T.msk = v; T.last = {}; T.from = nowUs(); cut(); } else if (T.n === 0 && k !== 'ocA' && k !== 'ocB' && v !== T[k]){ warn('timer 0 runs millis() and delay(): changing it would upset them on a real board'); change(T, () => { T[k] = v; }); } else if (v !== T[k]) change(T, () => { T[k] = v; }); }
+      return T[k];
+    }
+    if (n === 'SREG'){ if (w){ if (v & 128) $.interrupts(); else rt.intOff = true; } return rt.intOff ? 0 : 128; }
+    if (/^ADC[LH]?$/.test(n)){ const x = REG.ADMUX & 32 ? REG.ADC << 6 : REG.ADC; return n === 'ADC' ? x : n === 'ADCL' ? x & 255 : x >> 8; }
+    if (!w) return REG[n] || 0;
+    REG[n] = v;
+    if (n === 'EICRA' || n === 'EIMSK') ext();
+    else if (n === 'PCICR' || /^PCMSK/.test(n)){ for (const k in PCL) delete PCL[k]; for (const [p] of pcPins()) PCL[p] = level(p); }
+    else if (n === 'ADCSRA' && v & 64){ if (v & 128){ convert(); if (!(v & 8 && ISR().ADC)) rt.t += 104; } if (!(v & 32)) REG[n] &= ~64; }
+    return v;
+  }
+  const tick = () => { vtick(); for (let k = 0; k < 1000 && T1.on && T1.fn && !rt.intOff && T1.next <= rt.t; k++){ T1.next += T1.per; runISR(T1); } if (T1.on && T1.next < rt.t) T1.next = rt.t + T1.per; };
+
+  const nextIrq = () => Math.min(T1.on && T1.fn ? T1.next : Infinity, nextTimer());
 
   /* ---------- running ---------- */
   function fail(e){
@@ -676,7 +734,7 @@ function create(prog, hooks){
     rt.error = 'runtime error: ' + msg; rt.done = true;
     hooks.error && hooks.error(rt.error);
   }
-  let P = null, gen = null, phase = 'setup';
+  let gen = null, phase = 'setup';
   try { P = prog.make($); } catch (e){ fail(e); }
   rt.phase = () => phase;
   // run until the virtual clock passes `target` µs, or until `capMs` of real time is used
@@ -685,15 +743,15 @@ function create(prog, hooks){
     const t0 = now(); capMs = capMs === undefined ? Infinity : capMs;
     for (;;){
       if (rt.done) return;
-      if (sleeping && T1.on && T1.fn && T1.next < Math.min(wake, target)){ rt.t = Math.max(rt.t, T1.next); tick(); continue; }
+      if (sleeping && nextIrq() <= Math.min(wake, target)){ rt.t = Math.max(rt.t, nextIrq()); tick(); continue; }
       if (sleeping){ if (wake > target){ rt.t = Math.max(rt.t, target); return; } rt.t = Math.max(rt.t, wake); sleeping = false; }
       if (rt.t >= target) return;
       if (!gen) gen = phase === 'setup' ? P.setup() : P.loop();
-      $.b = SLICE;
+      $.b = sl = Math.max(1, Math.min(SLICE, Math.ceil(nextIrq() - rt.t)));
       let r;
       try { r = gen.next(); } catch (e){ fail(e); return; }
-      rt.t += SLICE - $.b; $.b = SLICE;
-      if (T1.on && T1.fn && T1.next <= rt.t) tick();
+      rt.t += sl - $.b; $.b = sl = SLICE;
+      if (nextIrq() <= rt.t) tick();
       if (r.done){ gen = null; if (phase === 'setup') phase = 'loop'; else rt.loops++; rt.t += 6; }
       for (let p = 0; p < 20; p++) if (pins[p].tone && pins[p].toneEnd && rt.t >= pins[p].toneEnd){ pins[p].tone = 0; hooks.tone && hooks.tone(p, 0); }
       if (now() - t0 > capMs) return;

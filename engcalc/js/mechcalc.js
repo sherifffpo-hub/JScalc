@@ -217,14 +217,14 @@ M.springCheck = ({W, D, Do, d, n, G, tauAllow}) => {
   const t0 = 8 * W * D / (PI * d ** 3), tKs = Ks * t0, tK = K * t0;
   const out = {C, Ks, K, tauKs: tKs, tauK: tK};
   const st = [step('Spring index', Do ? `D = D₀ − d = ${f(Do)} − ${f(d)} = ${f(D)} mm` : '', `C = D / d = ${f(D)} / ${f(d)} = <b>${f(C)}</b>`),
-    step('Shear stress factors', `Kₛ = 1 + 1/(2C) = <b>${f(Ks)}</b>  (direct shear only)`, `K (Wahl) = (4C − 1)/(4C − 4) + 0.615/C = <b>${f(K)}</b>  (direct shear + curvature)`),
-    step('Maximum shear stress', `8WD/(πd³) = 8 × ${f(W)} × ${f(D)} / (π × ${f(d)}³) = ${f(t0)} MPa`, `Neglecting curvature: τ = Kₛ × ${f(t0)} = <b>${f(tKs)} MPa</b>`, `With Wahl's factor: τ = K × ${f(t0)} = <b>${f(tK)} MPa</b>`,
+    step('Shear stress factors', `Direct shear only: Kₛ = 1 + 1/(2C) = 1 + 1/(2 × ${f(C)}) = <b>${f(Ks)}</b>`, 'Direct shear and curvature (Wahl):', `K = (4C − 1)/(4C − 4) + 0.615/C = (4 × ${f(C)} − 1)/(4 × ${f(C)} − 4) + 0.615/${f(C)} = <b>${f(K)}</b>`),
+    step('Maximum shear stress', `8WD/(πd³) = 8 × ${f(W)} × ${f(D)} / (π × ${f(d)}³) = ${f(t0)} MPa`, `Neglecting curvature: τ = Kₛ × ${f(t0)} = ${f(Ks)} × ${f(t0)} = <b>${f(tKs)} MPa</b>`, `With Wahl's factor: τ = K × ${f(t0)} = ${f(K)} × ${f(t0)} = <b>${f(tK)} MPa</b>`,
       tauAllow ? (tK <= tauAllow ? `τ ≤ τ_allow = ${f(tauAllow)} MPa ⇒ <b>safe</b>` : `τ > τ_allow = ${f(tauAllow)} MPa ⇒ <b>not safe</b>`) : '')];
   if (G){
     const per = 8 * W * D ** 3 / (G * d ** 4), k = G * d ** 4 / (8 * D ** 3 * (n || 1));
     out.dPerTurn = per; out.k = k;
     if (n){ out.delta = per * n; }
-    st.push(step('Deflection and stiffness', `δ = 8WD³n / (Gd⁴) = 8 × ${f(W)} × ${f(D)}³ × ${n ? f(n) : 'n'} / (${f(G)} × ${f(d)}⁴)`, `Per active turn: δ/n = <b>${f(per)} mm</b>`, n ? `Total: δ = <b>${f(per * n)} mm</b>` : '', n ? `Stiffness k = W/δ = Gd⁴/(8D³n) = <b>${f(k)} N/mm</b>` : ''));
+    st.push(step('Deflection and stiffness', `δ = 8WD³n / (Gd⁴) = 8 × ${f(W)} × ${f(D)}³ × ${n ? f(n) : 'n'} / (${f(G)} × ${f(d)}⁴)`, `For one active turn: <b>${f(per)} mm</b>`, n ? `Total: δ = <b>${f(per * n)} mm</b>` : '', n ? `Stiffness k = W/δ = Gd⁴/(8D³n) = (${f(G)} × ${f(d)}⁴)/(8 × ${f(D)}³ × ${f(n)}) = <b>${f(k)} N/mm</b>` : ''));
   }
   return {ans: out, steps: st};
 };
@@ -235,8 +235,8 @@ M.springMaxLoad = ({D, Do, d, tau, G}) => {
   const W1 = tau / (Ks * base), W2 = tau / (K * base);
   const out = {C, Ks, K, Wks: W1, Wk: W2};
   const st = [step('Spring index', Do ? `D = D₀ − d = ${f(Do)} − ${f(d)} = ${f(D)} mm` : '', `C = D/d = <b>${f(C)}</b>`),
-    step('Neglecting curvature', `Kₛ = 1 + 1/(2C) = ${f(Ks)}`, `${f(tau)} = Kₛ × 8W·${f(D)}/(π × ${f(d)}³) = ${f(Ks * base)} W  ⇒  W = <b>${f(W1)} N</b>`),
-    step('Considering curvature (Wahl)', `K = (4C−1)/(4C−4) + 0.615/C = ${f(K)}`, `${f(tau)} = K × 8W·${f(D)}/(π × ${f(d)}³) = ${f(K * base)} W  ⇒  W = <b>${f(W2)} N</b>`)];
+    step('Neglecting curvature', `Kₛ = 1 + 1/(2C) = 1 + 1/(2 × ${f(C)}) = ${f(Ks)}`, 'τ = Kₛ × (8 W D)/(π d³)', `${f(tau)} = ${f(Ks)} × (8 × W × ${f(D)})/(π × ${f(d)}³)`, `${f(tau)} = ${f(Ks * base)} W  ⇒  W = <b>${f(W1)} N</b>`),
+    step('Considering curvature (Wahl)', `K = (4C − 1)/(4C − 4) + 0.615/C = (4 × ${f(C)} − 1)/(4 × ${f(C)} − 4) + 0.615/${f(C)} = ${f(K)}`, 'τ = K × (8 W D)/(π d³)', `${f(tau)} = ${f(K)} × (8 × W × ${f(D)})/(π × ${f(d)}³)`, `${f(tau)} = ${f(K * base)} W  ⇒  W = <b>${f(W2)} N</b>`)];
   if (G){ out.per1 = 8 * W1 * D ** 3 / (G * d ** 4); out.per2 = 8 * W2 * D ** 3 / (G * d ** 4); st.push(step('Deflection per active turn', `δ/n = 8WD³/(Gd⁴)`, `With W = ${f(W1)} N: <b>${f(out.per1)} mm</b>`, `With W = ${f(W2)} N: <b>${f(out.per2)} mm</b>`)); }
   return {ans: out, steps: st};
 };
@@ -250,15 +250,15 @@ M.springDesign = ({W1 = 0, W2, dl, C, tau, G, ends = 'sqground', wahlK = false, 
   let d = dReq, swg = null;
   if (std){ swg = M.swgUp(dReq); if (swg){ d = swg[1]; st.push(step('Standard wire (Table 23.2)', `Next standard size: SWG ${swg[0]}, d = <b>${f(d)} mm</b>`)); } }
   const D = C * d, Do = D + d, Di = D - d;
-  st.push(step('2. Coil diameters', `D = C d = ${f(C)} × ${f(d)} = <b>${f(D)} mm</b>`, `D₀ = D + d = <b>${f(Do)} mm</b>, Dᵢ = D − d = <b>${f(Di)} mm</b>`));
+  st.push(step('2. Coil diameters', `D = C d = ${f(C)} × ${f(d)} = <b>${f(D)} mm</b>`, `Outer: D₀ = D + d = ${f(D)} + ${f(d)} = <b>${f(Do)} mm</b>`, `Inner: Dᵢ = D − d = ${f(D)} − ${f(d)} = <b>${f(Di)} mm</b>`));
   const dW = W2 - W1, nExact = dl * G * d / (8 * dW * C ** 3), n = Math.ceil(nExact - 1e-9);
   const E = M.ENDS[ends], nt = E[1](n);
-  st.push(step('3. Number of turns', `δ = 8 W C³ n / (G d) with W = W₂ − W₁ = ${f(dW)} N for δ = ${f(dl)} mm`, `${f(dl)} = 8 × ${f(dW)} × ${f(C)}³ × n / (${f(G)} × ${f(d)}) = ${f(8 * dW * C ** 3 / (G * d))} n ⇒ n = ${f(nExact)}, say <b>${n}</b>`, `${E[0]}: total turns n′ = <b>${nt}</b>`));
+  st.push(step('3. Number of turns', 'δ = (8 W C³ n)/(G d)', `W = W₂ − W₁ = ${f(dW)} N`, `δ = ${f(dl)} mm`, `${f(dl)} = 8 × ${f(dW)} × ${f(C)}³ × n / (${f(G)} × ${f(d)}) = ${f(8 * dW * C ** 3 / (G * d))} n`, `n = ${f(dl)}/${f(8 * dW * C ** 3 / (G * d))} = ${f(nExact)}`, `say <b>${n}</b>`, `${E[0]}: total turns n′ = <b>${nt}</b>`));
   const dmax = dl / dW * W2, Ls = nt * d, Lf = Ls + dmax + 0.15 * dmax, p = Lf / (nt - 1);
   st.push(step('4. Free length', `Max compression δ_max = ${f(dl)}/${f(dW)} × ${f(W2)} = <b>${f(dmax)} mm</b>`, `Solid length n′d = ${nt} × ${f(d)} = ${f(Ls)} mm (${E[0]}: Table 23.3 gives ${f(E[2](n, d))} mm)`, `L_F = n′d + δ_max + 0.15 δ_max = ${f(Ls)} + ${f(dmax)} + ${f(0.15 * dmax)} = <b>${f(Lf)} mm</b>`),
     step('5. Pitch', `p = L_F / (n′ − 1) = ${f(Lf)} / ${nt - 1} = <b>${f(p)} mm</b>`));
   const K = wahl(C), tauK = K * 8 * W2 * D / (PI * d ** 3);
-  st.push(step('Check', `With Wahl's factor K = ${f(K)}: τ = K·8W₂D/(πd³) = <b>${f(tauK)} MPa</b> (allowable ${f(tau)} MPa)`));
+  st.push(step('Check', `Wahl factor K = ${f(K)}`, `τ = K × (8 W₂ D)/(π d³) = ${f(K)} × (8 × ${f(W2)} × ${f(D)})/(π × ${f(d)}³) = <b>${f(tauK)} MPa</b>`, tauK <= tau ? `This is below the allowable ${f(tau)} MPa.` : `The curvature raises it above ${f(tau)} MPa at the inner edge. For repeated loads, size d with the Wahl factor (tick the box).`));
   return {ans: {dReq, d, swg: swg && swg[0], D, Do, Di, n, nExact, nt, dmax, Ls, Lf, p, tauK}, steps: st};
 };
 // balance spring (Khurmi 23.3): given W, δ, n, G and assumed d → C, D, Do and stress
@@ -267,7 +267,7 @@ M.springIndex = ({W, dl, n, G, d}) => {
   return {ans: {C, D, Do, K, tau}, steps: [
     step('Spring index from the deflection', `δ = 8 W C³ n / (G d) ⇒ C³ = δ G d / (8 W n) = ${f(dl)} × ${f(G)} × ${f(d)} / (8 × ${f(W)} × ${f(n)}) = ${f(C3)}`, `C = <b>${f(C)}</b>`),
     step('Diameters', `D = C d = ${f(C)} × ${f(d)} = <b>${f(D)} mm</b>`, `D₀ = D + d = <b>${f(Do)} mm</b>`),
-    step('Maximum shear stress', `K = (4C−1)/(4C−4) + 0.615/C = ${f(K)}`, `τ = K × 8WC/(πd²) = <b>${f(tau)} MPa</b>`)]};
+    step('Maximum shear stress', `K = (4C − 1)/(4C − 4) + 0.615/C = ${f(K)}`, `τ = K × (8 W C)/(π d²) = ${f(K)} × (8 × ${f(W)} × ${f(C)})/(π × ${f(d)}²) = <b>${f(tau)} MPa</b>`)]};
 };
 
 /* ======================= 5. RIVETED JOINTS ======================= */
@@ -284,18 +284,19 @@ M.rivetJoint = ({t, d, p, n = 1, shear = 'single', st, tau, sc, fos}) => {
     step('Tearing resistance of the plate (per pitch)', `P_t = (p − d) t σ_t = (${f(p)} − ${f(d)}) × ${f(t)} × ${f(st)} = <b>${f(Pt)} N</b>`),
     step('Shearing resistance of the rivets', `${n} rivet(s) per pitch in ${fl}`, `P_s = n × ${fac === 1 ? '' : fac + ' × '}(π/4) d² τ = ${n} × ${fac === 1 ? '' : fac + ' × '}π/4 × ${f(d)}² × ${f(tau)} = <b>${f(Ps)} N</b>`),
     step('Crushing resistance of the rivets', `P_c = n d t σ_c = ${n} × ${f(d)} × ${f(t)} × ${f(sc)} = <b>${f(Pc)} N</b>`),
-    step('Strength and efficiency', `Strength of the joint = least of P_t, P_s, P_c = <b>${f(S)} N</b> (${mode})`, `Strength of the solid plate P = p t σ_t = ${f(p)} × ${f(t)} × ${f(st)} = ${f(P)} N`, `η = ${f(S)} / ${f(P)} = <b>${f(eta * 100)} %</b>`)];
+    step('Strength and efficiency', `The smallest of the three is <b>${f(S)} N</b>, so the joint fails by ${mode}.`, `Strength of the solid plate P = p t σ_t = ${f(p)} × ${f(t)} × ${f(st)} = ${f(P)} N`, `η = ${f(S)} / ${f(P)} = <b>${f(eta * 100)} %</b>`)];
   const out = {Pt, Ps, Pc, S, P, eta, mode};
   if (fos){
     const L = S / fos, sa = L / ((p - d) * t), ta = L / (n * fac * PI / 4 * d * d), ca = L / (n * d * t);
     Object.assign(out, {safeLoad: L, sa, ta, ca});
-    steps.push(step(`Actual stresses at the safe load (factor of safety ${f(fos)})`, `Safe load per pitch = ${f(S)} / ${f(fos)} = ${f(L)} N`, `σ_t = ${f(L)} / ((p − d) t) = <b>${f(sa)} MPa</b>`, `τ = ${f(L)} / (n${fac === 1 ? '' : '·' + fac}·π/4·d²) = <b>${f(ta)} MPa</b>`, `σ_c = ${f(L)} / (n d t) = <b>${f(ca)} MPa</b>`));
+    steps.push(step(`Actual stresses at the safe load (factor of safety ${f(fos)})`, `Safe load per pitch = ${f(S)} / ${f(fos)} = ${f(L)} N`, `σ_t = P/((p − d) t) = ${f(L)}/((${f(p)} − ${f(d)}) × ${f(t)}) = <b>${f(sa)} MPa</b>`, `τ = P/(n A) = ${f(L)}/(${n}${fac === 1 ? '' : ' × ' + fac} × (π/4) × ${f(d)}²) = <b>${f(ta)} MPa</b>`, `σ_c = P/(n d t) = ${f(L)}/(${n} × ${f(d)} × ${f(t)}) = <b>${f(ca)} MPa</b>`));
   }
   return {ans: out, steps};
 };
 // structural (Lozenge / diamond) double-strap butt joint design (Khurmi 9.11, 9.12)
-M.rivetStructural = ({b, t, st, tau, sc, rows = [1, 2, 3], strap = 'double', fac = 1.75}) => {
+M.rivetStructural = ({b, t, st, tau, sc, rows = [1, 2, 3], strap = 'double', fac = 1.75, P: load}) => {
   const dCalc = 6 * Math.sqrt(t), r = M.rivetStd(dCalc), d = r ? r[0] : dCalc;
+  const wide = !(b > 0); if (wide){ if (!(load > 0)) throw new Error('Enter the plate width b, or the load P to find it.'); b = ceilTo(load / (t * st) + d, 10); }
   const Pt = (b - d) * t * st, Ps = fac * PI / 4 * d * d * tau, Pc = d * t * sc, R1 = Math.min(Ps, Pc);
   const nExact = Pt / R1, n = Math.ceil(nExact - 1e-9);
   const steps = [
@@ -303,6 +304,7 @@ M.rivetStructural = ({b, t, st, tau, sc, rows = [1, 2, 3], strap = 'double', fac
     step('2. Number of rivets', `Max pull (outer row, one hole): P_t = (b − d) t σ_t = (${f(b)} − ${f(d)}) × ${f(t)} × ${f(st)} = <b>${f(Pt)} N</b>`,
       `Shearing of one rivet (double shear = ${fac} × single): P_s = ${fac} × π/4 × ${f(d)}² × ${f(tau)} = <b>${f(Ps)} N</b>`, `Crushing of one rivet: P_c = d t σ_c = ${f(d)} × ${f(t)} × ${f(sc)} = <b>${f(Pc)} N</b>`,
       `n = P_t / least(P_s, P_c) = ${f(Pt)} / ${f(R1)} = ${f(nExact)}, say <b>${n}</b>`)];
+  if (wide) steps.splice(1, 0, step('Width of the plate from the load', 'The outer row has one hole: P = (b − d) t σ_t', 'b = P/(t σ_t) + d', `b = ${f(load)}/(${f(t)} × ${f(st)}) + ${f(d)} = ${f(load / (t * st) + d)} mm`, `say b = <b>${f(b)} mm</b>`));
   const t1 = (strap === 'double' ? 0.75 : 1.25) * t;
   steps.push(step('3. Thickness of butt straps', `t₁ = ${strap === 'double' ? '0.75' : '1.25'} t = <b>${f(t1)} mm</b>`));
   // efficiency along the rows (rows from the outside, rivets per row)
@@ -314,7 +316,7 @@ M.rivetStructural = ({b, t, st, tau, sc, rows = [1, 2, 3], strap = 'double', fac
     total !== n ? `⚠ The rows hold ${total} rivets but ${n} are needed.` : ''));
   const pitch = 3 * d + 5, m = 1.5 * d, rowd = 2.5 * d;
   steps.push(step('5. Pitch, margin, row spacing', `Pitch p = 3d + 5 = ${f(pitch)} mm, say <b>${ceilTo(pitch, 5)} mm</b>`, `Marginal pitch m = 1.5 d = ${f(m)} mm, say <b>${ceilTo(m, 5)} mm</b>`, `Distance between rows = 2.5 d = ${f(rowd)} mm, say <b>${ceilTo(rowd, 5)} mm</b>`));
-  return {ans: {dCalc, d, rivet: r && r[1], Pt, Ps, Pc, n, t1, secs, S, P, eta: S / P, pitch, m, rowd}, steps};
+  return {ans: {b, dCalc, d, rivet: r && r[1], Pt, Ps, Pc, n, t1, secs, S, P, eta: S / P, pitch, m, rowd}, steps};
 };
 
 /* ======================= eccentric fastener groups (rivets / bolts) ======================= */
@@ -339,9 +341,9 @@ M.eccentric = ({pts, P, ang = -90, lx, ly, e, tau, sc, t, mu, d}) => {
   const worst = R.reduce((a, b) => b.mag > a.mag ? b : a);
   const lmax = Math.max(...F.map(q => q.l));
   const steps = [
-    step('Centre of gravity of the group', `x̄ = Σx / n = ${f(gx)} mm, ȳ = Σy / n = ${f(gy)} mm`),
+    step('Centre of gravity of the group', `x̄ = Σx/n = (${pts.map(q => f(q[0])).join(' + ')})/${n} = <b>${f(gx)} mm</b>`, `ȳ = Σy/n = (${pts.map(q => f(q[1])).join(' + ')})/${n} = <b>${f(gy)} mm</b>`),
     step('Direct (primary) shear load', `P_s = P / n = ${f(P)} / ${n} = <b>${f(Ps)} N</b> (parallel to P)`),
-    step('Turning moment', `M = P × e = <b>${f(Math.abs(Mz))} N·mm</b> (${Mz < 0 ? 'clockwise' : 'anticlockwise'})${e == null ? `, e = ${f(Math.abs(Mz) / P)} mm` : ''}`,
+    step('Turning moment', `M = P × e = ${f(P)} × ${f(Math.abs(Mz) / P)} = <b>${f(Math.abs(Mz))} N·mm</b> (${Mz < 0 ? 'clockwise' : 'anticlockwise'})${e == null ? `, e = ${f(Math.abs(Mz) / P)} mm` : ''}`,
       `Σ l² = ${r.map(q => f(q[0] ** 2 + q[1] ** 2, 5)).join(' + ')} = ${f(L2)} mm²`,
       `Secondary load F = M l / Σl² ⇒ farthest fastener (l = ${f(lmax)} mm): F₁ = <b>${f(Math.abs(Mz) * lmax / L2)} N</b>`),
     step('Resultant on each fastener', R.map(q => `#${q.i + 1}: l = ${f(q.l)}, F = ${f(q.F)}, cos θ = ${f(q.cos, 3)}, R = √(P_s² + F² + 2 P_s F cos θ) = ${q.i === worst.i ? '<b>' + f(q.mag) + ' N</b>' : f(q.mag) + ' N'}`),
@@ -365,14 +367,14 @@ M.boltTorque = ({d, p, Fa, mu = 0.2, beta = 30, di}) => {
   const dm = (d + di) / 2, rm1 = dm / 2, rm2 = (1.5 * d + d + 2) / 4, mu1 = mu / Math.cos(rad(beta)), ta = p / (PI * dm);
   const T1 = Fa * rm1 * (mu1 + ta) / (1 - mu1 * ta), T2 = Fa * rm2 * mu, T = T1 + T2;
   return {ans: {di, dm, rm1, rm2, mu1, tanA: ta, T1, T2, T}, steps: [
-    step('Geometry', `Core diameter dᵢ ≈ 0.85 d = ${f(di)} mm, mean diameter d_m = (d + dᵢ)/2 = ${f(dm)} mm`, `r_m1 = d_m / 2 = <b>${f(rm1)} mm</b>`, `Flat (head/nut) mean radius r_m2 = (1.5d + (d + 2))/4 = <b>${f(rm2)} mm</b>`),
+    step('Geometry', `Core diameter dᵢ ≈ 0.85 d = ${f(di)} mm`, `Mean diameter d_m = (d + dᵢ)/2 = (${f(d)} + ${f(di)})/2 = ${f(dm)} mm`, `Mean radius of the thread r_m1 = d_m/2 = ${f(dm)}/2 = <b>${f(rm1)} mm</b>`, `Flat (head/nut) mean radius r_m2 = (1.5d + (d + 2))/4 = (1.5 × ${f(d)} + ${f(d)} + 2)/4 = <b>${f(rm2)} mm</b>`),
     step('Friction', `μ′ = μ / cos β = ${f(mu)} / cos ${f(beta)}° = <b>${f(mu1)}</b>`, `tan α = p / (π d_m) = ${f(p)} / (π × ${f(dm)}) = <b>${f(ta)}</b>`),
-    step('Torques', `Threads: T₁ = F_a r_m1 (μ′ + tan α)/(1 − μ′ tan α) = ${f(Fa)} × ${f(rm1)} × ${f(mu1 + ta)} / ${f(1 - mu1 * ta)} = <b>${f(T1)} N·mm</b>`, `Flat surface: T₂ = F_a r_m2 μ = ${f(Fa)} × ${f(rm2)} × ${f(mu)} = <b>${f(T2)} N·mm</b>`, `Tightening torque T = T₁ + T₂ = <b>${f(T)} N·mm = ${f(T / 1000)} N·m</b>`)]};
+    step('Torques', `Threads: T₁ = F_a r_m1 (μ′ + tan α)/(1 − μ′ tan α) = ${f(Fa)} × ${f(rm1)} × (${f(mu1)} + ${f(ta)})/(1 − ${f(mu1)} × ${f(ta)}) = <b>${f(T1)} N·mm</b>`, `Flat surface: T₂ = F_a r_m2 μ = ${f(Fa)} × ${f(rm2)} × ${f(mu)} = <b>${f(T2)} N·mm</b>`, `Tightening torque T = T₁ + T₂ = <b>${f(T)} N·mm = ${f(T / 1000)} N·m</b>`)]};
 };
 // stiffness: segments [[L, d, E]] in series; area = π d²/4
 M.stiffness = ({segs, name = 'b'}) => {
-  const terms = segs.map(([L, d, E]) => 4 * L / (E * PI * d * d)), inv = terms.reduce((a, b) => a + b, 0), C = 1 / inv;
-  return {ans: {C, inv}, steps: [step(`Stiffness C_${name} (springs in series)`, `1/C = Σ L / (E A) = Σ 4L / (E π d²)`, segs.map(([L, d, E], i) => `Part ${i + 1}: 4 × ${f(L)} / (${f(E)} × π × ${f(d)}²) = ${f(terms[i], 4)} mm/N`), `1/C = ${f(inv, 4)} ⇒ C_${name} = <b>${f(C)} N/mm</b>`)]};
+  const ar = (d, h) => d * d - (h || 0) ** 2, terms = segs.map(([L, d, E, h]) => { if (!(ar(d, h) > 0)) throw new Error('The hole must be smaller than the outer diameter.'); return 4 * L / (E * PI * ar(d, h)); }), inv = terms.reduce((a, b) => a + b, 0), C = 1 / inv;
+  return {ans: {C, inv}, steps: [step(`Stiffness C_${name} (springs in series)`, '1/C = Σ L/(E A)', segs.some(q => q[3]) ? 'Area of a ring: A = (π/4)(D² − d_h²)' : 'Area of a round part: A = (π/4) d²', segs.map(([L, d, E, h], i) => `Part ${i + 1}: (4 × ${f(L)})/(${f(E)} × π × ${h ? `(${f(d)}² − ${f(h)}²)` : f(d) + '²'}) = ${f(terms[i], 4)} mm/N`), `1/C = ${f(inv, 4)} ⇒ C_${name} = <b>${f(C)} N/mm</b>`)]};
 };
 M.boltLoads = ({Pex, Pr, prPct, Cb, Cj, d, grade, T1, n = 2}) => {
   if (Pr == null) Pr = prPct / 100 * Pex;
@@ -380,17 +382,17 @@ M.boltLoads = ({Pex, Pr, prPct, Cb, Cj, d, grade, T1, n = 2}) => {
   const Pi = Pr + Pex * kj, Pmax = Pi + Pex * kb;
   const steps = [
     step('Residual (joint) load', prPct != null ? `P_r = ${f(prPct)} % × P_ex = <b>${f(Pr)} N</b>` : `P_r = <b>${f(Pr)} N</b>`),
-    step('Load sharing', `C_b/(C_b + C_j) = ${f(kb)}, C_j/(C_b + C_j) = ${f(kj)}`),
+    step('Load sharing', `Bolt: C_b/(C_b + C_j) = ${f(Cb)}/(${f(Cb)} + ${f(Cj)}) = <b>${f(kb)}</b>`, `Joint: C_j/(C_b + C_j) = ${f(Cj)}/(${f(Cb)} + ${f(Cj)}) = <b>${f(kj)}</b>`),
     step('Initial tension (pre-load)', `P_i = P_r + P_ex C_j/(C_b + C_j) = ${f(Pr)} + ${f(Pex)} × ${f(kj)} = <b>${f(Pi)} N</b>`),
-    step('Maximum bolt load', `P_max = P_i + P_ex C_b/(C_b + C_j) = P_ex + P_r = <b>${f(Pmax)} N</b>`)];
+    step('Maximum bolt load', `P_max = P_i + P_ex C_b/(C_b + C_j) = ${f(Pi)} + ${f(Pex)} × ${f(kb)} = <b>${f(Pmax)} N</b>`)];
   const out = {Pr, Pi, Pmax, kb, kj};
   if (d){
     const dc = 0.85 * d, Ac = PI / 4 * dc * dc, sig = Pi / Ac;
     Object.assign(out, {dc, Ac, sig});
-    const lines = [`Core diameter d_c = 0.85 d = ${f(dc)} mm, A_c = π d_c²/4 = ${f(Ac)} mm²`, `σ = P_i / A_c = <b>${f(sig)} MPa</b>`];
-    if (T1 != null){ const tau = 16 * T1 / (PI * dc ** 3), tc = Math.sqrt((sig / 2) ** 2 + tau ** 2); Object.assign(out, {tau, tc, syReq: tc * n / 0.6}); lines.push(`τ = 16 T₁ / (π d_c³) = <b>${f(tau)} MPa</b>`, `τ_comb = √((σ/2)² + τ²) = <b>${f(tc)} MPa</b>`, `Needs τ_all = 0.6 σ_y / n ≥ τ_comb ⇒ σ_y ≥ ${f(tc)} × ${f(n)} / 0.6 = <b>${f(out.syReq)} MPa</b>`); }
+    const lines = [`Core diameter d_c = 0.85 d = 0.85 × ${f(d)} = ${f(dc)} mm`, `Core area A_c = (π/4) d_c² = (π/4) × ${f(dc)}² = ${f(Ac)} mm²`, `σ = P_i/A_c = ${f(Pi)}/${f(Ac)} = <b>${f(sig)} MPa</b>`];
+    if (T1 != null){ const tau = 16 * T1 / (PI * dc ** 3), tc = Math.sqrt((sig / 2) ** 2 + tau ** 2); Object.assign(out, {tau, tc, syReq: tc * n / 0.6}); lines.push(`τ = (16 T₁)/(π d_c³) = (16 × ${f(T1)})/(π × ${f(dc)}³) = <b>${f(tau)} MPa</b>`, `τ_comb = √((σ/2)² + τ²) = √((${f(sig)}/2)² + ${f(tau)}²) = <b>${f(tc)} MPa</b>`, 'The allowable shear stress must be at least τ_comb: (0.6 σ_y)/n ≥ τ_comb', `σ_y ≥ (${f(tc)} × ${f(n)})/0.6`, `σ_y ≥ <b>${f(out.syReq)} MPa</b>`); }
     steps.push(step('Assembly stresses', lines));
-    if (grade && M.GRADES[grade]){ const sy = M.GRADES[grade][1], Pall = sy * Ac; Object.assign(out, {sy, Pall, nWork: Pall / Pmax}); steps.push(step(`Working check (grade ${grade}: σ_y = ${sy} MPa)`, `P_all = σ_y A_c = ${sy} × ${f(Ac)} = <b>${f(Pall)} N</b>`, `Factor of safety n = P_all / P_max = <b>${f(Pall / Pmax)}</b> ⇒ ${Pall >= Pmax ? 'safe' : 'NOT safe'}`, out.tc != null ? `Assembly: 0.6σ_y/n = ${f(0.6 * sy / n)} MPa vs τ_comb ${f(out.tc)} MPa ⇒ ${0.6 * sy / n >= out.tc ? 'OK' : 'choose a higher grade'}` : '')); }
+    if (grade && M.GRADES[grade]){ const sy = M.GRADES[grade][1], Pall = sy * Ac; Object.assign(out, {sy, Pall, nWork: Pall / Pmax}); steps.push(step(`Working check (grade ${grade}: σ_y = ${sy} MPa)`, `P_all = σ_y A_c = ${sy} × ${f(Ac)} = <b>${f(Pall)} N</b>`, `Factor of safety n = P_all/P_max = ${f(Pall)}/${f(Pmax)} = <b>${f(Pall / Pmax)}</b> ⇒ ${Pall >= Pmax ? 'safe' : 'NOT safe'}`, out.tc != null ? `Assembly: 0.6σ_y/n = ${f(0.6 * sy / n)} MPa vs τ_comb ${f(out.tc)} MPa ⇒ ${0.6 * sy / n >= out.tc ? 'OK' : 'choose a higher grade'}` : '')); }
   }
   return {ans: out, steps};
 };
@@ -403,12 +405,12 @@ M.tilting = ({W, L, rows, Fn = 0, Fs = 0, mu = 0, nb}) => {
   const Ft = M0 * lmax / S, direct = Fn / nT, sh = mu ? Fs / (mu * nT) : 0, Pex = Ft + direct + sh;
   return {ans: {M: M0, S, Ft, direct, sh, Pex}, steps: [
     step('Tilting about the edge', `Moment M = W × L = ${f(W)} × ${f(L)} = ${f(M0)} N·mm`, `Bolt loads are proportional to their distance from the edge: F/l = const`,
-      `M = Σ n F l = (F_max / l_max) Σ n l² ⇒ Σ n l² = ${rows.map(([l, k]) => `${k}×${f(l)}²`).join(' + ')} = ${f(S)}`, `F_max (one bolt, l = ${f(lmax)}) = M l_max / Σ n l² = <b>${f(Ft)} N</b>`),
+      'M = Σ n F l = (F_max/l_max) × Σ n l²', `Σ n l² = ${rows.map(([l, k]) => `${k}×${f(l)}²`).join(' + ')} = ${f(S)}`, `F_max (one bolt, l = ${f(lmax)}) = M l_max / Σ n l² = <b>${f(Ft)} N</b>`),
     step('External load on the critical bolt', Fn ? `Direct normal: ${f(Fn)} / ${nT} = ${f(direct)} N` : '', Fs && mu ? `Direct shear by friction: F_s/(μ n) = ${f(Fs)} / (${f(mu)} × ${nT}) = ${f(sh)} N` : '', `P_ex = <b>${f(Pex)} N</b>`)]};
 };
 M.soderberg = ({Fmax, Fmin, A, sy, se}) => {
   const sm = (Fmax + Fmin) / 2 / A, sv = (Fmax - Fmin) / 2 / A, n = 1 / (sm / sy + sv / se);
-  return {ans: {sm, sv, n}, steps: [step('Mean and variable stresses', `σ_mean = (F_max + F_min)/(2A) = <b>${f(sm)} MPa</b>`, `σ_var = (F_max − F_min)/(2A) = <b>${f(sv)} MPa</b>`),
+  return {ans: {sm, sv, n}, steps: [step('Mean and variable stresses', `σ_mean = (F_max + F_min)/(2A) = (${f(Fmax)} + ${f(Fmin)})/(2 × ${f(A)}) = <b>${f(sm)} MPa</b>`, `σ_var = (F_max − F_min)/(2A) = (${f(Fmax)} − ${f(Fmin)})/(2 × ${f(A)}) = <b>${f(sv)} MPa</b>`),
     step("Soderberg line", `1/n = σ_mean/σ_y + σ_var/σ_en = ${f(sm)}/${f(sy)} + ${f(sv)}/${f(se)} = ${f(1 / n)}`, `n = <b>${f(n)}</b> ${n >= 1 ? '(inside the safe zone)' : '(outside the safe zone: upgrade the bolt)'}`)]};
 };
 
@@ -441,10 +443,17 @@ M.filletPlate = ({b, t, st, tau, kt = 1, kp = 1, add = 12.5, single = true}) => 
 // circular fillet weld around a rod: torsion and/or bending
 M.circularWeld = ({d, s, T, Mb, tau, sb}) => {
   const st = [], out = {};
+  if (!(d > 0)) throw new Error('Enter the rod diameter d.');
+  if (s == null){ // size of the weld from the load and the allowable stress
+    if (T != null && tau){ const v = 2.83 * T / (PI * tau * d * d); out.s = v; st.push(step('Weld size for the torque', 'τ = 2.83 T / (π s d²)', `s = 2.83 T / (π τ d²)`, `s = 2.83 × ${f(T)} / (π × ${f(tau)} × ${f(d)}²)`, `s = <b>${f(v)} mm</b>`)); }
+    if (Mb != null && sb){ const v = 5.66 * Mb / (PI * sb * d * d); st.push(step('Weld size for the bending moment', 'σ_b = 5.66 M / (π s d²)', `s = 5.66 M / (π σ_b d²)`, `s = 5.66 × ${f(Mb)} / (π × ${f(sb)} × ${f(d)}²)`, `s = <b>${f(v)} mm</b>`)); out.s = Math.max(v, out.s || 0); }
+    if (out.s == null) throw new Error('Enter the weld size s, or a load with its allowable stress to find s.');
+    return {ans: out, steps: st};
+  }
   if (T != null){ const v = 2.83 * T / (PI * s * d * d); out.tau = v; st.push(step('Torsion', `τ_max = 2.83 T / (π s d²) = 2.83 × ${f(T)} / (π × ${f(s)} × ${f(d)}²) = <b>${f(v)} MPa</b>`)); }
   if (Mb != null){ const v = 5.66 * Mb / (PI * s * d * d); out.sb = v; st.push(step('Bending', `σ_b = 5.66 M / (π s d²) = 5.66 × ${f(Mb)} / (π × ${f(s)} × ${f(d)}²) = <b>${f(v)} MPa</b>`)); }
   if (T == null && tau){ const v = tau * PI * s * d * d / 2.83; out.T = v; st.push(step('Maximum torque', `T = τ π s d² / 2.83 = ${f(tau)} × π × ${f(s)} × ${f(d)}² / 2.83 = <b>${f(v)} N·mm = ${f(v / 1e6)} kN·m</b>`)); }
-  if (Mb == null && sb){ const v = sb * PI * s * d * d / 5.66; out.M = v; st.push(step('Maximum bending moment', `M = σ_b π s d² / 5.66 = <b>${f(v)} N·mm</b>`)); }
+  if (Mb == null && sb){ const v = sb * PI * s * d * d / 5.66; out.M = v; st.push(step('Maximum bending moment', `M = (σ_b π s d²)/5.66 = (${f(sb)} × π × ${f(s)} × ${f(d)}²)/5.66 = <b>${f(v)} N·mm</b>`)); }
   return {ans: out, steps: st};
 };
 // long fillet welds (two) subjected to torsion: τ = 4.242 T / (s l²)
@@ -457,22 +466,24 @@ M.buttWeld = ({t, t2, l, st}) => {
   return {ans: {P}, steps: [step('Butt joint in tension', t2 ? `Double-V: P = (t₁ + t₂) l σ_t = (${f(t)} + ${f(t2)}) × ${f(l)} × ${f(st)} = <b>${f(P)} N</b>` : `Single-V / square: P = t l σ_t = ${f(t)} × ${f(l)} × ${f(st)} = <b>${f(P)} N</b>`)]};
 };
 // eccentric weld group in its plane: lines [[x1,y1,x2,y2]], load P at (lx,ly) with angle; find τ for size s or the size for τ_allow
-M.eccWeld = ({lines, P, ang = -90, lx, ly, s, tau}) => {
+M.eccWeld = ({lines, P, ang = -90, lx, ly, s, tau, T}) => {
+  if (!lines || !lines.length) throw new Error('Give the weld lines');
+  if (T == null && !(P > 0)) throw new Error('Enter the load P, or a torque T.');
   const segs = lines.map(([x1, y1, x2, y2]) => ({x1, y1, x2, y2, L: Math.hypot(x2 - x1, y2 - y1), cx: (x1 + x2) / 2, cy: (y1 + y2) / 2}));
   const Lt = segs.reduce((a, q) => a + q.L, 0); if (!Lt) throw new Error('Give the weld lines');
   const gx = segs.reduce((a, q) => a + q.L * q.cx, 0) / Lt, gy = segs.reduce((a, q) => a + q.L * q.cy, 0) / Lt;
   const Ju = segs.reduce((a, q) => a + q.L ** 3 / 12 + q.L * ((q.cx - gx) ** 2 + (q.cy - gy) ** 2), 0); // per unit throat
-  const ux = Math.cos(rad(ang)), uy = Math.sin(rad(ang)), Mz = (lx - gx) * P * uy - (ly - gy) * P * ux;
+  const ux = Math.cos(rad(ang)), uy = Math.sin(rad(ang)), P_ = P || 0, Mz = (P ? (lx - gx) * P * uy - (ly - gy) * P * ux : 0) + (T || 0);
   // per unit throat: primary = P/Lt, secondary = M r / Ju; worst corner
   const pts = []; segs.forEach(q => { pts.push([q.x1, q.y1], [q.x2, q.y2]); });
   let worst = null;
-  pts.forEach(([x, y]) => { const rx = x - gx, ry = y - gy, sx = -Mz * ry / Ju, sy = Mz * rx / Ju, vx = P / Lt * ux + sx, vy = P / Lt * uy + sy, m = Math.hypot(vx, vy); if (!worst || m > worst.m) worst = {x, y, m, r: Math.hypot(rx, ry), sec: Math.hypot(sx, sy)}; });
-  const steps = [step('Weld group', `Total length = ${f(Lt)} mm, centroid G = (${f(gx)}, ${f(gy)}) mm`, `Polar moment per unit throat J_u = Σ (l³/12 + l r²) = ${f(Ju)} mm³`, `Moment about G: M = <b>${f(Math.abs(Mz))} N·mm</b>`),
-    step('Stresses per unit throat thickness', `Primary τ₁·t = P / Σl = ${f(P / Lt)} N/mm`, `Farthest point (${f(worst.x)}, ${f(worst.y)}), r = ${f(worst.r)} mm: secondary τ₂·t = M r / J_u = ${f(worst.sec)} N/mm`, `Resultant (vector sum) τ·t = <b>${f(worst.m)} N/mm</b>`)];
+  pts.forEach(([x, y]) => { const rx = x - gx, ry = y - gy, sx = -Mz * ry / Ju, sy = Mz * rx / Ju, vx = P_ / Lt * ux + sx, vy = P_ / Lt * uy + sy, m = Math.hypot(vx, vy); if (!worst || m > worst.m) worst = {x, y, m, r: Math.hypot(rx, ry), sec: Math.hypot(sx, sy)}; });
+  const steps = [step('Weld group', `Total length Σl = ${f(Lt)} mm`, `Centroid G = (${f(gx)}, ${f(gy)}) mm`, `Polar moment per unit throat J_u = Σ (l³/12 + l r²) = ${f(Ju)} mm³`, `Moment about G: M = <b>${f(Math.abs(Mz))} N·mm</b>`),
+    step('Stresses per unit throat thickness', P_ ? `Primary τ₁·t = P/Σl = ${f(P_)}/${f(Lt)} = ${f(P_ / Lt)} N/mm` : 'A pure torque: there is no direct shear.', `Farthest point: (${f(worst.x)}, ${f(worst.y)}) mm`, `r = ${f(worst.r)} mm`, `Secondary τ₂·t = (M r)/J_u = (${f(Math.abs(Mz))} × ${f(worst.r)})/${f(Ju)} = ${f(worst.sec)} N/mm`, `Resultant (vector sum) τ·t = <b>${f(worst.m)} N/mm</b>`)];
   const out = {gx, gy, Ju, M: Mz, Lt, unit: worst.m};
   if (s){ out.tau = worst.m / (0.707 * s); steps.push(step('Maximum shear stress', `Throat t = 0.707 s = ${f(0.707 * s)} mm ⇒ τ = ${f(worst.m)} / ${f(0.707 * s)} = <b>${f(out.tau)} MPa</b>`)); }
   if (tau && !s){ out.s = worst.m / (0.707 * tau); steps.push(step('Size of weld', `t = ${f(worst.m)} / ${f(tau)} = ${f(worst.m / tau)} mm ⇒ s = t / 0.707 = <b>${f(out.s)} mm</b>`)); }
-  if (tau && s){ out.Pmax = P * 0.707 * s * tau / worst.m; steps.push(step('Largest load for τ_allow', `P = ${f(P)} × ${f(0.707 * s * tau)} / ${f(worst.m)} = <b>${f(out.Pmax)} N</b>`)); }
+  if (tau && s){ const big = 0.707 * s * tau / worst.m; if (P_) out.Pmax = P_ * big; else out.Tmax = T * big; steps.push(step(P_ ? 'Largest load for τ_allow' : 'Largest torque for τ_allow', `${P_ ? 'P' : 'T'} = ${f(P_ || T)} × ${f(0.707 * s * tau)} / ${f(worst.m)} = <b>${f(P_ ? out.Pmax : out.Tmax)} ${P_ ? 'N' : 'N·mm'}</b>`)); }
   return {ans: out, steps};
 };
 

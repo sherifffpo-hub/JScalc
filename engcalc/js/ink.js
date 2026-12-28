@@ -72,7 +72,8 @@ I.raster = ss => {
 // classify a symbol: returns [{c, p}] sorted; allow restricts the classes
 const GREEK = 'πθαβγδελμρστφψωΩΔ';
 // letters are rarer than digits in what is written here: how much a class counts
-const PRIOR = c => /[\dxy+()/]/.test(c) ? 1 : /[abcdefntz]/.test(c) ? .5 : /[kmrvsgi]/.test(c) ? .3 : /[δεγτψρσ]/.test(c) ? .15 : GREEK.includes(c) ? .5 : c === '√' || c === 'Σ' || c === '∫' ? .15 : .7;
+const PRIOR = c => /[\dxy+()/]/.test(c) ? 1 : /[abcdefntz]/.test(c) ? .5 : /[kmrvsgi]/.test(c) ? .3 : /[δεγτψρσ]/.test(c) ? .15 : GREEK.includes(c) ? .5 : c === '√' || c === 'Σ' || c === '∫' ? .15 : /[∂±]/.test(c) ? .06 : /[≤≥≠<>]/.test(c) ? .2 : .7;
+const REL = '≤≥≠<>';
 I.classify = (ss, allow) => {
   const z = I.logits(I.raster(ss)); if (!z) return [{c: '?', p: 0}];
   const cl = I.classes(); let pr = softmax(z).map((p, i) => ({c: cl[i], p: allow ? p : p * PRIOR(cl[i])})); if (!allow){ const s = pr.reduce((a, q) => a + q.p, 0); pr.forEach(q => { q.p /= s; }); }
@@ -88,7 +89,7 @@ I.symbols = (strokes, vmax = 0.6) => {
   // the two lines of =, whatever the size of the rest
   const lineish = q => q.ss.length === 1 && q.b.w > 2.2 * q.b.h && q.b.w > 0.15 * H && len(q.ss[0]) < 1.3 * q.b.w;
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++){ const p = items[i], q = items[j], a = p.b, b = q.b, W = Math.max(a.w, b.w), g = Math.abs(a.cy - b.cy); if (!lineish(p) || !lineish(q) || Math.min(a.w, b.w) < 0.5 * W || Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 0.6 * Math.min(a.w, b.w) || g > 1.25 * W || g > 1.2 * HB) continue;
-    if (items.some(t => t !== p && t !== q && t.b.cx > Math.min(a.x0, b.x0) && t.b.cx < Math.max(a.x1, b.x1) && t.b.cy > Math.min(a.cy, b.cy) && t.b.cy < Math.max(a.cy, b.cy))) continue; const ss = p.ss.concat(q.ss); items[i] = {ss, b: bboxOf(ss), eq: true}; items.splice(j, 1); break; }
+    if (items.some(t => t !== p && t !== q && t.b.cx > Math.min(a.x0, b.x0) && t.b.cx < Math.max(a.x1, b.x1) && t.b.cy > Math.min(a.cy, b.cy) && t.b.cy < Math.max(a.cy, b.cy) || t.b.h > 1.5 * t.b.w && t.b.h > 0.4 * W && Math.abs(t.b.cx - (a.x0 + a.x1) / 2) < 0.3 * W && t !== p && t !== q && t.b.y0 < Math.min(a.cy, b.cy) - 0.15 * W && t.b.y1 > Math.min(a.cy, b.cy) + 0.1 * W && t.b.y1 < Math.max(a.cy, b.cy) + 0.1 * W)) continue; const ss = p.ss.concat(q.ss); items[i] = {ss, b: bboxOf(ss), eq: true}; items.splice(j, 1); break; }
   const crosses = (a, b) => a.w > 2 * a.h && a.w < 1.1 * HB && a.x0 < b.cx && a.x1 > b.cx && a.cy > b.y0 + 0.15 * b.h && a.cy < b.y1 - 0.2 * b.h && b.h > b.w; // the bar of f and t
   // from a photo: lines that were joined ink belong to one symbol
   for (let i = 0; i < items.length; i++) for (let j = items.length - 1; j > i; j--){ const p = items[i], q = items[j], g = p.ss[0].g; if (!g || q.ss[0].g !== g || p.eq || q.eq) continue; const ss = p.ss.concat(q.ss), b = bboxOf(ss); if (b.w < 1.3 * HB){ items[i] = {ss, b}; items.splice(j, 1); } }
@@ -115,6 +116,12 @@ I.symbols = (strokes, vmax = 0.6) => {
 const straight = s => { const b = bboxOf([s]), d = Math.hypot(b.w, b.h); return d > 0 && len(s) < 1.15 * d; };
 I.rules = (strokes, H) => strokes.filter(s => { const b = bboxOf([s]); return straight(s) && Math.max(b.w, b.h) > 2.6 * H && Math.min(b.w, b.h) < 0.35 * Math.max(b.w, b.h); });
 
+// < or >: one stroke of two straight arms that meet at mid height on one side
+function angle(s, b){
+  const p = s.p, n = p.length; if (n < 3 || b.w < 0.5 * b.h || b.w > 2.6 * b.h) return null; const a = p[0], z = p[n - 1]; if ((a[1] - b.cy) * (z[1] - b.cy) > 0 || Math.abs(a[1] - z[1]) < 0.7 * b.h) return null;
+  for (const [c, sg] of [['<', 1], ['>', -1]]){ let k = 0; p.forEach((q, i) => { if ((q[0] - p[k][0]) * sg < 0) k = i; }); const v = p[k], far = q => (q[0] - v[0]) * sg > 0.7 * b.w; if (k < 1 || k > n - 2 || !far(a) || !far(z) || Math.abs(v[1] - b.cy) > 0.22 * b.h) continue; const st = L => len({p: L}) < 1.05 * Math.hypot(L[0][0] - L[L.length - 1][0], L[0][1] - L[L.length - 1][1]); if (st(p.slice(0, k + 1)) && st(p.slice(k))) return c; }
+  return null;
+}
 // geometric symbols that the CNN does not know
 function geom(sym, H){
   if (sym.eq) return '=';
@@ -122,6 +129,7 @@ function geom(sym, H){
   const flat = q => q.w > 1.8 * q.h && q.w > 0.2 * H;
   if (ss.length === 1 && b.w < 0.22 * H && b.h < 0.22 * H) return b.w > 0.12 * H && b.w > 2.5 * b.h ? '-' : '.';
   if (ss.length === 1 && flat(b) && straight(ss[0])) return '-';
+  if (ss.length === 1){ const r = angle(ss[0], b); if (r && b.h > 0.3 * H && b.h < 1.25 * H) return r; }
   if (ss.length === 2){ const a = bboxOf([ss[0]]), c = bboxOf([ss[1]]); if (flat(a) && flat(c) && Math.abs(a.cy - c.cy) > 0.12 * H && Math.abs(a.cy - c.cy) < 0.9 * H) return '='; }
   return null;
 }
@@ -234,7 +242,7 @@ const seq = (items, H) => readLine(symsOf(items), H);
 /* ---------------- one line of math ---------------- */
 const pct = (a, q) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
 const WORDS = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'log', 'ln', 'exp', 'lim'];
-const OP = c => c === undefined || /^[=+\-×÷·]$/.test(c);
+const OP = c => c === undefined || /^[=+\-×÷·≤≥≠<>±]$/.test(c);
 function readLine(syms, H0){
   if (!syms.length) return null;
   const plain = syms.filter(q => !q.atom), H = pct(plain.map(q => q.b.h).filter(h => h > 0.3 * H0), 0.8) || H0;
@@ -244,8 +252,10 @@ function readLine(syms, H0){
   let T = syms.map(q => { const b = q.b0 || q.b; if (q.atom) return {c: q.atom, p: q.conf == null ? 1 : q.conf, cand: [], b: q.b, ss: q.ss, k: q.k, h: b.h, cy: q.cy || b.cy}; const g = geom(q, H), r = g ? [{c: g, p: 1}] : I.classify(q.ss); return {c: r[0].c, p: r[0].p, cand: g ? [] : r.slice(0, 8), b, ss: q.ss, h: b.h, cy: b.cy, g: !!g}; });
   // two strokes that did not touch enough to be joined: / and \ make a y or an x
   for (let i = 0; i + 1 < T.length; i++){ const a = T[i], b = T[i + 1]; if (a.k || b.k || a.g || b.g || !/^[1/()\\vk]$/.test(a.c) || !/^[1/()]$/.test(b.c) || b.b.x0 - a.b.x1 > 0.12 * H || near(a.b, b.b) > 0.1 * H) continue; const ss = a.ss.concat(b.ss), r = I.classify(ss); if (/[xy4]/.test(r[0].c) && r[0].p > 0.75){ const bb = bboxOf(ss); T.splice(i, 2, {c: r[0].c, p: r[0].p, cand: r.slice(0, 8), b: bb, ss, h: bb.h, cy: bb.cy}); } }
+  // a + with a line under it is ±
+  for (let i = 0; i + 1 < T.length; i++){ const [a, b] = T[i].c === '+' ? [T[i], T[i + 1]] : [T[i + 1], T[i]]; if (a.k || b.k || a.c !== '+' && a.c !== 't' || b.c !== '-' || b.b.cy < a.b.cy + 0.25 * a.b.h || Math.min(a.b.x1, b.b.x1) - Math.max(a.b.x0, b.b.x0) < 0.6 * Math.min(a.b.w, b.b.w) || near(a.b, b.b) > 0.4 * H) continue; const ss = a.ss.concat(b.ss), bb = bboxOf(ss); T.splice(i, 2, {c: '±', p: 0.9, cand: [], b: bb, ss, h: bb.h, cy: bb.cy, g: true}); }
   T.forEach((q, i) => {
-    q.sup = i > 0 && T[i - 1].k !== 'big' && !(T[i - 1].k === 'op') && (q.h < 0.75 * H && q.cy < mid - 0.3 * H || !q.k && q.b.y1 < mid + 0.05 * H && q.cy < mid - 0.42 * H || (p => !q.k && !p.k && !p.g && !/[-=+.·×÷(\/]/.test(p.c) && q.b.y1 < p.b.y0 + 0.55 * p.b.h && q.cy < p.b.y0 + 0.22 * p.b.h && p.b.h > 0.5 * H || p.sup && Math.abs(q.cy - p.cy) < 0.35 * Math.min(p.b.h, q.b.h) && q.b.x0 - p.b.x1 < 0.5 * H && !/[-=+]/.test(p.c))(T[i - 1])) && q.c !== '=' && q.k !== 'op' && !(q.c === '.' && !T[i - 1].sup) && !(q.k === 'frac' && q.h > 0.6 * H);
+    q.sup = i > 0 && T[i - 1].k !== 'big' && !(T[i - 1].k === 'op') && (q.h < 0.75 * H && q.cy < mid - 0.3 * H || !q.k && q.b.y1 < mid + 0.05 * H && q.cy < mid - 0.42 * H || (p => !q.k && !p.k && !p.g && !/[-=+.·×÷(\/≤≥≠<>±]/.test(p.c) && q.b.y1 < p.b.y0 + 0.55 * p.b.h && q.cy < p.b.y0 + 0.22 * p.b.h && p.b.h > 0.5 * H || p.sup && Math.abs(q.cy - p.cy) < 0.35 * Math.min(p.b.h, q.b.h) && q.b.x0 - p.b.x1 < 0.5 * H && !/[-=+≤≥≠<>±]/.test(p.c))(T[i - 1])) && q.c !== '=' && !REL.includes(q.c) && q.k !== 'op' && !(q.c === '.' && !T[i - 1].sup) && !(q.k === 'frac' && q.h > 0.6 * H);
     if (q.c === '.' && !q.sup && Math.abs(q.cy - mid) < 0.22 * H && i && i < T.length - 1) q.c = '·';
   });
   settle(T, H);
@@ -257,6 +267,8 @@ function settle(T, H){
   const P = (q, c) => { const t = q && q.cand.find(z => z.c === c); return t ? t.p : 0; }, set = (q, c, p) => { q.c = c; q.p = Math.max(q.p * 0.5, p == null ? P(q, c) : p); };
   // 1 or /: by the slant of the main stroke; an operator cannot stand at the ends or beside another one
   T.forEach((q, i) => { if (q.c !== '1' && q.c !== '/' || q.k) return; const st = q.ss.reduce((a, t) => len(t) > len(a) ? t : a), A = st.p[0], B = st.p[st.p.length - 1], sl = Math.atan2(Math.abs(B[0] - A[0]), Math.abs(B[1] - A[1]) || 1e-9), l = T[i - 1], r = T[i + 1], free = !!l && !!r && !l.sup === !q.sup && !r.sup === !q.sup && !OP(l.c) && !OP(r.c) && l.c !== '(' && r.c !== ')' && l.c !== '/' && l.k !== 'big'; const want = free && sl > (/^\d$/.test(l.c) || l.c === ')' ? 0.25 : 0.14) ? '/' : '1'; if (want !== q.c) set(q, want, q.p); });
+  // a relation or ± stands between two sides; ∂ only over or before another ∂ (∂/∂x): elsewhere they are the next best shape
+  T.forEach((q, i) => { if (q.k || q.g || !/[≤≥≠<>±∂]/.test(q.c)) return; const l = T[i - 1], r = T[i + 1], ok = q.c === '∂' ? !l && (!r || !r.sup) && T.length <= 2 || q.p > 0.9 && !l : q.c === '±' ? r && !OP(r.c) : l && r && !OP(l.c) && !OP(r.c) && l.c !== '('; if (ok) return; const z = q.cand.find(t => !/[≤≥≠<>±∂]/.test(t.c)); if (z) set(q, z.c); });
   // names of functions: s i n, l o g… (o was read as 0, l as 1)
   for (let i = 0; i < T.length; i++) for (const w of WORDS){
     const L = T.slice(i, i + w.length); if (L.length < w.length || L.some(q => q.k || q.g || q.sup)) continue; if (L.some((q, k) => k && q.b.x0 - L[k - 1].b.x1 > 0.7 * H)) continue;
@@ -280,10 +292,10 @@ function emit(T){
   let o = '', i = 0; const wrapLast = [];
   while (i < T.length){
     const q = T[i]; if (q.sup){ let j = i; while (j < T.length && (T[j].sup || T[j].c === '-' && T[j + 1] && T[j + 1].sup && T[j].cy < T[j + 1].cy + T[j + 1].h * 0.6 && T[j].b.w < T[j + 1].h * 1.6 && T[j].cy < T[i].cy + T[i].h * 0.6)) j++; const L = T.slice(i, j).map(t => Object.assign({}, t, {sup: false})), e = emit(L); if (wrapLast.length && wrapLast[wrapLast.length - 1][1] === o.length){ const [a] = wrapLast.pop(); o = o.slice(0, a) + `(${o.slice(a)})`; } o += '^' + (one(e) ? e : `(${e})`); i = j; continue; }
-    if (q.k === 'frac'){ const a = o.length, r = T[i + 1], alone = /[/÷^\da-zπθαβγδελμρστφψωΩΔ)]$/.test(o) || r && !r.sup && !/^[=+\-)×÷·]$/.test(r.c) && !(r.c === 'd' && T.some(t => t.k === 'big')); o += alone ? `(${q.c})` : q.c; if (!alone) wrapLast.push([a, o.length]); i++; continue; }
+    if (q.k === 'frac'){ const a = o.length, r = T[i + 1], alone = /[/÷^\da-zπθαβγδελμρστφψωΩΔ)]$/.test(o) || r && !r.sup && !/^[=+\-)×÷·≤≥≠<>±]$/.test(r.c) && !(r.c === 'd' && T.some(t => t.k === 'big')); o += alone ? `(${q.c})` : q.c; if (!alone) wrapLast.push([a, o.length]); i++; continue; }
     if (q.k === 'fn'){ // sin x, sin 2x, sin² x: the argument gets its brackets
       let j = i + 1, e = ''; if (T[j] && T[j].sup){ let m = j; while (T[m] && T[m].sup) m++; const x = emit(T.slice(j, m).map(t => Object.assign({}, t, {sup: false}))); e = '^' + (one(x) ? x : `(${x})`); j = m; }
-      let arg = '', k = j, d = 0; if (T[j] && T[j].c === '('){ for (; k < T.length; k++){ if (T[k].c === '(') d++; if (T[k].c === ')' && !--d){ k++; break; } } arg = emit(T.slice(j, k)); if (d) arg += ')'; } else { while (k < T.length && !/^[=+\-)×÷·]$/.test(T[k].c) && T[k].k !== 'fn' && !(T[k].c === 'd' && T[k + 1] && k + 2 >= T.length && k > j)) k++; arg = `(${emit(T.slice(j, k))})`; }
+      let arg = '', k = j, d = 0; if (T[j] && T[j].c === '('){ for (; k < T.length; k++){ if (T[k].c === '(') d++; if (T[k].c === ')' && !--d){ k++; break; } } arg = emit(T.slice(j, k)); if (d) arg += ')'; } else { while (k < T.length && !/^[=+\-)×÷·≤≥≠<>±]$/.test(T[k].c) && T[k].k !== 'fn' && !(T[k].c === 'd' && T[k + 1] && k + 2 >= T.length && k > j)) k++; arg = `(${emit(T.slice(j, k))})`; }
       const w = q.c === 'lim' ? 'lim' : q.c; if (arg === '()') arg = ''; o += e ? `(${w}${arg})${e}` : w + arg; i = k; continue; }
     if (q.k === 'big'){ o += q.c + ' '; i++; continue; }
     o += q.c; i++;
@@ -292,7 +304,7 @@ function emit(T){
 }
 // "2x+3" style cleanup: wrap multi-character exponents, fix "--" and leading "+"
 function tidy(s){
-  s = s.replace(/--/g, '=').replace(/\.{2,}/g, '.');
+  s = s.replace(/\(*∂\)?\/\(?∂([a-zθαβφω])\)*/g, '∂/∂$1').replace(/--/g, '=').replace(/\.{2,}/g, '.');
   return s;
 }
 I.tidy = tidy;

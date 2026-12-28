@@ -5,6 +5,7 @@
 'use strict';
 const X = typeof module !== 'undefined' && module.exports ? require('./elecsolve.js') : root.EC.esolve;
 const {H, note, eqd, fr, err, ok, lin, ladd, lsc, lsubst, gauss, prune, esc} = X._;
+const eigs = typeof module !== 'undefined' && module.exports ? require('./eigs.js') : root.EC.eigs;
 const {num, unit, sub, parseVal, build, mna, pinsOf, storage, pickRef, nodeNames, variant, DEP, VT} = X, IT = {I: 1, G: 1, F: 1}, MINUS = '−';
 
 // ---------- complex numbers as [re, im] ----------
@@ -164,7 +165,7 @@ function ac(D, o = {}){
   let pf = NaN;
   let ptxt = eqd(`S = ${rms ? '' : '½ '}V·I* = P + jQ &nbsp; (I* = conjugate of I)`) + `<table class="t rt"><thead><tr><th>Element</th><th>P</th><th>Q</th><th>|S|</th></tr></thead><tbody>${prow}</tbody></table>` + note(`Positive = absorbed. Check: ΣP supplied ${unit(tiny(Ps), 'W')} = ΣP absorbed ${unit(tiny(Pa), 'W')}, ΣQ supplied ${unit(tiny(Qs), 'var')} = ΣQ absorbed ${unit(tiny(Qa), 'var')} ✓`);
   if (srcs.length === 1){ const S = cx.sc(pw(srcs[0]), -1); pf = cx.abs(S) ? S[0] / cx.abs(S) : NaN; const Z = srcs[0].t === 'V' ? cx.div(R.Vd[srcs[0].id], cx.sc(R.I[srcs[0].id], -1)) : cx.div(cx.sc(R.Vd[srcs[0].id], -1), R.I[srcs[0].id]);
-    ptxt += note('Seen by the source:') + eqd(`Z = V/I = ${rect(Z, 'Ω')} = <b>${pol(Z, 'Ω')}</b><br>power factor = cos θ = ${fr('P', '|S|')} = <b>${num(pf)}</b> ${Math.abs(S[1]) < 1e-9 * cx.abs(S) ? '(unity)' : S[1] > 0 ? 'lagging (inductive)' : 'leading (capacitive)'}`); }
+    ptxt += Z.every(isFinite) && isFinite(pf) ? note('Seen by the source:') + eqd(`Z = V/I = ${rect(Z, 'Ω')} = <b>${pol(Z, 'Ω')}</b><br>power factor = cos θ = ${fr('P', '|S|')} = <b>${num(pf)}</b> ${Math.abs(S[1]) < 1e-9 * cx.abs(S) ? '(unity)' : S[1] > 0 ? 'lagging (inductive)' : 'leading (capacitive)'}`) : note('No current flows from the source (an open switch or an open branch), so the impedance it sees is infinite and there is no power factor.'); }
   if (!nl) out.push(H(St('Power and power factor'), ptxt)); else pf = NaN;
   const tg = o.target ? N.el.find(e => e.id === o.target) : null;
   if (tg){ const pts = []; for (let k = 0; k <= 160; k++){ const q = f * 10 ** (-2 + 4 * k / 160), r = cmna(N, 2 * Math.PI * q, ph, ref); if (r) pts.push({f: q, z: r.Vd[tg.id]}); }
@@ -192,13 +193,12 @@ function second(D, o = {}){
   let sn = 0; const St = t => `Step ${++sn} — ${t}`;
   out.push(note(tog.length ? `At t = 0: ${tog.map(p => `${sub(p.lab || 'S')} ${p.closed ? 'opens' : 'closes'}`).join(', ')}.` : 'No switch changes at t = 0: the circuit starts from the initial values given in the C and L boxes.') + note('Two storage elements ⟹ a <b>second-order</b> circuit.'));
   // initial values
-  const seeds = sto.flatMap(pinsOf), N0 = build(prune({parts, wires: D.wires || []}, seeds)), R0 = ok(N0) ? mna(N0) : null, s0 = R0 ? storage(N0, R0) : [], hot = N0.el.some(e => e.t === 'V' || e.t === 'I'); let assumed = [];
-  const x0 = sto.map(p => { const g = p.ic != null && String(p.ic).trim() !== '' ? parseVal(p.ic) : NaN; if (isFinite(g)) return g; const q = s0.find(r => r.s.id === p.id), v = q ? (p.t === 'C' ? q.v : q.i) : NaN; if (isFinite(v)) return v; if (!hot || (q && q.s.t === 'C' && (q.s.a == null || q.s.b == null))){ assumed.push(p); return 0; } return NaN; });
-  const badI = x0.findIndex(v => !isFinite(v)); if (badI >= 0) return {html: out.join('') + err(`Could not find ${xs(sto[badI])}(0): the circuit before t = 0 has no unique DC solution. Type the initial value in its box.`)};
+  const seeds = sto.flatMap(pinsOf), {x0, assumed, bad} = initial(D, sto, seeds);
+  if (bad) return {html: out.join('') + err(`Could not find ${xs(bad)}(0): the circuit before t = 0 has no unique DC solution. Type the initial value in its box.`)};
   out.push(H(St('Initial values'), note('Before t = 0 the circuit is in DC steady state (C open, L short), and neither a capacitor voltage nor an inductor current can jump:') + eqd(sto.map((p, i) => `${xs(p)}(0<sup>+</sup>) = <b>${unit(x0[i], u(p))}</b>${assumed.includes(p) ? ' <span class="mut">(no source connected before t = 0)</span>' : ''}`).join('<br>'))));
   // state matrix by replacing C → V source and L → I source
   const Na = build(prune(after, seeds), {all: true}); if (!ok(Na)) return {html: out.join('') + err(Na.msgs.join('<br>'))};
-  const at = (x, on) => { const M = variant(Na, q => { q.el = q.el.map(e => { const i = sto.findIndex(p => p.id === e.id); return i < 0 ? (on || !{V: 1, I: 1}[e.t] ? e : Object.assign(e, {val: 0})) : Object.assign(e, {t: sto[i].t === 'C' ? 'V' : 'I', val: x[i]}); }); }), R = mna(M); return R && sto.map(p => p.t === 'C' ? R.I[p.id] / val(p) : R.Vd[p.id] / val(p)); };
+  const at = stateOf(Na, sto, val);
   const b = at([0, 0], true), c1 = at([1, 0], false), c2 = at([0, 1], false);
   if (!b || !c1 || !c2) return {html: out.join('') + err('After t = 0 the two storage elements are not independent (two capacitors in parallel or with a source in one loop, or two inductors in series), or an inductor is left with no path. Combine them first, or keep a path for the inductor current.')};
   const A = [[c1[0], c2[0]], [c1[1], c2[1]]], tr = A[0][0] + A[1][1], dt = A[0][0] * A[1][1] - A[0][1] * A[1][0], al = -tr / 2, scale = Math.max(Math.abs(tr) ** 2, Math.abs(A[0][1] * A[1][0]), 1e-300);
@@ -224,13 +224,67 @@ function second(D, o = {}){
   out.push(H(St('Response for t > 0'), eqd(lines.join('<br>')) + `<div class="eqvs"><div>${curves(sto.map((p, i) => ({f: fs[i], u: u(p), lab: xs(p).replace(/<[^>]+>/g, '')})), T)}</div></div>`));
   return {html: out.join(''), order: 2, al, w0, ze, wd, s1, s2, typ, nmT, x0, xi, ids: sto.map(p => p.id), T, at: t => sto.map((p, i) => ({id: p.id, v: fs[i](t), u: u(p), lab: xs(p).replace(/<[^>]+>/g, '')})), lines};
 }
+// ---------- three or more storage elements: state equations, natural frequencies, constants ----------
+const I0 = [0, 0], I1 = [1, 0];
+const matmul = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((t, x, k) => t + x * B[k][j], 0)));
+function expm(A, t){ let M = A.map(r => r.map(x => x * t)), k = 0; const nr = Math.max(...M.map(r => r.reduce((a, x) => a + Math.abs(x), 0))); while (nr / 2 ** k > .25) k++; M = M.map(r => r.map(x => x / 2 ** k)); let S = M.map((_, i) => M.map((_, j) => i === j ? 1 : 0)), P = S; for (let i = 1; i < 16; i++){ P = matmul(P, M).map(r => r.map(x => x / i)); S = S.map((r, a) => r.map((x, b) => x + P[a][b])); } for (; k > 0; k--) S = matmul(S, S); return S; }
+/* x′ = A x, x(0) = y → for every state the terms [{s: [σ, ω], k: complex constants of 1, t, t²…}]; null when no stable formula was found */
+function modes(A, y){
+  const n = A.length, L = eigs(A); if (!L) return null; const big = Math.max(...L.map(cx.abs), 1e-300); L.forEach(z => { if (Math.abs(z[1]) < 1e-9 * big && Math.abs(z[1]) < 1e-6 * Math.abs(z[0])) z[1] = 0; if (Math.abs(z[0]) < 1e-11 * big) z[0] = 0; });
+  // equal ones are grouped
+  const G = []; L.sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(z => { const g = G.find(q => cx.abs(cx.sub(q.s, z)) < 1e-5 * Math.max(cx.abs(z), 1e-12 * big)); if (g){ g.s = cx.sc(cx.add(cx.sc(g.s, g.m), z), 1 / (g.m + 1)); g.m++; } else G.push({s: z.slice(), m: 1}); });
+  const T0 = 1 / big, good = F => [.3, 1, 3, 12, 60].every(q => { const t = q * T0 * (q > 5 ? Math.min(1e3, big / Math.max(1e-9 * big, Math.min(...G.map(g => cx.abs(g.s))))) / 20 : 1), E = expm(A, t), w = E.map(r => r.reduce((a, x, k) => a + x * y[k], 0)), sc = Math.max(...y.map(Math.abs), 1e-300); return w.every((x, i) => Math.abs(x - F(i, t)) < 1e-5 * sc); });
+  const val = K => (i, t) => { let v = 0; G.forEach((g, j) => { const e = Math.exp(g.s[0] * t), c = Math.cos(g.s[1] * t), s = Math.sin(g.s[1] * t); for (let p = 0; p < g.m; p++){ const k = K[i][j][p]; if (k) v += (k[0] * c - k[1] * s) * e * t ** p; } }); return v; };
+  // eigenvectors by inverse iteration
+  const V = [], own = []; G.forEach((g, j) => { const B = []; for (let m = 0; m < g.m; m++){ let w = y.map((_, i) => [Math.cos(1 + 3 * i + 7 * m), Math.sin(2 + i * m)]); const M = A.map((r, i) => r.map((x, k) => i === k ? cx.sub([x, 0], cx.add(g.s, [1e-9 * Math.max(cx.abs(g.s), 1e-6 * big), 0])) : [x, 0])); for (let it = 0; it < 4 && w; it++){ w = cgauss(M, w); if (w){ for (const q of B){ let z = I0; w.forEach((x, i) => { z = cx.add(z, cx.mul(cx.conj(q[i]), x)); }); w = w.map((x, i) => cx.sub(x, cx.mul(z, q[i]))); } const l = Math.hypot(...w.map(cx.abs)); w = w.map(x => cx.sc(x, 1 / l)); } } if (w){ B.push(w); V.push(w); own.push(j); } } });
+  if (V.length === n){ const c = cgauss(y.map((_, i) => V.map(v => v[i])), y.map(x => [x, 0])); if (c){ const K = y.map((_, i) => G.map((g, j) => { let z = I0; V.forEach((v, q) => { if (own[q] === j) z = cx.add(z, cx.mul(c[q], v[i])); }); return [z]; })); if (good(val(K))) return {G, K, f: val(K)}; } }
+  // equal frequencies that need t·e^(st): the constants from x(0), x′(0), x″(0), … (time measured in 1/|s|max)
+  const Y = [y]; for (let k = 1; k < n; k++) Y.push(A.map(r => r.reduce((a, x, i) => a + x * Y[k - 1][i], 0) / big)); const cols = G.flatMap((g, j) => Array.from({length: g.m}, (_, p) => ({j, p}))), pw = (z, k) => { let r = I1; for (let i = 0; i < k; i++) r = cx.mul(r, z); return r; }, ff = (k, p) => { let r = 1; for (let i = 0; i < p; i++) r *= k - i; return r; };
+  const M = Y.map((_, k) => cols.map(({j, p}) => k < p ? I0 : cx.sc(pw(cx.sc(G[j].s, 1 / big), k - p), ff(k, p)))), K = y.map((_, i) => { const c = cgauss(M, Y.map(q => [q[i], 0])); return c && G.map((g, j) => cols.map((q, t) => q.j === j ? cx.sc(c[t], big ** q.p) : null).filter(Boolean)); }); if (K.some(k => !k)) return null; return good(val(K)) ? {G, K, f: val(K)} : null;
+}
+function nth(D, o = {}){
+  const parts = D.parts || [], sto = parts.filter(p => p.t === 'C' || p.t === 'L'), n = sto.length, out = [];
+  if (parts.some(p => X.NL[p.t])) return {html: err('A formula for x(t) exists only for linear circuits. With diodes or transistors open the <b>Time simulation</b> tab.')};
+  for (const p of sto) if (!(parseVal(p.val) > 0)) return {html: err(`${sub(p.lab)}: enter a positive value.`)};
+  const xs = p => `${p.t === 'C' ? 'v' : 'i'}<sub>${esc(p.lab)}</sub>`, u = p => p.t === 'C' ? 'V' : 'A', val = p => parseVal(p.val), tog = parts.filter(p => p.t === 'SW' && p.tog), after = toggle(D, p => p.tog); let sn = 0; const St = t => `Step ${++sn} — ${t}`, plain = p => xs(p).replace(/<[^>]+>/g, '');
+  out.push(note(tog.length ? `At t = 0: ${tog.map(p => `${sub(p.lab || 'S')} ${p.closed ? 'opens' : 'closes'}`).join(', ')}.` : 'No switch changes at t = 0: the circuit starts from the initial values given in the C and L boxes.') + note(`${n} storage elements ⟹ a circuit of <b>order ${n}</b> (if they are independent). The state variables are the capacitor voltages and the inductor currents.`));
+  const seeds = sto.flatMap(pinsOf), I = initial(D, sto, seeds), x0 = I.x0; if (I.bad) return {html: out.join('') + err(`Could not find ${xs(I.bad)}(0): the circuit before t = 0 has no unique DC solution. Type the initial value in its box.`)};
+  out.push(H(St('Initial values'), note('Before t = 0 the circuit is in DC steady state (C open, L short); capacitor voltages and inductor currents cannot jump:') + eqd(sto.map((p, i) => `${xs(p)}(0<sup>+</sup>) = <b>${unit(x0[i], u(p))}</b>${I.assumed.includes(p) ? ' <span class="mut">(no source connected before t = 0)</span>' : ''}`).join('<br>'))));
+  const Na = build(prune(after, seeds), {all: true}); if (!ok(Na)) return {html: out.join('') + err(Na.msgs.join('<br>'))};
+  const at = stateOf(Na, sto, val), un = i => sto.map((_, k) => k === i ? 1 : 0), b = at(sto.map(() => 0), true), cols = sto.map((_, i) => at(un(i), false));
+  if (!b || cols.some(c => !c)) return {html: out.join('') + err('After t = 0 the storage elements are not all independent (capacitors in one loop with each other or with a source, or inductors that meet at one point with nothing else), or an inductor is left with no path. Combine those first, or keep a path for the inductor current.')};
+  const A = sto.map((_, i) => cols.map(c => c[i])), sg = (v, first) => (v < 0 ? (first ? MINUS : ` ${MINUS} `) : first ? '' : ' + ') + num(Math.abs(v)), scr = A.map(r => Math.max(...r.map(Math.abs)));
+  const row = (r, c, i) => { let t = ''; r.forEach((a, k) => { if (Math.abs(a) > 1e-12 * scr[i]) t += sg(a, !t) + ' ' + xs(sto[k]); }); if (c) t += sg(c, !t); return t || '0'; };
+  out.push(H(St('State equations'), note('Put a source v<sub>C</sub> in place of each capacitor and i<sub>L</sub> in place of each inductor, and solve the resistive circuit that is left (nodal). Then C·v<sub>C</sub>′ = i<sub>C</sub> and L·i<sub>L</sub>′ = v<sub>L</sub>:') + eqd(sto.map((p, i) => `${xs(p)}′ = ${p.t === 'C' ? fr('i<sub>C</sub>', sub(p.lab)) : fr('v<sub>L</sub>', sub(p.lab))} = ${row(A[i], b[i], i)}`).join('<br>')) + note('In matrix form x′ = A·x + b.')));
+  // energy coordinates: x·√C, x·√L. They balance the matrix (an RC or RL network becomes symmetric)
+  const w = sto.map(p => Math.sqrt(val(p))), Ab = A.map((r, i) => r.map((a, j) => a * w[i] / w[j])), sc = Math.max(...Ab.flat().map(Math.abs), 1e-300), xb = gauss(Ab.map(r => r.map(a => a / sc)), b.map((q, i) => -q * w[i] / sc)), L0 = eigs(Ab.map(r => r.map(a => a / sc)));
+  if (!xb || !L0 || xb.some(z => !isFinite(z)) || L0.some(z => cx.abs(z) < 1e-12)) return {html: out.join('') + err('One natural frequency is zero: part of the energy has nowhere to go (for example a capacitor with no path to discharge), so the circuit does not settle to a single final state. The <b>Time simulation</b> tab still shows how it moves.')};
+  const xi = xb.map((z, i) => z / w[i]).map((z, i) => Math.abs(z) < 1e-12 * Math.max(1e-12, ...xb.map((q, k) => Math.abs(q / w[k]))) ? 0 : z);
+  out.push(H(St('Final values'), note('As t → ∞ nothing changes any more, x′ = 0, so A·x(∞) = −b (C open and L short again):') + eqd(sto.map((p, i) => `${xs(p)}(∞) = <b>${unit(xi[i], u(p))}</b>`).join('<br>'))));
+  const As = Ab.map(r => r.map(a => a / sc)), R = modes(As, x0.map((x, i) => (x - xi[i]) * w[i])); if (!R) return {html: out.join('') + err('Some natural frequencies are so close to each other that no trustworthy formula can be written. The <b>Time simulation</b> tab shows the response.')};
+  let P = [I1]; R.G.forEach(g => { for (let m = 0; m < g.m; m++){ const q = P.concat([I0]); P.forEach((c, i) => { q[i + 1] = cx.sub(q[i + 1], cx.mul(c, cx.sc(g.s, sc))); }); P = q; } }); const pc = P.map(z => z[0]), sup = k => k > 1 ? `s<sup>${k}</sup>` : k ? 's' : '';
+  const grp = R.G.map((g, j) => ({j, s: g.s[0] * sc, w: g.s[1] * sc, m: g.m})).filter(g => g.w >= 0).sort((a, c) => c.s - a.s), nm = g => (g.w ? `${num(g.s)} ± j${num(g.w)}` : num(g.s)) + (g.m > 1 ? ` (×${g.m})` : ''), grows = grp.some(g => g.s > 1e-9 * sc);
+  out.push(H(St('Characteristic equation'), eqd(`det(sI − A) = ${pc.map((c, i) => i && !c ? '' : i ? sg(c) + ' ' + sup(n - i) : sup(n)).join('')} = 0`) + `<table class="t rt"><thead><tr><th>natural frequency s (1/s)</th><th>what it does</th></tr></thead><tbody>${grp.map(g => `<tr><td><b>${nm(g)}</b></td><td>${g.w ? `oscillates at ω = ${num(g.w)} rad/s (${unit(g.w / 2 / Math.PI, 'Hz')})${g.s < 0 ? `, dies out with τ = ${unit(-1 / g.s, 's')}` : ''}` : `${g.s < 0 ? 'dies out' : 'grows'} with τ = ${unit(Math.abs(1 / g.s), 's')}`}</td></tr>`).join('')}</tbody></table>` + (grows ? err('A natural frequency has a positive real part (dependent sources feed energy in): the response grows without limit.') : '')));
+  const ex = k => k ? `e<sup>${num(k)}t</sup>` : '', tp = p => p ? (p > 1 ? ` t<sup>${p}</sup>` : ' t') : '', lines = sto.map((p, i) => { let t = num(xi[i]); const big = Math.max(...R.K[i].flat().map(cx.abs), 1e-300); grp.forEach(g => { for (let q = 0; q < g.m; q++){ const z = R.K[i][g.j][q]; if (!z) continue; const f = sc ** q / w[i], tiny = Math.abs(z[0]) + Math.abs(z[1]) < 1e-9 * big; if (tiny) continue; if (!g.w) t += `${sg(z[0] * f)}${tp(q)} ${ex(g.s)}`; else { const B = 2 * z[0] * f, C = -2 * z[1] * f, sm = 1e-9 * (Math.abs(B) + Math.abs(C)); t += ` + ${tp(q)}${ex(g.s)}(${[Math.abs(B) > sm ? [B, `cos ${num(g.w)}t`] : 0, Math.abs(C) > sm ? [C, `sin ${num(g.w)}t`] : 0].filter(Boolean).map(([c, h], k) => sg(c, !k) + ' ' + h).join('')})`; } } }); return `${xs(p)}(t) = <b>${t}</b> ${u(p)}`; });
+  const fs = sto.map((_, i) => t => xi[i] + R.f(i, t * sc) / w[i]), slow = Math.min(...grp.map(g => Math.abs(g.s) > 1e-9 * sc ? Math.abs(g.s) : g.w / 6)), T = 6 / slow;
+  out.push(H(St('Constants from the initial conditions'), note(`Each response is its final value plus one term for every natural frequency${grp.some(g => g.m > 1) ? ' (an equal pair may bring t·e<sup>st</sup>)' : ''}. The ${n} constants of each line come from x(0) and the slopes x′(0), x″(0), … = A·x(0) + b and so on; in matrix form, from the eigenvectors of A. The slopes at the start:`) + eqd(sto.map((p, i) => `${xs(p)}′(0<sup>+</sup>) = ${unit(A[i].reduce((t, a, k) => t + a * x0[k], b[i]), u(p) + '/s')}`).join('<br>')) + note('The result was checked against the matrix exponential e<sup>At</sup>.')));
+  out.push(H(St('Response for t > 0'), eqd(lines.join('<br>')) + `<div class="eqvs">${['C', 'L'].map(k => { const L = sto.map((p, i) => ({p, i})).filter(q => q.p.t === k); return L.length ? `<div>${curves(L.map(({p, i}) => ({f: fs[i], u: u(p), lab: plain(p)})), T)}</div>` : ''; }).join('')}</div>`));
+  return {html: out.join(''), order: n, x0, xi, s: grp.map(g => ({s: g.s, w: g.w, m: g.m, txt: nm(g)})), ids: sto.map(p => p.id), T, at: t => sto.map((p, i) => ({id: p.id, v: fs[i](t), u: u(p), lab: plain(p)})), lines};
+}
+// the values at t = 0+: typed in, or from the DC steady state before; and x′ for given states
+function initial(D, sto, seeds){
+  const N0 = build(prune({parts: D.parts || [], wires: D.wires || []}, seeds)), R0 = ok(N0) ? mna(N0) : null, s0 = R0 ? storage(N0, R0) : [], hot = N0.el.some(e => e.t === 'V' || e.t === 'I'), assumed = [];
+  const x0 = sto.map(p => { const g = p.ic != null && String(p.ic).trim() !== '' ? parseVal(p.ic) : NaN; if (isFinite(g)) return g; const q = s0.find(r => r.s.id === p.id), v = q ? (p.t === 'C' ? q.v : q.i) : NaN; if (isFinite(v)) return v; if (!hot || (q && q.s.t === 'C' && (q.s.a == null || q.s.b == null))){ assumed.push(p); return 0; } return NaN; }), k = x0.findIndex(v => !isFinite(v));
+  return {x0, assumed, bad: k >= 0 ? sto[k] : null}; }
+const stateOf = (Na, sto, val) => (x, on) => { const M = variant(Na, q => { q.el = q.el.map(e => { const i = sto.findIndex(p => p.id === e.id); return i < 0 ? (on || !{V: 1, I: 1}[e.t] ? e : Object.assign(e, {val: 0})) : Object.assign(e, {t: sto[i].t === 'C' ? 'V' : 'I', val: x[i]}); }); }), R = mna(M); return R && sto.map(p => p.t === 'C' ? R.I[p.id] / val(p) : R.Vd[p.id] / val(p)); };
 // first or second order, then every later switching instant (a switch may change again at t₂)
 const first = X.transient;
 function transient(D, o = {}){
   const sto = (D.parts || []).filter(p => p.t === 'C' || p.t === 'L');
-  if (sto.length > 2 || (D.parts || []).some(p => p.t === 'XF')) return {html: err('This tab writes the formula x(t) for one or two capacitors / inductors. Combine series and parallel ones first (Series/Parallel tab with terminals a and b), or open the <b>Time simulation</b> tab, which takes any number of them.')};
+  if ((D.parts || []).some(p => p.t === 'XF')) return {html: err('With a transformer open the <b>Time simulation</b> tab: this one writes formulas for circuits of resistors, sources, capacitors and inductors.')};
+  if (sto.length > 12) return {html: err('A formula with more than 12 terms is not readable. Open the <b>Time simulation</b> tab, which takes any number of capacitors and inductors.')};
   if ((D.parts || []).some(p => (p.t === 'V' || p.t === 'I') && p.wf && p.wf !== 'dc')) return {html: err('A source here changes with time. Open the <b>Time simulation</b> tab, or set the source to constant.')};
-  const one = (d, op) => { if (sto.length === 2) return second(d, op); const r = first(d, op); if (isFinite(r.tau)){ const p = sto[0]; r.T = 5 * r.tau; r.at = t => [{id: p.id, v: r.xi + r.B * Math.exp(-t / r.tau), u: p.t === 'C' ? 'V' : 'A', lab: r.xs.replace(/<[^>]+>/g, '')}]; } return r; };
+  const one = (d, op) => { if (sto.length > 2) return nth(d, op); if (sto.length === 2) return second(d, op); const r = first(d, op); if (isFinite(r.tau)){ const p = sto[0]; r.T = 5 * r.tau; r.at = t => [{id: p.id, v: r.xi + r.B * Math.exp(-t / r.tau), u: p.t === 'C' ? 'V' : 'A', lab: r.xs.replace(/<[^>]+>/g, '')}]; } return r; };
   const r = one(D, o), t2 = p => p.t === 'SW' ? parseVal(p.t2) : NaN, times = [...new Set((D.parts || []).map(t2).filter(t => t > 0))].sort((a, b) => a - b);
   if (!times.length || !r.at) return r;
   let cur = toggle(D, p => p.tog), t0 = 0, last = r, html = r.html; const ph = [{t0: 0, r}];
@@ -294,6 +348,19 @@ function sourceTransform(N, o = {}){
     if (dn) continue;
     const c3 = ks.find(k => k !== pa && k !== pb && dg.get(k) === 3 && rs.filter(x => x.a === k || x.b === k).length === 3);
     if (c3 != null){ const [p, q, r] = rs.filter(x => x.a === c3 || x.b === c3), o = x => x.a === c3 ? x.b : x.a, s = p.R * q.R + q.R * r.R + r.R * p.R, Y = [mk(o(p), o(q), s / r.R), mk(o(q), o(r), s / p.R), mk(o(p), o(r), s / q.R)]; steps.push(`<b>Y → Δ</b>: ${[p, q, r].map(x => x.n).join(', ')} meet at one point. Each Δ side = (R<sub>1</sub>R<sub>2</sub> + R<sub>2</sub>R<sub>3</sub> + R<sub>3</sub>R<sub>1</sub>) ÷ the opposite resistance: ${Y.map(x => `${x.n} = <b>${unit(x.R, 'Ω')}</b>`).join(', ')}`); B = B.filter(x => x !== p && x !== q && x !== r).concat(Y); continue; }
+    // sources inside the bridge: move an ideal source through a node, then turn a star with sources into a mesh
+    const inner = ks.filter(k => k !== pa && k !== pb), touch = k => B.filter(x => x.a === k || x.b === k), out0 = (x, k) => x.b === k ? x : flip(x);
+    const iI = B.find(x => x.ty === 'p' && !isFinite(x.R));
+    if (iI){ // the same current sent along a path of other branches leaves every node's current balance unchanged
+      const from = new Map([[iI.b, null]]), qu = [iI.b]; while (qu.length && !from.has(iI.a)){ const u = qu.shift(); B.forEach(x => { if (x === iI || x.ty === 'p' && !isFinite(x.R)) return; const v = x.a === u ? x.b : x.b === u ? x.a : null; if (v != null && !from.has(v)){ from.set(v, {u, x}); qu.push(v); } }); }
+      if (from.has(iI.a)){ const add = [], nm = []; for (let v = iI.a; v !== iI.b;){ const {u, x} = from.get(v); add.push({a: v, b: u, ty: 'p', J: iI.J, R: Infinity, n: iI.n + '′'.repeat(add.length + 1)}); nm.push(x.n); v = u; }
+        steps.push(`<b>Move the current source</b> ${iI.n} = ${unit(Math.abs(iI.J), 'A')}: the same current sent across ${nm.join(', then ')} enters and leaves every node on the way, so nothing changes.`); B = B.filter(x => x !== iI).concat(add); continue; } }
+    const iv = B.find(x => x.ty === 's' && x.R === 0 && [x.a, x.b].some(k => inner.includes(k)));
+    if (iv){ const k = inner.includes(iv.b) ? iv.b : iv.a, e = out0(iv, k), oth = touch(k).filter(x => x !== iv).map(x => { const y = toS(out0(x, k)), V = (y.V || 0) - e.V; return {...y, b: e.a, V, ty: 's'}; });
+      steps.push(`<b>Move the voltage source</b> ${iv.n} = ${unit(Math.abs(iv.V), 'V')} through the node it feeds: it appears in series in every other branch of that node (${oth.map(x => `${x.n}: ${unit(x.V, 'V')}`).join(', ')}), and the node joins the other end.`); B = B.filter(x => x.a !== k && x.b !== k).concat(oth); continue; }
+    const st = inner.slice().sort((x, y) => dg.get(x) - dg.get(y))[0];
+    if (st != null){ const L = touch(st).map(x => toS(out0(x, st))), G = L.reduce((t, x) => t + 1 / x.R, 0), Y = []; L.forEach((x, i) => L.slice(i + 1).forEach(y => { const V = (x.V || 0) - (y.V || 0), R = x.R * y.R * G; Y.push({a: x.a, b: y.a, ty: Math.abs(V) > 1e-12 ? 's' : 'r', V: Math.abs(V) > 1e-12 ? V : 0, R, n: `<b>${nmk()}</b>`, of: [x.n, y.n]}); }));
+      steps.push(`<b>Star with sources → ${L.length === 3 ? 'Δ' : 'mesh'}</b>: ${L.map(x => x.n).join(', ')} meet at one point. Between two ends: R = R<sub>i</sub>·R<sub>j</sub>·(Σ 1/R) and V = V<sub>i</sub> ${MINUS} V<sub>j</sub>: ${Y.map(x => `${x.n} (${x.of.join(', ')}) = <b>${unit(x.R, 'Ω')}</b>${x.V ? ` with <b>${unit(x.V, 'V')}</b>` : ''}`).join(', ')}`); B = B.filter(x => x.a !== st && x.b !== st).concat(Y); continue; }
     break;
   }
   out.push(H(`Reducing the circuit toward ${ld ? sub(ld.lab) : 'a–b'}`, steps.length ? `<ol class="stl">${steps.map(s => `<li>${s}</li>`).join('')}</ol>` : note('Nothing to combine.')));

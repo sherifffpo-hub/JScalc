@@ -46,15 +46,16 @@ function cost(t, local){
   if (/\*/.test(t)) c += 3;                                  // usually a misread x
   const words = (t.match(/[a-z]{2,}/gi) || []).filter(w => !FN.some(f => w.toLowerCase().includes(f)));
   c += words.length * 6;
-  if (/[^0-9a-zA-Z+\-*/^=().,'√π<>≤≥×÷·∫Σ∞θαβγδελμρστφψωΩΔ]/.test(t)) c += 8;
+  if (/[^0-9a-zA-Z+\-*/^=().,'√π<>≤≥≠±∂×÷·∫Σ∞θαβγδελμρστφψωΩΔ]/.test(t)) c += 8;
   if (/[A-Z]/.test(t) && /[a-z]/.test(t.replace(/sin|cos|tan|log|ln|sqrt|exp|abs|pi/g, ''))) c += 4; // mixed case: rare
   if (local && t === local) c -= 2;
   if (/^[=+*/^)]|[=+\-*/^(]$/.test(t)) c += 10;
   return c;
 }
+const RELS = /<=|>=|[=<>≤≥≠]/;
 function parses(t){
   if (isBool(t)) return true;
-  try{ t.split('=').forEach(side => { if (!side) throw 0; M().parse(toMath(side)); }); return (t.match(/=/g) || []).length <= 1; }catch(e){ return false; }
+  try{ const S = t.split(RELS); S.forEach(side => { if (!side) throw 0; M().parse(toMath(side.replace(/±/g, '+').replace(/^\+/, ''))); }); return (t.replace(/[<>]=/g, '<').match(/=/g) || []).length <= (/[<>≤≥≠]/.test(t) ? 0 : 1) && S.length < 4; }catch(e){ return false; }
 }
 // pick the best reading: one request per run of same-level symbols (baseline / exponent), then the best combination
 R.read = async (blk) => {
@@ -94,7 +95,7 @@ R._merge = merge;
 /* ---------------- maths text ---------------- */
 // implicit multiplication the way people write it: 2x, 3(x+1), xy, x(x+1), (x+1)(x-1), 2sin(x)
 function toMath(s){
-  s = String(s).replace(/−/g, '-').replace(/[×·]/g, '*').replace(/∞/g, 'Infinity')
+  s = String(s).replace(/\b(sin|cos|tan|sec|csc|cot|ln|log)(\d*[a-z])(?![a-z(])/g, '$1($2)').replace(/−/g, '-').replace(/[×·]/g, '*').replace(/∞/g, 'Infinity')
     .replace(/(sin|cos|tan|sec|csc|cot|ln|log)([θαβγδλμφψωπ])/g, '$1($2)').replace(/([\da-zA-Z)θαβγδελμρστφψωΩΔπ])(?=[θαβγδελμρστφψωΩΔπ√])/g, (m, c, i, t) => /(?:^|[^a-z])(?:sin|cos|tan|sec|csc|cot|ln|log)$/.test(t.slice(0, i + 1)) ? c : c + '*').replace(/([θαβγδελμρστφψωΩΔπ])(?=[\da-zA-Z(])/g, '$1*').replace(/÷/g, '/').replace(/π/g, 'pi').replace(/√\s*\(/g, 'sqrt(').replace(/√([\wθαβγδελμρστφψωΩΔ]+)/g, 'sqrt($1)').replace(/\bln\(/g, 'log(');
   // split letter runs that are not function names: "xy" → "x*y"
   s = s.replace(/[a-z]{2,}/gi, w => { let out = '', i = 0; while (i < w.length){ const f = FN.find(q => w.slice(i).toLowerCase().startsWith(q)); if (f){ out += (out ? '*' : '') + w.substr(i, f.length); i += f.length; } else { out += (out ? '*' : '') + w[i]; i++; } } return out; });
@@ -105,7 +106,7 @@ function toMath(s){
 R.toMath = toMath;
 const pretty = s => String(s).replace(/(\w+|\([^()]*\))\^\(1\/2\)/g, '√$1').replace(/\*(\w+|\([^()]*\))\^\(-1\/2\)/g, '/√$1').replace(/(\w+|\([^()]*\))\^\(-1\/2\)/g, '1/√$1').replace(/\bpi\b/g, 'π').replace(/\bInfinity\b/g, '∞').replace(/\blog\(/g, 'ln(').replace(/\s*\*\s*/g, '·').replace(/(?<![√\d]\d*)(\d+)·([a-zπ(])/gi, '$1$2').replace(/-/g, '−').replace(/\^\(([^()]+)\)/g, '<sup>$1</sup>').replace(/\^(−?[\w.]+)/g, '<sup>$1</sup>').replace(/sqrt/g, '√').replace(/\bpi\b/g, 'π');
 R.pretty = pretty;
-const vars = t => { const s = new Set(); try{ t.split('=').forEach(side => M().parse(toMath(side)).traverse((n, path, parent) => { if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && !['pi', 'e', 'i', 'Infinity'].includes(n.name)) s.add(n.name); })); }catch(e){} return [...s].sort(); };
+const vars = t => { const s = new Set(); try{ t.split(RELS).forEach(side => M().parse(toMath(side)).traverse((n, path, parent) => { if (n.isSymbolNode && !(parent && parent.isFunctionNode && path === 'fn') && !['pi', 'e', 'i', 'Infinity'].includes(n.name)) s.add(n.name); })); }catch(e){} return [...s].sort(); };
 R.vars = vars;
 // electrical symbols carry their unit in the answer: V/v → V, I/i₁ → A, R → Ω, P → W
 const UNIT = n => /^[Vv](_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'V' : /^(I(_?[A-Za-z0-9]{1,4})?|i_?[A-Za-z0-9]{1,4})$/.test(n) ? 'A' : /^R(_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'Ω' : /^P(_?[A-Za-z0-9]{1,4})?$/.test(n) ? 'W' : '';
@@ -169,6 +170,14 @@ function msteps(eq){
   const last = st[st.length - 1].newEquation.ascii().replace(/\s+/g, '');
   return {steps: out, done: /^[a-z]=(\[.*\]|-?[\d./]+)$/.test(last)};
 }
+const NOWAY = () => `<b>${EC.NOWAY || ''}</b>`;
+function inequality(t){
+  const r = EC.ineq.solve(t.split(/(<=|>=|[<>≤≥≠])/).map((q, i) => i % 2 ? q : toMath(q)).join(' ')); if (!r.v) return {kind: 'check', head: r.check ? '<b>True ✓</b>' : '<b>False ✗</b>', steps: r.steps};
+  return {kind: 'inequality', v: r.v, set: r.set, none: r.none, head: `<b>${r.text}</b>`, steps: [...r.steps, r.svg, r.none ? NOWAY() : ''].filter(Boolean), write: [r.none ? 'no solution' : r.text]};
+}
+// one line with ±: both signs worked out
+function both(t){ const m = t.match(/^([a-z])=(.+)$/), L = ['+', '-'].map(s => { const e = toMath((m ? m[2] : t).replace(/±/g, s).replace(/^\+/, '')), x = quiet(() => NER()(`simplify(${e})`).toString()); return [s, x, quiet(() => decimal(x))]; }); if (L.some(q => q[1] == null)) throw new Error('Could not work out both signs.');
+  const nm = m ? m[1] + ' = ' : ''; return {kind: 'expr', head: L.map(q => `<b>${nm}${pretty(q[1])}</b>`).join(' or '), steps: L.map(q => `With ${q[0] === '+' ? '+' : '−'}: ${nm}${pretty(q[1])}${q[2] && q[2] !== q[1] ? ` ≈ ${q[2]}` : ''}`), write: L.map(q => nm + q[1])}; }
 function solveOne(t, v){
   const ner = NER(), eq = t.split('=').map(toMath).join('='), steps = [];
   const sol = quiet(() => ner.solve(eq, v));
@@ -177,6 +186,11 @@ function solveOne(t, v){
   let ans = sol ? list(sol.toString()).filter(s => !/unsolved/.test(s)).map(a => /_n/.test(a) ? (quiet(() => ner(a).sub('_n', '0').toString()) || a) : a) : [];
   ans = [...new Set(ans)].sort((p, q) => (+decimal(p) || 0) - (+decimal(q) || 0));
   const real = ans.filter(a => !/\bi\b/.test(a.replace(/pi|sin|exp/g, ''))), cplx = ans.filter(a => !real.includes(a));
+  // sin, cos, tan of the unknown only: every root is one of a few plus n periods
+  if (EC.ineq && /sin|cos|tan|sec|csc|cot/.test(eq)){ let g = null; try { const [a, b] = eq.split('='); g = EC.ineq.general(a, b, v); } catch (e){}
+    if (g && g.none) return {kind: 'equation', v, ans: [], complex: [], none: true, head: '<b>no real solution</b>', steps: [...g.steps, NOWAY()], write: []};
+    if (g && g.all) return {kind: 'equation', v, ans: [], complex: [], head: '<b>true for every value</b>', steps: g.steps, write: []};
+    if (g) return {kind: 'equation', v, ans: g.ans, periodic: true, complex: [], head: g.fam.map(q => `<b>${v} = ${q.t}</b>`).join(' or '), steps: g.steps, write: g.fam.map(q => `${v} = ${q.t}`)}; }
   const ms = msteps(t.replace(/\s+/g, ''));
   let ok = ms && ms.done;
   if (ok) steps.push(...ms.steps);
@@ -335,6 +349,11 @@ function calculus(t0){
     const v = m[1], e = toMath(m[2].replace(/=$/, '')), d = quiet(() => NER()(`diff(${e},${v})`).toString()); if (d == null) throw new Error('Could not differentiate this.');
     return {kind: 'calc', head: `<b>d/d${v} = ${pretty(d)}</b>`, steps: [`Differentiate term by term: d/d${v} [${pretty(e)}]`, `= <b>${pretty(d)}</b>`], write: [`= ${d}`]};
   }
+  if ((m = t.match(/^\(?∂\/\(?∂([a-zθφαβωτ])\)*(.+)$/))){ // a partial derivative: the other letters stay constant
+    const v = m[1], body = m[2].replace(/=$/, ''), e = toMath(bal(body) ? body : body.replace(/\)$/, '')), d = quiet(() => NER()(`diff(${e},${v})`).toString()); if (d == null) throw new Error('Could not differentiate this.');
+    const o = vars(e).filter(q => q !== v);
+    return {kind: 'calc', head: `<b>∂/∂${v} = ${pretty(d)}</b>`, steps: [`Differentiate [${pretty(e)}] with respect to ${v}${o.length ? `, holding ${o.join(', ')} constant` : ''}`, `= <b>${pretty(d)}</b>`, ...o.slice(0, 2).map(q => { const x = quiet(() => NER()(`diff(${e},${q})`).toString()); return x == null ? '' : `For comparison ∂/∂${q} = ${pretty(x)}`; }).filter(Boolean)], write: [`= ${d}`]};
+  }
   if (src[0] === '∫') return integral(src.slice(1));
   if (src[0] === 'Σ' || src[0] === '∑') return sum(src.slice(1));
   return null;
@@ -342,7 +361,7 @@ function calculus(t0){
 const bal = s => { let d = 0; for (const c of s){ if (c === '(') d++; if (c === ')' && --d < 0) return false; } return !d; };
 
 // what goes on the page: 2*x → 2x, pi → π
-const page = s => String(s).replace(/(\d)\*(?=[a-zπ(])/gi, '$1').replace(/\*/g, '·').replace(/pi(?![a-z])/g, 'π');
+const page = s => String(s).replace(/\b(\w+)\^\(1\/2\)/g, '√$1').replace(/(\d)\*(?=[a-zπ(])/gi, '$1').replace(/\*/g, '·').replace(/pi(?![a-z])/g, 'π');
 R.work = text => { const w = work(text); if (w && w.write) w.write = w.write.map(page); return w; };
 const work = text => {
   const t = String(text).replace(/\s+/g, '');
@@ -352,6 +371,8 @@ const work = text => {
   if (/[∫Σ]/.test(t)) throw new Error('Write the integral or the sum on a line of its own.');
   let m;
   if ((m = t.match(/^(?:y|f\(x\))=(.+)$/)) && vars(m[1]).every(v => v === 'x') && vars(m[1]).length) return study(m[1]);
+  if (/[<>≤≥≠]/.test(t)) return inequality(t);
+  if (/±/.test(t)) return both(t);
   if (t.includes('=')){
     const vs = vars(t);
     if (!vs.length){ const [a, b] = t.split('=').map(s => M().evaluate(toMath(s))); const ok = Math.abs(a - b) < 1e-9 * (1 + Math.abs(a)); return {kind: 'check', head: ok ? '<b>True ✓</b>' : '<b>False ✗</b>', steps: [`Left = ${num(a)}, right = ${num(b)}`]}; }
@@ -361,5 +382,5 @@ const work = text => {
   return expression(t);
 };
 // is a reading worth a suggestion card?
-R.mathy = t => { t = String(t || '').replace(/\s+/g, ''); if (t.length < 2) return false; if (/^\(?d\/\(?d[a-zθφαβωτ]/.test(t) || /^∫.+d[a-zθφαβωτ]/.test(t) || /^Σ_/.test(t)) return true; if (isBool(t)) return /[+']/.test(t) || /=/.test(t); return parses(t) && (/[=+\-*/^×÷·√]/.test(t) || /^(d\/d|∫)/.test(t) || /[a-z]\(/.test(t)); };
+R.mathy = t => { t = String(t || '').replace(/\s+/g, ''); if (t.length < 2) return false; if (/^\(?[d∂]\/\(?[d∂][a-zθφαβωτ]/.test(t) || /^∫.+d[a-zθφαβωτ]/.test(t) || /^Σ_/.test(t)) return true; if (isBool(t)) return /[+']/.test(t) || /=/.test(t); return parses(t) && (/[=+\-*/^×÷·√<>≤≥≠±]/.test(t) || /^(d\/d|∫)/.test(t) || /[a-z]\(/.test(t)); };
 })();

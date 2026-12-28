@@ -214,7 +214,9 @@ CI.check = check;
 const INT = '∫';
 const pw = s => String(s).replace(/\^\(([-\d/.]+)\)/g, '<sup>$1</sup>').replace(/\^(-?\d+(?:\.\d+)?)/g, '<sup>$1</sup>').replace(/<sup>-(\d+)/g, '<sup>−$1');
 const eq = s => pw(String(s)).replace(/\*/g, '·');
-const S1 = (t, ...l) => [t, l.filter(x => x != null && x !== '').map(eq)];
+// written so that it reads one way only: 2/3x → (2/3)x, du/1/3 → du/(1/3), "+ -1/3" → "− 1/3", "- -1" → "+ 1"
+const plainer = t => typeof t !== 'string' ? t : t.replace(/(^|[^\d.)\]A-Za-z\/>])([−-]?)(\d+\/\d+)(?=[A-Za-z(√])/g, (m, a, sg, q) => `${a}${sg}(${q})`).replace(/([A-Za-z)>])\/(-?\d+\/\d+)(?![\d(])/g, '$1/($2)').replace(/\+ [−-]\s?(?=[\d(A-Za-z])/g, '− ').replace(/ - -\s?(?=[\d(A-Za-z])/g, ' + ').replace(/ [+−-] 0(?=[)\]]|$| = )/g, '').replace(/ - /g, ' − ');
+const S1 = (t, ...l) => [plainer(t), l.filter(x => x != null && x !== '').map(eq).map(plainer)];
 const unwrap = n => n && n.type === 'ParenthesisNode' ? unwrap(n.content) : n;
 const fail = m => { const e = new Error(m); e.unknown = true; throw e; };
 
@@ -850,13 +852,65 @@ function gather(n0, trig){
 const FUN = new Set(['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'ln', 'log', 'sqrt', 'abs', 'atan', 'asin', 'acos', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'erf', 'cbrt', 'exp']);
 
 /* ---------- the public calls ---------- */
+/* ---------- integrals that provably have no elementary antiderivative ----------
+   never(f, v) → the reason as text, or null when nothing is proved (then only this program is at its limit). Liouville's theorem
+   for e^p, sin p, cos p and √P with polynomials, Chebyshev's theorem for x^m (a + b x^n)^p, and a few classical ones. */
+const NOWAY = 'even scientists can’t solve it, you want me to!';
+const isInt = x => Math.abs(x - Math.round(x)) < 1e-9, pD = c => c.length > 1 ? c.slice(1).map((a, i) => a * (i + 1)) : [0];
+// does M·h = q have a solution? least squares through elimination on polynomial coefficients
+function solvable(cols, q){ const n = Math.max(q.length, ...cols.map(c => c.length)), A = Array.from({length: n}, (_, i) => cols.map(c => c[i] || 0).concat(q[i] || 0)); let r = 0; const m = cols.length; for (let c = 0; c < m && r < n; c++){ let p = r; for (let i = r; i < n; i++) if (Math.abs(A[i][c]) > Math.abs(A[p][c])) p = i; if (Math.abs(A[p][c]) < 1e-10) continue; [A[p], A[r]] = [A[r], A[p]]; for (let i = 0; i < n; i++) if (i !== r){ const k = A[i][c] / A[r][c]; for (let j = c; j <= m; j++) A[i][j] -= k * A[r][j]; } r++; } return A.slice(r).every(z => Math.abs(z[m]) < 1e-9); }
+const chebyshev = (m, n, p) => !isInt(p) && !isInt((m + 1) / n) && !isInt((m + 1) / n + p);
+function never(f, v){
+  let n; try { n = unwrap(simp(f)); } catch (e){ n = unwrap(f); }
+  let fs = []; const take = (q, e) => { q = unwrap(q); if (!hasV(q, v)) return; if (q.type === 'OperatorNode' && q.fn === 'multiply') q.args.forEach(z => take(z, e)); else if (q.type === 'OperatorNode' && q.fn === 'divide'){ take(q.args[0], e); take(q.args[1], -e); } else if (q.type === 'OperatorNode' && q.fn === 'unaryMinus') take(q.args[0], e); else if (q.type === 'OperatorNode' && q.fn === 'pow' && !hasV(q.args[1], v) && numOf(q.args[1]) != null) take(q.args[0], e * numOf(q.args[1])); else if (q.type === 'FunctionNode' && q.name === 'sqrt') take(q.args[0], e / 2); else if (q.type === 'FunctionNode' && q.name === 'cbrt') take(q.args[0], e / 3); else { const k = show(q), h = fs.find(z => z.k === k); if (h) h.e += e; else fs.push({k, q, e}); } }; take(n, 1); fs = fs.filter(z => Math.abs(z.e) > 1e-12); if (!fs.length) return null;
+  const P = fs.map(z => ({...z, c: poly(z.q, v)})), pure = P.filter(z => z.c), oth = P.filter(z => !z.c), isF = (z, names) => z.q.type === 'FunctionNode' && names.includes(z.q.name), arg = z => unwrap(z.q.args[0]), isX = z => z.c && z.c.length === 2 && !z.c[0], whole = z => isInt(z.e) && z.e > 0;
+  const expo = z => z.q.type === 'OperatorNode' && z.q.fn === 'pow' && unwrap(z.q.args[0]).name === 'e' ? unwrap(z.q.args[1]) : null, rootTxt = 'Liouville’s theorem: an elementary answer would have to be ';
+  const prod = L => L.reduce((a, z) => { let r = a; for (let i = 0; i < Math.round(z.e); i++) r = pMul(r, z.c); return r; }, [1]);
+  if (!oth.length){ // roots of polynomials only
+    const X = pure.find(isX), rest = pure.filter(z => z !== X), rt = rest.filter(z => !isInt(z.e)); if (rest.length === 1 && rt.length === 1){ const c = rest[0].c, nz = c.map((a, i) => Math.abs(a) > 1e-13 ? i : -1).filter(i => i >= 0); if (nz.length === 2 && nz[0] === 0){ const m = X ? X.e : 0; if (chebyshev(m, nz[1], rest[0].e)) return `Chebyshev’s theorem: ${INT} ${v}^m (a + b·${v}^n)^p d${v} is elementary only when p, (m+1)/n or (m+1)/n + p is a whole number. Here m = ${fnum(m)}, n = ${nz[1]}, p = ${fnum(rest[0].e)}: none of them is.`; return null; } }
+    if (rt.length === 1 && Math.abs(Math.abs(rt[0].e) - .5) < 1e-9 && pure.every(z => z === rt[0] || whole(z))){ const Pc = trim(rt[0].c), d = pdeg(Pc); if (d < 3) return null; const R = roots(Pc); for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) if (cabs(csub(R[i], R[j])) < 1e-5) return null; const q = pMul(prod(pure.filter(z => z !== rt[0])), rt[0].e > 0 ? Pc : [1]), g = Math.floor((d - 1) / 2);
+      if (pdeg(q) <= g - 1) return `${rootTxt}built from √(${polyText(Pc, v)}) itself, and this is an elliptic (or hyperelliptic) integral of the first kind, which never is.`;
+      if (d % 2){ const k = Math.max(0, pdeg(q) - d + 1), cols = Array.from({length: k + 1}, (_, i) => { const h = new Array(i).fill(0).concat(1); return pAdd(pMul(pD(h), Pc), pMul(h, pD(Pc)).map(a => a / 2)); }); if (!solvable(cols, q)) return `${rootTxt}h(${v})·√(${polyText(Pc, v)}) with a polynomial h, and no polynomial h fits. It is an elliptic integral.`; } }
+    return null; }
+  if (oth.length === 1 && Math.abs(oth[0].e - 1) < 1e-9 && pure.every(whole)){ // polynomial · e^p, sin p, cos p
+    const z = oth[0], ex = expo(z), tr = isF(z, ['sin', 'cos']) || isF(z, ['exp']), p = ex ? poly(ex, v) : tr ? poly(arg(z), v) : null; if (p && pdeg(p) >= 2){ const q = prod(pure), dp = pD(trim(p)), k = pdeg(q) - pdeg(dp), H = i => new Array(i).fill(0).concat(1); if (ex || isF(z, ['exp'])){ if (k < 0 || !solvable(Array.from({length: k + 1}, (_, i) => pAdd(pD(H(i)), pMul(dp, H(i)))), q)) return `${rootTxt}h(${v})·e^(${polyText(p, v)}) with h′ + p′h = ${polyText(q, v)}, and no polynomial h does that.`; return null; }
+      const N = pdeg(dp) + Math.max(k, 0) + pdeg(q) + 3, pad = (c, s) => { const r = new Array(2 * N).fill(0); c.forEach((a, i) => { r[i + s * N] = a; }); return r; }, sum = (a, b) => a.map((x, i) => x + b[i]), cols = []; for (let i = 0; i <= Math.max(k, 0) + 1; i++){ cols.push(sum(pad(pD(H(i)), 0), pad(pMul(dp, H(i)), 1)), sum(pad(pMul(dp, H(i)).map(a => -a), 0), pad(pD(H(i)), 1))); } if (!solvable(cols, pad(q, 0))) return `${rootTxt}A(${v})·sin p + B(${v})·cos p with polynomials A and B and p = ${polyText(p, v)}, and no such pair fits.`; return null; } }
+  // powers of sin and cos of one angle: u = sin gives Chebyshev's form
+  if (!pure.length && oth.every(z => isF(z, ['sin', 'cos']))){ const L = oth.map(z => linArg(arg(z), v)); if (L.every(q => q && q.a && show(q.node) === show(L[0].node))){ const a = (oth.find(z => z.q.name === 'sin') || {e: 0}).e, b = (oth.find(z => z.q.name === 'cos') || {e: 0}).e; if (chebyshev(a, 2, (b - 1) / 2) && !isInt((b - 1) / 2)) return `With u = sin(${show(L[0].node)}) this is ${INT} u^${fnum(a)} (1 − u²)^(${fnum((b - 1) / 2)}) du, and by Chebyshev’s theorem that is not elementary (it is an elliptic or hypergeometric integral).`; return null; } }
+  // classical ones, up to a linear change of the variable
+  const K1 = 'This is a classical integral that Liouville’s theorem rules out', lin = q => { const L = linArg(q, v); return L && L.a ? L : null; }, F0 = oth[0], one = oth.length === 1 && Math.abs(F0.e - 1) < 1e-9;
+  if (one && !pure.length){ const q = F0.q; if (q.type === 'OperatorNode' && q.fn === 'pow' && show(q.args[0]) === v && show(q.args[1]) === v) return `${K1}: ${v}^${v} = e^(${v} ln ${v}), and no elementary function has it as its derivative.`; const g = expo(F0) || (q.type === 'FunctionNode' ? arg(F0) : null), inner = g && g.type === 'FunctionNode' && ['sin', 'cos'].includes(g.name) && lin(g.args[0]); if (inner && (expo(F0) || ['sin', 'cos', 'exp'].includes(q.name))) return `${K1} (its value over a period is a Bessel function).`; if (inner && q.name === 'ln') return `${K1} (it leads to Clausen’s function).`;
+    // √(1 + k sin²): elliptic of the second kind
+  }
+  if (Math.abs(Math.abs(oth[0].e) - .5) < 1e-9 && oth.length === 1 && !pure.length && F0.q.type === 'OperatorNode' && F0.q.fn === 'add'){ const t = F0.q.args.map(unwrap), k = t.find(z => numOf(z) != null), w = t.find(z => hasV(z, v)), g = w && (factorsOf(w).filter(z => hasV(z, v))), c = g && g.length === 1 && g[0].type === 'OperatorNode' && g[0].fn === 'pow' && numOf(g[0].args[1]) === 2 && unwrap(g[0].args[0]); if (k && numOf(k) > 0 && c && c.type === 'FunctionNode' && ['sin', 'cos'].includes(c.name) && lin(c.args[0])){ const kv = numOf(k), a = evalu(w, v, c.name === 'sin' ? (Math.PI / 2 - lin(c.args[0]).b) / lin(c.args[0]).a : -lin(c.args[0]).b / lin(c.args[0]).a); if (Math.abs(a + kv) > 1e-9) return 'It is an elliptic integral, the kind met in the arc length of an ellipse, and those are never elementary.'; } }
+  if (one && pure.length === 1 && isX(pure[0])){ const e = pure[0].e, q = F0.q, L = q.type === 'FunctionNode' && lin(q.args[0]); if (e === 1 && L && !L.b && ['tan', 'cot', 'tanh', 'coth'].includes(q.name) || e === -1 && L && !L.b && ['asin', 'atan'].includes(q.name)) return `${K1} (it leads to the dilogarithm Li₂).`; if (e === -1 && q.name === 'ln' && L && L.b) return `${K1}: it is the dilogarithm Li₂.`; }
+  if (oth.length === 1 && Math.abs(F0.e + 1) < 1e-9 && pure.length === 1 && isX(pure[0]) && pure[0].e === 1 && isF(F0, ['sin', 'cos', 'sinh', 'cosh']) && lin(arg(F0))) return `${K1} (it leads to the dilogarithm Li₂).`;
+  return null;
+}
+CI.never = (src, v = 'x') => { try { return never(src && src.type ? src : parse(src, v), v); } catch (e){ return null; } };
+// the first terms of the power series, integrated: an answer that always can be given near 0
+// Taylor coefficients at 0 with truncated power series; null when a piece is outside the list
+const tayl = (n, v, N) => { const zero = () => Array(N).fill(0), con = c => { const a = zero(); a[0] = c; return a; }, mul = (a, b) => { const c = zero(); for (let i = 0; i < N; i++) if (a[i]) for (let j = 0; i + j < N; j++) c[i + j] += a[i] * b[j]; return c; }, div = (a, b) => { if (!b[0]){ if (a[0] || !b.some(x => x)) return null; const k = b.findIndex(x => x); if (k < 1 || k > 4 || a.slice(0, k).some(x => Math.abs(x) > 1e-14)) return null; const cut = x => [...x.slice(k), ...Array(k).fill(0)]; return div(cut(a), cut(b)); } const c = zero(); for (let i = 0; i < N; i++){ let t = a[i]; for (let j = 1; j <= i; j++) t -= b[j] * c[i - j]; c[i] = t / b[0]; } return c; };
+  const powr = (a, p) => { if (Number.isInteger(p) && p >= 0 && p < 40){ let r = con(1); for (let i = 0; i < p; i++) r = mul(r, a); return r; } if (!(a[0] > 0)) return null; const c = zero(); c[0] = a[0] ** p; for (let i = 1; i < N; i++){ let t = 0; for (let j = 1; j <= i; j++) t += (p * j - (i - j)) * a[j] * c[i - j]; c[i] = t / (i * a[0]); } return c; };
+  const ex = a => { const c = zero(); c[0] = Math.exp(a[0]); for (let i = 1; i < N; i++){ let t = 0; for (let j = 1; j <= i; j++) t += j * a[j] * c[i - j]; c[i] = t / i; } return c; }, sc = (a, h) => { const S = zero(), C = zero(); S[0] = h ? Math.sinh(a[0]) : Math.sin(a[0]); C[0] = h ? Math.cosh(a[0]) : Math.cos(a[0]); for (let i = 1; i < N; i++){ let t = 0, u = 0; for (let j = 1; j <= i; j++){ t += j * a[j] * C[i - j]; u += j * a[j] * S[i - j]; } S[i] = t / i; C[i] = (h ? u : -u) / i; } return [S, C]; };
+  const ln = a => { if (!(a[0] > 0)) return null; const d = div(a.map((x, i) => i + 1 < N ? (i + 1) * a[i + 1] : 0), a), c = zero(); c[0] = Math.log(a[0]); for (let i = 1; i < N; i++) c[i] = d[i - 1] / i; return c; };
+  const go = q => { if (q.type === 'ParenthesisNode') return go(q.content); if (!hasV(q, v)){ const c = evalu(q, v, 0); return isFinite(c) ? con(c) : null; } if (q.type === 'SymbolNode'){ const a = zero(); a[1] = 1; return a; } const A = (q.args || []).map(go); if (!A.length || A.some(x => !x)) return null; const [a, b] = A;
+    if (q.type === 'OperatorNode') switch (q.fn){ case 'add': return a.map((x, i) => x + b[i]); case 'subtract': return a.map((x, i) => x - b[i]); case 'unaryMinus': return a.map(x => -x); case 'multiply': return mul(a, b); case 'divide': return div(a, b); case 'pow': if (!hasV(q.args[1], v)) return powr(a, b[0]); { const l = ln(a); return l && ex(mul(b, l)); } default: return null; }
+    if (q.type !== 'FunctionNode' || A.length !== 1) return null;
+    switch (q.name || (q.fn && q.fn.name)){ case 'sqrt': return powr(a, .5); case 'cbrt': return powr(a, 1 / 3); case 'exp': return ex(a); case 'ln': case 'log': return ln(a); case 'sin': return sc(a)[0]; case 'cos': return sc(a)[1]; case 'tan': { const [S, C] = sc(a); return div(S, C); } case 'sinh': return sc(a, 1)[0]; case 'cosh': return sc(a, 1)[1]; default: return null; } };
+  try { return go(n); } catch (e){ return null; } };
+function series(f, v, terms = 4){ const L = [], T = tayl(f, v, 18); if (T){ T.slice(0, 14).forEach((y, i) => { if (L.length < terms && Math.abs(y) > 1e-12){ const c = y / (i + 1), r = rat(c); L.push([r && r[1] < 1e6 ? r : null, c, i + 1]); } }); return L.length ? wr(L, v) : null; } let d = f, k = 1, end = Date.now() + 700; for (let i = 0; i < 14 && L.length < terms && Date.now() < end; i++){ const y = evalu(d, v, 0); if (!isFinite(y)) return null; if (Math.abs(y) > 1e-12){ const c = y / k / (i + 1), r = rat(c); L.push([r && r[1] < 1e6 ? r : null, c, i + 1]); } try { d = simp(deriv(d, v)); } catch (e){ return null; } k *= i + 1; } return L.length ? wr(L, v) : null; }
+function wr(L, v){
+  return L.map(([r, c, p], j) => `${c < 0 ? (j ? ' − ' : '−') : j ? ' + ' : ''}${(a => p && a === '1' ? '' : a.includes('/') ? `(${a})` : a)(r ? fnum(Math.abs(r[0] / r[1])).length < 14 && r[1] !== 1 ? `${Math.abs(r[0])}/${r[1]}` : String(Math.abs(r[0] / r[1])) : String(+Math.abs(c).toPrecision(6)))}${v}${p > 1 ? '^' + p : ''}`).join('') + ' + …'; }
+CI.series = (src, v = 'x', t) => { try { return series(src && src.type ? src : parse(src, v), v, t); } catch (e){ return null; } };
+
 // an antiderivative of src in v, with its working; throws a plain-language error when the rules cannot do it
 CI.antiderivative = (src, v) => {
   v = v && /^[A-Za-z_]\w*$/.test(String(v)) ? String(v) : 'x';
   const f = src && src.type ? src : parse(src, v);
   let R;
   try { R = integ(f, v, {d: 0, rw: 0}); if (!check(R.F, f, v)) R = algebra(f, v) || R; }
-  catch (e){ R = algebra(f, v); if (!R) throw e.unknown ? new Error(e.message.replace(/^\(|\)$/g, '')) : e; }
+  catch (e){ R = algebra(f, v); if (!R){ const why = never(f, v); if (why){ const t = series(f, v), x = new Error(`${INT} ${show(f)} d${v}: ${NOWAY} No formula made of ordinary functions exists for it. ${why}${t ? ` Near 0 it is ${t} + C.` : ''} With two limits it still has a value: use the definite integral.`); Object.assign(x, {never: why, series: t}); throw x; } throw e.unknown ? new Error(e.message.replace(/^\(|\)$/g, '')) : e; } }
   let F = R.F;
   for (const z of [() => simp(F), () => gather(F), () => gather(simp(F)), () => gather(clean(F))]) try { const s = z(); if (raw(s).length <= raw(F).length && check(s, f, v)) F = s; } catch (e){}
   if (!check(F, f, v)) throw new Error(`The rules found ${show(F)}, but differentiating that does not give ${show(f)} again, so it is not shown as an answer.`);
@@ -886,8 +940,15 @@ CI.numeric = (src, v, a, b, n, method) => {
   if (!(b > a)) throw new Error('The upper limit must be greater than the lower one.');
   if (method === 'simpson' && n % 2) throw new Error('Simpson’s rule needs an even number of parts. Use n = ' + (n + 1) + ' or ' + (n - 1) + '.');
   const h = (b - a) / n, x = Array.from({length: n + 1}, (_, i) => a + i * h), fx = x.map(F);
-  if (fx.some(y => !isFinite(y))) throw new Error('The function has no value at one of the partition points, so this sum cannot be formed. Move the interval so it stays inside the domain.');
-  const mid = Array.from({length: n}, (_, i) => (x[i] + x[i + 1]) / 2), fm = mid.map(F);
+  // a partition point without a value: not needed by this sum, or a hole with a limit, or an end where f is infinite
+  const need = i => method === 'mid' ? false : method === 'left' ? i < n : method === 'right' ? i > 0 : true, gaps = [], had = (CI.METHODS.find(m => m[0] === method) || [])[1];
+  for (let i = 0; i <= n; i++) if (need(i) && !isFinite(fx[i])){
+    const at = s => { const L = [1e-3, 5e-4, 2.5e-4].map(d => F(x[i] + s * d * h)); if (!L.every(isFinite)) return Math.abs(F(x[i] + s * 1e-9 * h)) > 1e3 ? Infinity : NaN; const g = 2 * L[2] - L[1], q = 2 * L[1] - L[0]; return Math.abs(g - q) < 1e-5 * Math.max(1, Math.abs(g)) ? (8 * L[2] - 6 * L[1] + L[0]) / 3 : (w => w.every(isFinite) && Math.abs(w[2]) < 1e-7 && Math.abs(w[2]) < Math.abs(w[1]) && Math.abs(w[1]) < Math.abs(w[0]))([1e-4, 1e-7, 1e-10].map(d => F(x[i] + s * d * h))) ? 0 : Math.abs(L[2]) > Math.abs(L[0]) * 1.05 ? Infinity : NaN; };
+    const l = i > 0 ? at(-1) : null, r = i < n ? at(1) : null, y = l == null ? r : r == null ? l : Math.abs(l - r) < 1e-5 * Math.max(1, Math.abs(l)) ? (l + r) / 2 : l === Infinity || r === Infinity ? Infinity : NaN;
+    if (isFinite(y)){ const R = Math.abs(y) < 1e-8 ? 0 : (d => d ? Math.round(y * d) / d : y)([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 20, 24].find(d => Math.abs(y * d - Math.round(y * d)) < 1e-6)); fx[i] = R; gaps.push(`f(${fnum(x[i])}) is not defined, but f tends to ${fnum(fx[i])} there: that limit is used for it.`); }
+    else if (y === Infinity && (i === 0 || i === n)){ gaps.push(`f goes to infinity at the end ${v} = ${fnum(x[i])}, so ${had} cannot use that point. The midpoint sum never touches the ends: it is worked out here instead.`); method = 'mid'; break; }
+    else throw new Error(y === Infinity ? `The function goes to infinity at x = ${fnum(x[i])}, inside the interval, so no sum over it means anything. Split the integral there: Calculus → Improper integrals says if each part converges.` : `The function has no value at x = ${fnum(x[i])}, one of the partition points, and no limit there from inside the interval. Move the interval so it stays inside the domain.`); }
+  const mid = Array.from({length: n}, (_, i) => (x[i] + x[i + 1]) / 2), fm = mid.map(F); if (method === 'mid' && fm.some(y => !isFinite(y))) throw new Error('The function has no value at one of the midpoints. Use another n, or move the interval so it stays inside the domain.');
   let total, terms;
   if (method === 'left'){ terms = fx.slice(0, n); total = h * terms.reduce((s, y) => s + y, 0); }
   else if (method === 'right'){ terms = fx.slice(1); total = h * terms.reduce((s, y) => s + y, 0); }
@@ -897,10 +958,11 @@ CI.numeric = (src, v, a, b, n, method) => {
   // the sum with its own coefficients, the middle left out when it is long
   const T = method === 'left' ? fx.slice(0, n).map((_, i) => [1, 'x', i]) : method === 'right' ? fx.slice(1).map((_, i) => [1, 'x', i + 1]) : method === 'mid' ? mid.map((_, i) => [1, 'm', i + 1]) : fx.map((_, i) => [i === 0 || i === n ? 1 : method === 'trap' ? 2 : i % 2 ? 4 : 2, 'x', i]);
   const W = T.map(([c, q, i]) => `${c === 1 ? '' : c}f(${q}${subn(i)})`), formula = `${{trap: '(h/2)', simpson: '(h/3)'}[method] || 'h'} [${(W.length > 6 ? [...W.slice(0, 3), '…', ...W.slice(-2)] : W).join(' + ')}]`;
-  let exact = null; try { const q = adsimpson(F, a, b); if (isFinite(q)) exact = q; } catch (e){}
+  let exact = null; const Fg = gaps.length && method !== 'mid' ? z => { const y = F(z); if (isFinite(y)) return y; const i = Math.round((z - a) / h); return Math.abs(z - x[i]) < 1e-12 * (1 + Math.abs(z)) ? fx[i] : y; } : F; try { const q = adsimpson(Fg, a, b); if (isFinite(q)) exact = q; } catch (e){}
   const name = (CI.METHODS.find(m => m[0] === method) || CI.METHODS[0])[1];
   return {method, name, h, n, x, fx, mid, fm, total, formula, exact, error: exact == null ? null : total - exact, steps: [
     S1('The interval and its parts', `from a = ${fnum(a)} to b = ${fnum(b)} in n = ${n} equal parts`, `h = (b − a)/n = (${fnum(b)} − ${fnum(a)})/${n} = <b>${fnum(h)}</b>`, `xᵢ = a + i·h for i = 0, 1, …, ${n}`),
+    ...(gaps.length ? [S1('Points without a value', ...gaps)] : []),
     S1(name, `the sum is ${formula}`, `= ${fnum(h)} × ${fnum(total / h)} = <b>${fnum(total)}</b>`),
     S1('Compared with the exact value', `${exact == null ? 'no exact value: the function goes to infinity inside the interval, or changes too fast there' : `the exact integral is ${fnum(exact)}`}${exact == null ? '' : `, so this sum is off by ${fnum(total - exact)}`}`)
   ]};

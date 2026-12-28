@@ -919,19 +919,19 @@ function superposition(N, o = {}){
   const cols = tgt ? [{h: `v<sub>${esc(tgt.lab)}</sub>`, f: R => R.Vd[tgt.id], u: 'V'}, {h: `i<sub>${esc(tgt.lab)}</sub>`, f: R => R.I[tgt.id], u: 'A'}]
     : ord.map(k => ({h: `v<sub>${nm[k]}</sub>`, f: R => R.v[k], u: 'V'}));
   const out = [];
-  const sums = cols.map(() => 0); let rows = '';
+  const sums = cols.map(() => 0), parts = []; let rows = '';
   ind.forEach((s, j) => {
     const Nk = variant(N, M => { M.el = M.el.filter(e => !(e.t === 'I' && e.id !== s.id)).map(e => (e.t === 'V' && e.id !== s.id) ? Object.assign(e, {val: 0, lab: e.lab}) : e); });
     const R = mna(Nk, ref);
     const off = ind.filter(e => e !== s).map(e => `${sub(e.lab)} ${e.t === 'V' ? '→ short' : '→ open'}`).join(', ');
-    const vals = cols.map((c, i) => { const x = R ? c.f(R) : NaN; sums[i] += x; return x; });
+    const vals = cols.map((c, i) => { const x = R ? c.f(R) : NaN; sums[i] += x; return x; }); parts.push([s.lab, vals]);
     rows += `<tr><td>${sub(s.lab)} alone</td>${vals.map((x, i) => `<td>${unit(x, cols[i].u)}</td>`).join('')}</tr>`;
     out.push(H(`(${j + 1}) ${sub(s.lab)} acting alone`, note(off) + `<details><summary>Nodal steps for this case</summary>${nodal(Nk, {sym: o.sym, ref}).html}</details>` + eqd(cols.map((c, i) => `${c.h}<sup>(${j + 1})</sup> = <b>${unit(vals[i], c.u)}</b>`).join('<br>'))));
   });
   const tot = cols.map(c => c.f(full));
   rows += `<tr class="cur"><td><b>Sum</b></td>${sums.map((x, i) => `<td><b>${unit(x, cols[i].u)}</b></td>`).join('')}</tr><tr><td class="mut">All sources together</td>${tot.map((x, i) => `<td class="mut">${unit(x, cols[i].u)}</td>`).join('')}</tr>`;
   out.push(H('Total = sum of the contributions', `<table class="t rt"><thead><tr><th></th>${cols.map(c => `<th>${c.h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`));
-  return {html: out.join(''), sums, tot};
+  return {html: out.join(''), sums, tot, parts, cols: cols.map(c => [c.h, c.u])};
 }
 
 // ====================================================================================

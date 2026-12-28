@@ -103,5 +103,14 @@ ok(T('1/(x-0.3)', 0, 1, 4, 'trap').exact === null, 'no exact value across an asy
 ok(T('x^2', 0, 1, 2, 'simpson').formula === '(h/3) [f(x₀) + 4f(x₁) + f(x₂)]', 'the formula for two parts');
 no('x^2', 0, 1, 4, 'foo', 'an unknown kind of sum'); no('x^2', 0, 1, 2.5, 'trap', 'n = 2.5'); refuses('"<img>"*x', 'text'); refuses('x < 3', 'a comparison'); refuses(' ', 'nothing typed');
 
+/* ---------- integrals with no elementary antiderivative: claimed only when proved, never for one that has a formula ---------- */
+{ const N=['sqrt(1+x^3)','x^x','e^(x^3)','sin(x^3)','1/sqrt(x^4+1)','e^(sin(x))','ln(sin(x))','sqrt(sin(x))','x*tan(x)','asin(x)/x','ln(1+x)/x','sqrt(1+x^4)','x*sqrt(1+x^3)','sin(sin(x))','sqrt(x^3+x+1)','x/sin(x)','sqrt(1+sin(x)^2)','1/sqrt(x^3-x)','(1-x^3)^(1/3)','1/(1+x^4)^(1/3)','1/sqrt(cos(2x))','x^2*sin(x^3+x)','e^(x^3+x)','x*e^(x^3)','x^2/sqrt(x^3+x+1)'];
+  const Y=['sqrt(tan(x))','x^2*sqrt(1+x^3)','x^5*sqrt(1+x^3)','1/(x*sqrt(1+x^3))','x*e^(x^2)','x^3*e^(x^2)','(3x^2+1)/(2*sqrt(x^3+x+1))','x^2*e^(x^3)','(2x^2+1)*e^(x^2)','x*sin(x^2)','x^3*cos(x^2)','x/sqrt(1+x^4)','x^3*sqrt(1+x^4)','1/(1+x^4)','sqrt(1+x^2)','1/((1+x^4)^(1/4))','x^2/(1+x^4)^(3/4)','cos(x)*sqrt(sin(x))','sin(x)^3*sqrt(cos(x))','sqrt(1-sin(x)^2)','ln(x)/x','x*ln(x)','(2x*cos(x^2))','atan(x)*x','ln(1+x)*x','e^x*sin(x)','x^2*cos(x^3+2)','(1+x^2)^(1/3)*x','cos(x^2)-2x^2*sin(x^2)','1/sqrt(sin(x))*cos(x)','sqrt(x)*(1+x^(1/2))^(1/3)','tan(x)*x^0','1/(sin(x)^(1/2)*cos(x)^(7/2))','(x^3+x+1)^(1/2)*(3x^2+1)','1/sqrt(x^4+2x^2+1)','sqrt(x^4+x^2)'];
+  N.forEach(f => ok(CI.never(f), 'no formula exists: ' + f)); Y.forEach(f => ok(!CI.never(f), 'wrongly called impossible: ' + f + ' ' + CI.never(f)));
+  let e = null; try { CI.antiderivative('sqrt(1+x^3)', 'x'); } catch (x){ e = x; } ok(e && e.never && /even scientists can’t solve it, you want me to!/.test(e.message) && e.series === 'x + (1/8)x^4 − (1/56)x^7 + (1/160)x^10 + …' || e && /x \+ \(1\/8\)x\^4/.test(e.series), 'the message, the reason and the series'); }
+/* sums where the function has a hole, or is infinite at an end */
+near(T('sin(x)/x', 0, 1, 4, 'trap').total, 0.94451352, 'the hole of sin(x)/x takes its limit', 1e-6); near(T('x*ln(x)', 0, 1, 4, 'simpson').fx[0], 0, 'x ln x tends to 0', 1e-9);
+{ const r = T('1/sqrt(x)', 0, 1, 4, 'trap'); ok(r.method === 'mid' && /infinity at the end/.test(JSON.stringify(r.steps)), 'infinite end: the midpoint sum instead'); } ok(T('1/(1-x)', 0, 1, 4, 'left').method === 'left', 'a left sum does not need the last point'); near(T('(x^2-1)/(x-1)', 0, 2, 4, 'simpson').total, 4, 'a hole inside the interval', 1e-9);
+
 console.log(`calcint: ${n - bad}/${n} checks passed`);
 process.exit(bad ? 1 : 0);

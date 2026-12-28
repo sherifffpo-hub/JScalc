@@ -46,6 +46,7 @@ v.innerHTML = `<div class="cbar"><div class="ctool">${PAL.map(([t, n, s]) => `<b
   <label class="emsel phonly">Method <select class="inp" id="emsel" aria-label="Method">${METHODS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
   <div class="tabs" id="etabs" role="tablist">${METHODS.map(([k, n]) => `<button role="tab" data-m="${k}" aria-selected="false">${n}</button>`).join('')}</div>
   <div class="eopt" id="eopt"><label data-for="sym"><input type="checkbox" id="esym"> Show symbols (R<sub>1</sub>, V<sub>1</sub>…) instead of numbers</label>
+   <label data-for="load" hidden>Load R<sub>L</sub> <select class="inp" id="eload" aria-label="Load resistor" style="width:auto"></select></label>
    <label data-for="ac" hidden>f (Hz) <input class="inp" id="efreq" inputmode="decimal" autocomplete="off" style="width:84px"></label><label data-for="ac" hidden>Values are <select class="inp" id="erms"><option value="1">RMS</option><option value="">peak</option></select></label>
    <label data-for="sim" hidden>Time to show (s) <input class="inp" id="esT" placeholder="auto" autocomplete="off" style="width:84px"></label><label data-for="sim" hidden><input type="checkbox" id="esz"> start with every C and L empty</label>
    <label data-for="mesh" hidden>Mesh current names <input class="inp" id="emn" placeholder="i1, i2, i3" autocomplete="off" spellcheck="false" style="width:120px"></label></div>
@@ -186,8 +187,8 @@ function render(){
     const S0 = sel && sel.k === 'p' && sel.id === p.id, tw = TW3(p.t);
     const hit = (p.t === 'Q' || p.t === 'M' || p.t === 'POT' || p.t === 'XF') ? `<rect class="hit" x="${p.x - 44}" y="${p.y - 44}" width="88" height="88"/>` : p.t === 'OA' ? ((p.rot || 0) % 2 ? `<rect class="hit" x="${p.x - 62}" y="${p.y - 82}" width="124" height="164"/>` : `<rect class="hit" x="${p.x - 82}" y="${p.y - 62}" width="164" height="124"/>`) : tw ? (() => { const [a, b] = X.rot(22, 44, p.rot || 0); return `<rect class="hit" x="${p.x - Math.abs(a)}" y="${p.y - Math.abs(b)}" width="${2 * Math.abs(a)}" height="${2 * Math.abs(b)}"/>`; })() : `<circle class="hit" cx="${p.x}" cy="${p.y + 8}" r="18"/>`;
     const pins = X.pinsOf(p).map(q => open.has(q.x + ',' + q.y) ? `<circle class="epin open" cx="${q.x}" cy="${q.y}" r="5.5"/>` : `<circle class="epin" cx="${q.x}" cy="${q.y}" r="3"/>`).join('');
-    const tag = ((meth === 'thevenin' || meth === 'sourceTransform') && C.load === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">R<tspan baseline-shift="sub" font-size="9">L</tspan></text>` : (meth === 'superposition' && C.target === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">★</text>` : '';
-    return `<g class="epart ${S0 ? 'sel' : ''} ${((meth === 'thevenin' || meth === 'sourceTransform') && C.load === p.id) ? 'load' : ''}${EC.fx.glowAttr('e' + p.id)}" data-p="${p.id}">${hit}${tw ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})${p.flip && p.t !== 'OA' ? ' scale(-1 1)' : ''}">${body(p)}</g>` : ''}${upright(p)}${pins}${tag}</g>`;
+    const tag = ((meth === 'thevenin' || meth === 'sourceTransform') && curLoad === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">R<tspan baseline-shift="sub" font-size="9">L</tspan></text>` : (meth === 'superposition' && C.target === p.id) ? `<text class="etag" x="${p.x}" y="${p.y + ((p.rot || 0) % 2 ? 34 : 4)}" text-anchor="middle" dx="${(p.rot || 0) % 2 ? 0 : -30}">★</text>` : '';
+    return `<g class="epart ${S0 ? 'sel' : ''} ${((meth === 'thevenin' || meth === 'sourceTransform') && curLoad === p.id) ? 'load' : ''}${EC.fx.glowAttr('e' + p.id)}" data-p="${p.id}">${hit}${tw ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})${p.flip && p.t !== 'OA' ? ' scale(-1 1)' : ''}">${body(p)}</g>` : ''}${upright(p)}${pins}${tag}</g>`;
   }).join('');
   props();
   placeFab();
@@ -240,14 +241,19 @@ function annotate(res){
 }
 // ---------- solving ----------
 let tmr = 0;
+// Thévenin needs a load: the one tapped or picked, else terminals a–b, else the resistor named RL, else the rightmost one
+const loads = () => N.el.filter(e => e.t === 'R' && !e.hide && C.parts.some(p => p.id === e.id));
+function loadNow(){ const L = loads(); if (C.load && L.some(e => e.id === C.load)) return C.load; if (N.term.a != null && N.term.b != null) return null;
+  const rl = L.find(e => /^r_?(l|load|out|o)$/i.test(e.lab)); if (rl) return rl.id; const ps = L.map(e => part(e.id)).sort((p, q) => q.x - p.x || q.y - p.y);
+  for (const p of ps) try { const r = X.thevenin(N, {load: p.id}); if (isFinite(r.Vt)) return p.id; } catch (e){} return ps.length ? ps[0].id : null; }
+let curLoad = null;
 function schedule(){ clearTimeout(tmr); tmr = setTimeout(solve, meth === 'sim' ? 220 : 40); }
 function solve(){
   if (!v.classList.contains('act')) return;
   N = X.build(C);
   const o = {sym, names: mnames(), f: X.parseVal(freq), rms};
   if (meth === 'ac') o.target = sel && sel.k === 'p' ? sel.id : null;
-  if (meth === 'sourceTransform') o.load = C.load && N.el.some(e => e.id === C.load && e.t === 'R') ? C.load : null;
-  if (meth === 'thevenin') o.load = C.load && N.el.some(e => e.id === C.load && e.t === 'R') ? C.load : null;
+  { const was = curLoad; curLoad = meth === 'sourceTransform' || meth === 'thevenin' ? loadNow() : null; if (curLoad) o.load = curLoad; if (was !== curLoad){ render(); return; } }
   if (meth === 'superposition') o.target = C.target && N.el.some(e => e.id === C.target) ? C.target : null;
   let res;
   // Series/Parallel with no sources and terminals a, b: equivalent R, C or L between them
@@ -280,6 +286,7 @@ function answers(res){
   if (res && res.eqMode){ if (isFinite(res.eq)) rows.push(['Equivalent between a and b', [`<span>${res.kind}<sub>eq</sub> = <b>${u(res.eq, {R: 'Ω', C: 'F', L: 'H'}[res.kind])}</b></span>`]]); return rows.length ? card() : ''; }
   if (meth === 'transient' && res && isFinite(res.tau)) rows.push(['First-order response (t > 0)', [`<span>${res.xs}(t) = <b>${res.xt} ${res.u}</b></span>`, `<span>τ = <b>${u(res.tau, 's')}</b></span>`, `<span>${res.xs}(0<sup>+</sup>) = <b>${u(res.x0, res.u)}</b></span>`, `<span>${res.xs}(∞) = <b>${u(res.xi, res.u)}</b></span>`, `<span>R<sub>th</sub> = <b>${u(res.Rt, 'Ω')}</b></span>`]]);
   if (meth === 'transient' && res && res.order === 2) rows.push([`Second-order response (${res.nmT})`, [...res.lines.map(l => `<span>${l}</span>`), `<span>α = <b>${X.num(res.al)} s⁻¹</b></span>`, `<span>ω<sub>0</sub> = <b>${X.num(res.w0)} rad/s</b></span>`, `<span>ζ = <b>${X.num(res.ze)}</b></span>`]]);
+  if (meth === 'transient' && res && res.order > 2) rows.push([`Response of order ${res.order}`, [...res.lines.map(l => `<span>${l}</span>`), `<span>s = <b>${res.s.map(q => q.txt).join(', &nbsp;')}</b> (1/s)</span>`]]);
   if (meth === 'sim') return '';
   if (meth === 'ac'){ if (res && res.Zeq) rows.push(['Impedance between a and b', [`<span>Z = <b>${X.rect(res.Zeq, 'Ω')}</b> = <b>${X.pol(res.Zeq, 'Ω')}</b></span>`]]); if (res && res.rows) rows.push(['Node voltages (phasors)', res.rows.map(q => `<span>${q[0]} = <b>${q[1]}</b></span>`)]); if (res && isFinite(res.pf)) rows.push(['', [`<span>Power factor = <b>${X.num(res.pf)}</b></span>`]]); return rows.length ? card() : ''; }
   if (meth === 'sourceTransform' && res && isFinite(res.Vt)) rows.push(['Equivalent seen by the load', [`<span>V<sub>th</sub> = <b>${u(res.Vt, 'V')}</b></span>`, `<span>R<sub>th</sub> = <b>${u(res.Rt, 'Ω')}</b></span>`]]);
@@ -290,7 +297,12 @@ function answers(res){
   if (full){
     const r0 = X.pickRef(N), nn = X.nodeNames(N, r0.ref);
     const pre = meth === 'transient' ? 'Before t = 0 — ' : '';
-    rows.push([pre + 'Node voltages', nn.ord.map(k => `<span>v<sub>${nn.nm[k]}</sub> = <b>${u(full.v[k] - full.v[r0.ref], 'V')}</b></span>`)]);
+    const i1 = i => { const t = X.sub(`${(mnames()[i] || 'i' + (i + 1))}`); return t; };
+    if (meth === 'mesh' && last.mesh && last.mesh.length) rows.push(['Mesh currents', last.mesh.map((x, i) => `<span>${i1(i)} = <b>${u(x, 'A')}</b></span>`)]);
+    if (meth === 'superposition' && res && res.tot) rows.push([`Sum of the contributions (${res.parts.map(q => X.sub(q[0]) + ' alone').join(' + ')})`, res.cols.map(([h, un], i) => `<span>${h} = ${res.parts.map(q => X.num(q[1][i])).join(' + ').replace(/\+ [−-]/g, '− ')} = <b>${u(res.tot[i], un)}</b></span>`)]);
+    const small = meth === 'thevenin' || meth === 'sourceTransform', ld = small && curLoad ? N.el.find(e => e.id === curLoad) : null;
+    if (small){ if (ld) rows.push([`With ${X.sub(ld.lab)} = ${u(ld.val, 'Ω')} connected`, [`<span>i = V<sub>th</sub>/(R<sub>th</sub> + ${X.sub(ld.lab)}) = <b>${u(Math.abs(full.I[ld.id]), 'A')}</b></span>`, `<span>v = <b>${u(Math.abs(full.Vd[ld.id]), 'V')}</b></span>`, `<span>P = <b>${u(full.I[ld.id] * full.Vd[ld.id], 'W')}</b></span>`]]); return rows.length ? card() : ''; }
+    if (meth !== 'mesh' && meth !== 'superposition' && meth !== 'seriesParallel') rows.push([pre + 'Node voltages', nn.ord.map(k => `<span>v<sub>${nn.nm[k]}</sub> = <b>${u(full.v[k] - full.v[r0.ref], 'V')}</b></span>`)]);
     rows.push([pre + 'Each element (v<sub>ab</sub>, i a→b)', N.el.filter(e => !e.hide).map(e => `<span class="${e.id === sid ? 'on' : ''}">${X.sub(e.lab)}${e.t === 'OA' ? ' output' : ''}: <b>${u(full.Vd[e.id], 'V')}</b>, <b>${u(full.I[e.id], 'A')}</b></span>`)]);
     if (dc.op && dc.op.rd) rows.push(['Diodes &amp; transistors (DC operating point)', dc.op.rd.map(r => { const d = r.d, on = d.id === sid ? 'on' : '';
       const v = d.t === 'D' ? `V<sub>D</sub> = <b>${u(r.vd, 'V')}</b>, I<sub>D</sub> = <b>${u(r.id, 'A')}</b>` : d.t === 'Q' ? `I<sub>B</sub> = <b>${u(r.ib, 'A')}</b>, I<sub>C</sub> = <b>${u(r.ic, 'A')}</b>, V<sub>${d.pnp ? 'EC' : 'CE'}</sub> = <b>${u(r.vce, 'V')}</b>` : `I<sub>D</sub> = <b>${u(r.id, 'A')}</b>, V<sub>${d.pch ? 'SD' : 'DS'}</sub> = <b>${u(r.vds, 'V')}</b>`;
@@ -339,8 +351,11 @@ function extra(){
 // ---------- options bar + “check my equations” ----------
 let freq = EC.store.get('elec.f', '50'), rms = EC.store.get('elec.rms', true), mtext = EC.store.get('elec.mn', '');
 const mnames = () => mtext.split(/[,\s]+/).filter(Boolean).map(t => t.replace(/[^A-Za-z0-9_]/g, ''));
-function optbar(){ $('#eopt').querySelectorAll('[data-for]').forEach(l => { const f = l.dataset.for; l.hidden = f === 'ac' || f === 'sim' ? meth !== f : f === 'mesh' ? meth !== 'mesh' : !['nodal', 'mesh', 'thevenin', 'superposition'].includes(meth); }); $('#eopt').hidden = ![...$('#eopt').querySelectorAll('[data-for]')].some(l => !l.hidden); }
+function optbar(){
+  if (meth === 'thevenin' || meth === 'sourceTransform'){ const L = loads(), h = (N.term.a != null && N.term.b != null ? `<option value="">terminals a–b</option>` : '') + L.map(e => `<option value="${e.id}" ${e.id === curLoad ? 'selected' : ''}>${esc(e.lab)}</option>`).join(''), S = $('#eload'); if (S.innerHTML !== h) S.innerHTML = h; S.value = curLoad || ''; }
+  $('#eopt').querySelectorAll('[data-for]').forEach(l => { const f = l.dataset.for; l.hidden = f === 'load' ? meth !== 'thevenin' && meth !== 'sourceTransform' : f === 'ac' || f === 'sim' ? meth !== f : f === 'mesh' ? meth !== 'mesh' : !['nodal', 'mesh', 'thevenin', 'superposition'].includes(meth); }); $('#eopt').hidden = ![...$('#eopt').querySelectorAll('[data-for]')].some(l => !l.hidden); }
 let simT = EC.store.get('elec.T', ''), simZ = EC.store.get('elec.z', false); let simShow = [], simW = null;
+$('#eload').addEventListener('change', e => { C.load = +e.target.value || null; EC.store.set('elec', C); render(); });
 $('#esT').value = simT; $('#esz').checked = simZ; $('#esT').addEventListener('input', e => { simT = e.target.value; EC.store.set('elec.T', simT); schedule(); }); $('#esz').addEventListener('change', e => { simZ = e.target.checked; EC.store.set('elec.z', simZ); schedule(); });
 $('#eout').addEventListener('change', e => { if (!e.target.dataset.ch) return; simShow = [...$('#eout').querySelectorAll('[data-ch]:checked')].map(q => q.dataset.ch); solve(); const d = $('#eout .echs'); if (d) d.open = true; });
 // a cursor on the waveforms: the value of every curve at that instant

@@ -14,8 +14,9 @@ const cplx = r => r.im === 0 ? C(r.re) : `${C(r.re)} ${r.im < 0 ? '−' : '+'} $
 
 const views = {
 eq(){
-  body.innerHTML = `<div class="sgrid"><div class="card"><h3>Solve an equation in one variable</h3>
+  body.innerHTML = `<div class="sgrid"><div class="card"><h3>Solve an equation or an inequality</h3>
   <label class="field">Equation ${inp('seq', S.eq, 'x^2 - 4 = 0')}</label>
+  <p class="hint" style="margin:4px 0 0">Also: <span class="mono">sin(x) = 1/2</span> (general solution), <span class="mono">x^2 - 4 &lt;= 5</span>, <span class="mono">1 &lt; 2x+3 &lt; 7</span>, <span class="mono">x &lt; 0 or x &gt; 2</span></p>
   <div class="row" style="margin-top:8px"><label class="field" style="flex:1">From ${inp('sa', S.a)}</label><label class="field" style="flex:1">To ${inp('sb', S.b)}</label></div>
   <div class="row" style="margin-top:10px"><button class="btn pri" id="sgo">Solve</button><button class="btn" id="splot">Plot it</button><button class="btn" id="scode" title="Export as Python, C, MATLAB or JavaScript">Code</button></div></div>
   <div class="card"><h3>Result</h3><div class="res" id="sout">—</div></div></div>`;
@@ -25,13 +26,23 @@ eq(){
     S.eq = $('#seq').value; S.a = $('#sa').value; S.b = $('#sb').value; save();
     const out = $('#sout');
     try{
-      const ex = N.eqToExpr(S.eq), pc = N.polyCoeffs(ex, 'x');
+      const steps = L => `<ol class="stl">${L.map(q => `<li>${q}</li>`).join('')}</ol>`, IQ = EC.ineq, joke = `<p class="noway">${EC.NOWAY}</p>`;
+      if (IQ.is(S.eq)){ // an inequality: a sign table, not a list of roots
+        const r = IQ.solve(S.eq.split(/(<=|>=|<|>|≤|≥|≠|!=|\bor\b|\band\b|[;,](?![^()]*\)))/i).map((q, i) => i % 2 || !q.trim() ? ` ${q} ` : IQ.nat(q)).join(''), IQ.opts());
+        out.innerHTML = r.v ? `<b>${esc(r.text)}</b>${r.none ? joke : ''}${r.none || r.full ? '' : `<div class="mut">${esc(r.interval)}</div>`}${r.svg}${steps(r.steps)}` : `<b>${r.text}</b>`; return;
+      }
+      const ex = N.eqToExpr(S.eq), pc = N.polyCoeffs(ex, 'x'); if (pc) while (pc.length > 1 && Math.abs(+pc[0]) < 1e-13) pc.shift();
+      if (pc && pc.length <= 1){ const c = pc.length ? +pc[0] : 0; out.innerHTML = Math.abs(c) < 1e-12 ? '<b>Every value of x is a solution</b>\nThe two sides are always equal.' : `<b>No solution</b>\nThe unknown cancels out, and what is left is never true (the sides differ by ${C(c)}).${joke}`; return; }
       if (pc && pc.length > 1){
         const rs = N.polyRoots(pc), deg = pc.length - 1;
         const re = rs.find(r => typeof r === 'number' || (r && Math.abs(r.im || 0) < 1e-12)); if (re != null) seed = typeof re === 'number' ? re : re.re;
         out.innerHTML = `<b>Polynomial of degree ${deg}</b>\n` + rs.map((r, i) => `x${sub(i + 1)} = ${cplx(r)}`).join('\n');
         return;
       }
+      // sin, cos, tan of x only: the answer is a general solution, not the 60 roots that fit in the range
+      let g = null; try { const P = S.eq.split(/(?<![=<>!])=(?!=)/); g = IQ.general(IQ.nat(P[0]), IQ.nat(P[1] || '0'), 'x', IQ.opts()); } catch (e){}
+      if (g){ seed = g.num && g.num.length ? g.num[0] : 1; const deg = EC.angle === 'deg';
+        out.innerHTML = (g.all ? '<b>Every value of x is a solution</b>' : g.none ? `<b>No real solution</b>${joke}` : `<b>${g.fam.map(q => `x = ${q.t}`).join('\n')}</b>\n<span class="mut">n = 0, ±1, ±2, … ${deg ? '' : '(radians)'}</span>\nBetween 0 and one period: ${g.num.slice(0, 24).map(x => C(+x.toPrecision(10)) + (deg ? '°' : '')).join(', ')}`) + steps(g.steps); return; }
       const a = +EC.evaluate(S.a), b = +EC.evaluate(S.b), f = N.fn(ex, 'x', EC.M());
       const rs = N.roots(f, a, b, 40000);
       seed = rs.length ? rs[0] : (a + b) / 2;
@@ -42,10 +53,10 @@ eq(){
   };
   $('#sgo').addEventListener('click', go);
   $('#seq').addEventListener('change', go);
-  $('#scode').addEventListener('click', () => { const s = $('#seq').value.trim(); if (!s) return; const e = /(?<![=<>!])=(?!=)/.test(s) ? s : s + ' = 0';
+  $('#scode').addEventListener('click', () => { const s = $('#seq').value.trim(); if (!s) return; if (EC.ineq.is(s)){ EC.toast('The code export is for an equation; this is an inequality.'); return; } const e = /(?<![=<>!])=(?!=)/.test(s) ? s : s + ' = 0';
     // start Newton a little off the root found here, so the exported code really iterates
     EC.exprCodeView([{expr: e, name: 'f'}], {title: 'Equation → code', x0: seed != null && isFinite(seed) ? +(seed + 0.1 * Math.max(1, Math.abs(seed))).toPrecision(6) : 1}); });
-  $('#splot').addEventListener('click', () => { const s = $('#seq').value, p = s.split(/(?<![=<>!])=(?!=)/); if (p.length === 2){ EC.graph.plot(p[0].trim()); EC.graph.plot(p[1].trim()); } else EC.graph.plot(s); EC.go('graph'); });
+  $('#splot').addEventListener('click', () => { const s = $('#seq').value, p = s.split(EC.ineq.is(s) ? /<=|>=|!=|[<>≤≥≠]/ : /(?<![=<>!])=(?!=)/); if (EC.ineq.is(s)) p.filter(q => q.trim()).forEach(q => EC.graph.plot(q.trim())); else if (p.length === 2){ EC.graph.plot(p[0].trim()); EC.graph.plot(p[1].trim()); } else EC.graph.plot(s); EC.go('graph'); });
   go();
 },
 sys(){
@@ -121,7 +132,13 @@ calc(){
       const r = EC.calcint.antiderivative(S.if, 'x');
       out.innerHTML = `∫ ${esc(r.integrand)} dx = <b>${esc(r.html)}</b> + C`;
       st.innerHTML = stepsHTML(r);
-    } catch (e){ out.innerHTML = `<span class="err">${esc(e.message || e)}</span>`; st.innerHTML = ''; }
+    } catch (e){
+      if (!e.never){ out.innerHTML = `<span class="err">${esc(e.message || e)}</span>`; st.innerHTML = ''; return; }
+      // proved to have no formula: say so, why, and give what can still be given
+      out.innerHTML = `<p class="noway">${EC.NOWAY}</p>∫ ${esc(S.if)} dx has no formula made of ordinary functions.`;
+      let area = ''; try { const r = EC.calcint.numeric(S.if, 'x', 0, 1, 2, 'mid'); if (r.exact != null) area = `∫₀¹ = <b>${fmt.num(+r.exact.toPrecision(10))}</b>`; } catch (x){}
+      st.innerHTML = stepsHTML({steps: [['Why no formula exists', [esc(e.never)]], ...(e.series ? [['Near x = 0, as a power series', [`F(x) = ${esc(e.series).replace(/\^(\d+)/g, '<sup>$1</sup>')} + C`]]] : []), ['Between two limits it still has a value', [area, 'Type the limits in “Numerical integration” below, or in Calculus → Definite integral.']]]});
+    }
   };
   const doNum = () => {
     S.nf = $('#snf').value; S.na = $('#sna').value; S.nb = $('#snb').value; S.nn = $('#snn').value; S.nm = $('#snm').value; save();
@@ -259,7 +276,7 @@ const RESERVED = new Set(['pi','e','i','Infinity','NaN','true','false','E','PI',
 let lastSys = null; // [A | b] of the last linear system
 // copy and print, above every result
 function shareBar(){ const c = $('#sout') && $('#sout').parentElement; if (!c) return; const b = EC.share.bar(c, () => [$('#sout')], () => 'Solve: ' + (($('#seq') || $('#ssys') || $('#sf') || $('#mexpr') || {}).value || '').split('\n').join(' ; ')); b && c.querySelector('h3').after(b); }
-function toLinalg(t, i, v){ const big = Object.values(v).some(M => Array.isArray(M) && (M.length > 8 || M[0].length > (i === 'solve' ? 9 : 8))); if (big) return EC.toast('Worked steps go up to 8 × 8.'); EC.sheets.linalg.solveWith(t, i, v); EC.go('linalg'); }
+function toLinalg(t, i, v){ const big = Object.values(v).some(M => Array.isArray(M) && (M.length > 20 || M[0].length > (i === 'solve' ? 21 : 20))); if (big) return EC.toast('Worked steps go up to 20 × 20.'); EC.sheets.linalg.solveWith(t, i, v); EC.go('linalg'); }
 function solveSystem(text){
   lastSys = null;
   const lines = text.split(/\n+/).map(s => s.trim()).filter(Boolean);

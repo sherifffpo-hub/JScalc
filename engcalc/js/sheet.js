@@ -21,15 +21,16 @@ function parse(type, s){
 }
 const show = (type, v) => v == null ? '' : type === 'e' ? trimNum(v) : type === 'l' ? v.join(', ') : type === 'le' ? v.map(trimNum).join(', ') : type === 'p' ? v.map(r => r.join(', ')).join('; ') : String(v);
 // S_y, K_t, V_ref … written with real subscripts (never inside tags or code)
-const sub = s => String(s).replace(/<code>.*?<\/code>|<[^>]*>|([\p{L}∂ℛ′])_([\p{L}\p{N}]+)/gu, (m, a, b) => b ? `${a}<sub>${b}</sub>` : m);
+const sub = s => String(s).replace(/<code>.*?<\/code>|<[^>]*>|([\p{L}∂ℛ′])_([\p{L}\p{Nd}]+)/gu, (m, a, b) => b ? `${a}<sub>${b}</sub>` : m);
 // one result: [key, label, unit, scale | 'e', digits, abs] → text
 const fmtV = (x, [, , u, sc, sig, abs]) => typeof x === 'boolean' ? (x ? 'yes' : 'no') : typeof x !== 'number' ? esc(x) : sc === 'e' ? X.unit(abs ? Math.abs(x) : x, u) : f((abs ? Math.abs(x) : x) * (sc === 100 ? 100 : 1), sig || 4) + (u ? ` <i>${u}</i>` : '');
 
 // ---------- grid of cells ----------
-const LIM = {m: [1, 8, 1, 8], ma: [1, 8, 2, 9], mv: [1, 8, 1, 1], mr: [1, 1, 1, 8]};
+const LIM = {m: [1, 20, 1, 20], ma: [1, 20, 2, 21], mv: [1, 20, 1, 1], mr: [1, 1, 1, 20]};
 const cellTxt = c => String(c ?? '').replace(/−/g, '-');
+const num = (d, x, a, b, t) => `<input class="inp mxn" type="number" min="${a}" max="${b}" data-sn="${d}" value="${x}" aria-label="${t}">`;
 const grid = (k, ty, M, l) => { const n = M.length, m = M[0].length, [r0, r1, c0, c1] = LIM[ty], btn = (d, t, dis) => `<button type="button" class="btn sm" data-sz="${d}" aria-label="${t}" title="${t}"${dis ? ' disabled' : ''}>${d.endsWith('+') ? '+' : '−'}</button>`;
-  return `<div class="mxf wide" data-k="${k}" data-ty="${ty}"><div class="mxh"><span>${sub(l)}</span><span class="mxs">${r1 > r0 ? `rows ${btn('r-', 'Fewer rows', n <= r0)}<b>${n}</b>${btn('r+', 'More rows', n >= r1)}` : ''}${c1 > c0 ? ` ${ty === 'mr' ? 'size' : 'columns'} ${btn('c-', 'Fewer columns', m <= c0)}<b>${m}</b>${btn('c+', 'More columns', m >= c1)}` : ''}</span></div><div class="mxg${ty === 'ma' ? ' aug' : ''}" style="--c:${m}">${M.map((r, i) => r.map((x, j) => `<input class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-label="Row ${i + 1}, column ${j + 1}" value="${esc(cellTxt(x))}">`).join('')).join('')}</div></div>`; };
+  return `<div class="mxf wide" data-k="${k}" data-ty="${ty}"><div class="mxh"><span>${sub(l)}</span><span class="mxs">${r1 > r0 ? `rows ${btn('r-', 'Fewer rows', n <= r0)}${num('r', n, r0, r1, 'Rows')}${btn('r+', 'More rows', n >= r1)}` : ''}${c1 > c0 ? ` ${ty === 'mr' ? 'size' : 'columns'} ${btn('c-', 'Fewer columns', m <= c0)}${num('c', m, c0, c1, 'Columns')}${btn('c+', 'More columns', m >= c1)}` : ''}</span></div><div class="mxg${ty === 'ma' ? ' aug' : ''}" style="--c:${m}">${M.map((r, i) => r.map((x, j) => `<input class="inp" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-label="Row ${i + 1}, column ${j + 1}" value="${esc(cellTxt(x))}">`).join('')).join('')}</div></div>`; };
 // text with one row per line (or ;), entries split by commas, tabs or spaces
 const readRows = s => { const R = String(s).replace(/[\[\]]/g, '').split(/[;\n]+/).map(r => r.trim()).filter(Boolean).map(r => r.split(/\s*[,\t]\s*|\s+/)); return R.length && R.every(r => r.length === R[0].length) ? R : null; };
 const readGrid = el => { const q = [...el.querySelectorAll('.mxg input')].map(x => x.value.trim()), m = +el.querySelector('.mxg').style.getPropertyValue('--c'); return Array.from({length: q.length / m}, (_, i) => q.slice(i * m, i * m + m)); };
@@ -73,7 +74,7 @@ function sheet(o){
     const it = item();
     try {
       const v = read(); cur.vals[it.id] = v; EC.store.set(app, cur);
-      const {r, args} = exec(it, v), bad = Object.entries(r.ans).some(([k, x]) => typeof x === 'number' && Number.isNaN(x) && it.sum.some(s => s[0] === k));
+      const {r: r0, args} = exec(it, v), r = o.explain ? o.explain(it, v, r0) : r0, bad = Object.entries(r.ans).some(([k, x]) => typeof x === 'number' && Number.isNaN(x) && it.sum.some(s => s[0] === k));
       $(id('sum')).innerHTML = sumHTML(it, r.ans) + (bad ? `<p class="hint">Some results need more inputs.</p>` : '');
       $(id('res')).innerHTML = stepsHTML(r);
       $(id('draw')).innerHTML = r.svg || (it.draw && o.draw ? o.draw(it.draw, args, r.ans) : '');
@@ -86,8 +87,9 @@ function sheet(o){
   $(id('tabs')).addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; cur.top = b.dataset.t; renderForm(); });
   $(id('items')).addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; cur.item[cur.top] = b.dataset.i; renderForm(); });
   let tm; const form = $(id('form'));
-  form.addEventListener('input', e => { if (e.target.id === pre + 'ex') return; clearTimeout(tm); tm = setTimeout(solve, 120); });
+  form.addEventListener('input', e => { if (e.target.id === pre + 'ex' || e.target.dataset.sn) return; clearTimeout(tm); tm = setTimeout(solve, 120); });
   form.addEventListener('change', e => {
+    if (resize(e)) return;
     if (e.target.id === pre + 'ex'){ const it = item(), k = e.target.value; if (k === '') return; let old = cur.vals[it.id]; try { old = read(); } catch (x){} cur.vals[it.id] = Object.assign({}, it.ex[k][1]); renderForm(); EC.toast('Example loaded', 'Undo', () => { if (item() !== it) return; cur.vals[it.id] = old; renderForm(); }); return; }
     solve();
   });
@@ -95,6 +97,10 @@ function sheet(o){
   form.addEventListener('click', e => { const b = e.target.closest('[data-sz]'); if (!b) return; const h = b.closest('.mxf'), M = readGrid(h), d = b.dataset.sz, aug = h.dataset.ty === 'ma';
     if (d === 'r+') M.push(M[0].map(() => '')); else if (d === 'r-') M.pop(); else M.forEach(r => { const j = aug ? r.length - 1 : r.length; if (d === 'c+') r.splice(j, 0, ''); else r.splice(j - 1, 1); });
     put(h.dataset.k, M); const nb = $(id('form') + ` [data-k="${h.dataset.k}"] [data-sz="${d}"]`); nb && !nb.disabled && nb.focus(); });
+  // a size typed in: rows and columns are added empty or taken off at the end, the right-hand side stays last
+  const resize = e => { const b = e.target.closest('[data-sn]'); if (!b) return false; const h = b.closest('.mxf'), ty = h.dataset.ty, M = readGrid(h), [r0, r1, c0, c1] = LIM[ty], row = b.dataset.sn === 'r', w = Math.round(+b.value), want = Math.max(row ? r0 : c0, Math.min(row ? r1 : c1, w || (row ? M.length : M[0].length)));
+    if (row){ while (M.length > want) M.pop(); while (M.length < want) M.push(M[0].map(() => '')); } else M.forEach(r => { const j = () => ty === 'ma' ? r.length - 1 : r.length; while (r.length > want) r.splice(j() - 1, 1); while (r.length < want) r.splice(j(), 0, ''); }); put(h.dataset.k, M); return true; };
+  form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.sn){ e.preventDefault(); e.target.blur(); } });
   form.addEventListener('keydown', e => { const g = e.target.closest('.mxg'); if (!g) return; const L = [...g.children], i = L.indexOf(e.target), m = +g.style.getPropertyValue('--c'), a = e.target, end = a.selectionStart === a.value.length && a.selectionEnd === a.value.length, st = a.selectionStart === 0 && a.selectionEnd === 0; const to = e.key === 'ArrowDown' || e.key === 'Enter' ? i + m : e.key === 'ArrowUp' ? i - m : e.key === 'ArrowRight' && end ? i + 1 : e.key === 'ArrowLeft' && st ? i - 1 : null; if (to == null) return; e.preventDefault(); if (L[to]){ L[to].focus(); L[to].select(); } });
   form.addEventListener('paste', e => { const h = e.target.closest && e.target.closest('.mxf'); if (!h) return; const M = readRows(e.clipboardData.getData('text')); if (!M || M.length * M[0].length < 2) return; const [r0, r1, c0, c1] = LIM[h.dataset.ty]; if (M.length < r0 || M.length > r1 || M[0].length < c0 || M[0].length > c1){ EC.toast(`This grid holds up to ${r1} × ${c1}.`); e.preventDefault(); return; } e.preventDefault(); put(h.dataset.k, M); });
   if (EC.practice || o.practise !== false){ const b = document.createElement('button'); b.className = 'btn sm'; b.dataset.prac = ''; b.textContent = 'Practise this'; b.addEventListener('click', () => EC.practice && EC.practice.start(app, cur.top, item().id)); $(id('bar') + ' .shbar').append(b); }

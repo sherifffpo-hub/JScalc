@@ -6,7 +6,7 @@
    (constructors, inheritance, virtual methods, operators, static members), pointers and references, new / delete,
    function pointers and lambdas, class and function templates, namespaces, the ports (PORTB…), and the usual libraries
    (Serial, LiquidCrystal(_I2C), Servo, Adafruit_SSD1306, Adafruit_NeoPixel, DHT, Keypad, Wire, EEPROM, SPI, SoftwareSerial,
-   SD, Stepper, AccelStepper, NewPing, RTClib, TimerOne). Not covered: unions, exceptions, multiple inheritance, the STL. */
+   SD, Stepper, AccelStepper, NewPing, RTClib, TimerOne). goto, interrupt vectors (ISR) with the timer, pin-change and ADC registers. Not covered: unions, exceptions, the STL. */
 (function(root, factory){
   const M = factory();
   if (typeof module === 'object' && module.exports) module.exports = M;
@@ -139,6 +139,7 @@ const isStr = t => t === 'String' || t === 'cstr';
 // pointers: {ptr: T}. A pointer to a struct or a library object is the object itself; to a number it is {a: array, i: index}. char* is 'cstr'.
 const isPtr = t => !!t && typeof t === 'object' && t.ptr !== undefined;
 const isFp = t => !!t && typeof t === 'object' && t.fp !== undefined;   // pointer to a function: {fp: {ret, params}}
+const isMf = t => !!t && typeof t === 'object' && t.mf !== undefined;   // pointer to a member function: {mf: {cls, ret, params}}, called with the object first
 const isSt = t => typeof t === 'string' && t.startsWith('struct:');
 const isObj = t => typeof t === 'string' && t.startsWith('obj:');
 const isRefT = t => isSt(t) || isObj(t);
@@ -160,7 +161,7 @@ function wrap(t, c){
   }
 }
 const P = c => `(${c})`;
-const tname = t => t && t.tp ? '$' + t.tp : isPtr(t) ? tname(t.ptr) + '*' : isFp(t) ? `${tname(t.fp.ret)} (*)(${t.fp.params.map(tname).join(', ')})` : isArr(t) ? `${tname(t.arr)}[${t.dims.join('][')}]` : String(t).replace(/^(obj|struct):/, '').replace(/^uchar$/, 'byte').replace(/^ulong$/, 'unsigned long').replace(/^uint$/, 'unsigned int').replace(/^schar$/, 'int8_t').replace(/^cstr$/, 'const char*');
+const tname = t => t && t.tp ? '$' + t.tp : isPtr(t) ? tname(t.ptr) + '*' : isMf(t) ? `${tname(t.mf.ret)} (${t.mf.cls}::*)(${t.mf.params.map(tname).join(', ')})` : isFp(t) ? `${tname(t.fp.ret)} (*)(${t.fp.params.map(tname).join(', ')})` : isArr(t) ? `${tname(t.arr)}[${t.dims.join('][')}]` : String(t).replace(/^(obj|struct):/, '').replace(/^uchar$/, 'byte').replace(/^ulong$/, 'unsigned long').replace(/^uint$/, 'unsigned int').replace(/^schar$/, 'int8_t').replace(/^cstr$/, 'const char*');
 const BASE = {void: 'void', bool: 'bool', boolean: 'bool', char: 'char', short: 'int', int: 'int', long: 'long', float: 'float', double: 'float', byte: 'uchar', word: 'uint',
   String: 'String', size_t: 'uint', int8_t: 'schar', uint8_t: 'uchar', int16_t: 'int', uint16_t: 'uint', int32_t: 'long', uint32_t: 'ulong', int64_t: 'long', uint64_t: 'ulong', auto: 'auto'};
 const QUAL = new Set(['class', 'typename', 'virtual', 'explicit', 'mutable', 'const', 'volatile', 'static', 'inline', 'extern', 'register', 'constexpr', 'PROGMEM', 'signed', 'unsigned', 'struct', 'enum']);
@@ -298,6 +299,17 @@ const CONSTS = {HIGH: [1, 'int'], LOW: [0, 'int'], INPUT: [0, 'int'], OUTPUT: [1
 const PORTS = new Set(['B', 'C', 'D'].flatMap(x => ['PORT' + x, 'DDR' + x, 'PIN' + x]));
 ['B', 'C', 'D'].forEach(x => { for (let i = 0; i < 8; i++) ['P' + x, 'PORT' + x, 'DD' + x].forEach(q => { CONSTS[q + i] = [i, 'int']; }); });
 
+// timer, interrupt and ADC registers of the ATmega328P, with their bit names
+const REGS = Object.create(null);
+PORTS.forEach(x => { REGS[x] = 'uchar'; });
+'TCCR0A TCCR0B OCR0A OCR0B TCNT0 TIMSK0 TIFR0 TCCR1A TCCR1B TCCR1C TIMSK1 TIFR1 TCCR2A TCCR2B OCR2A OCR2B TCNT2 TIMSK2 TIFR2 ASSR EICRA EIMSK EIFR PCICR PCIFR PCMSK0 PCMSK1 PCMSK2 SREG ADMUX ADCSRA ADCSRB ADCL ADCH DIDR0 GTCCR MCUSR SMCR WDTCSR'.split(' ').forEach(x => { REGS[x] = 'uchar'; });
+'TCNT1 OCR1A OCR1B ICR1 ADC'.split(' ').forEach(x => { REGS[x] = 'uint'; });
+'WGM#0 WGM#1 - - COM#B0 COM#B1 COM#A0 COM#A1|CS#0 CS#1 CS#2 WGM#2|TOIE# OCIE#A OCIE#B|TOV# OCF#A OCF#B'.split('|').forEach(q => q.split(' ').forEach((b, i) => { if (b !== '-') [0, 1, 2].forEach(k => { CONSTS[b.replace('#', k)] = [i, 'int']; }); }));
+Object.entries({WGM13: 4, ICES1: 6, ICNC1: 7, ICIE1: 5, ICF1: 5, ISC00: 0, ISC01: 1, ISC10: 2, ISC11: 3, INT0: 0, INT1: 1, INTF0: 0, INTF1: 1, PCIE0: 0, PCIE1: 1, PCIE2: 2, PCIF0: 0, PCIF1: 1, PCIF2: 2,
+  MUX0: 0, MUX1: 1, MUX2: 2, MUX3: 3, ADLAR: 5, REFS0: 6, REFS1: 7, ADPS0: 0, ADPS1: 1, ADPS2: 2, ADIE: 3, ADIF: 4, ADATE: 5, ADSC: 6, ADEN: 7}).forEach(([k, v]) => { CONSTS[k] = [v, 'int']; });
+for (let i = 0; i < 24; i++) CONSTS['PCINT' + i] = [i & 7, 'int'];
+const VECTS = new Set('TIMER0_COMPA TIMER0_COMPB TIMER0_OVF TIMER1_COMPA TIMER1_COMPB TIMER1_OVF TIMER2_COMPA TIMER2_COMPB TIMER2_OVF INT0 INT1 PCINT0 PCINT1 PCINT2 ADC'.split(' '));
+
 /* ============================== parser ============================== */
 function parse(toks, info){
   let p = 0;
@@ -373,9 +385,13 @@ function parse(toks, info){
     return {ty: base, isConst, isStatic, isMutable, line: l};
   }
   // declarator after the type: pointers, name, array sizes, initializer
+  // (Class::*name)(int) const
+  const mfAt = () => is('(') && peek(1).t === 'id' && structs.has(peek(1).v) && is('::', 2) && is('*', 3);
+  function mfDecl(ret){ p++; const cls = ident(); p += 2; const l = line(), name = peek().t === 'id' ? ident() : '_fp', dims = []; while (eat('[')){ dims.push(is(']') ? null : expr()); want(']'); } want(')'); const params = fpParams(); eat('const'); return {name, dims, line: l, mf: {cls, ret, params}}; }
   function declarator(spec, allowInit = true){
     let ptr = 0, ref = false;
     for (;;){ if (eat('*')){ ptr++; while (eat('const')); continue; } if (eat('&')){ ref = true; continue; } break; }
+    if (mfAt()){ const d = mfDecl(ptrTo(spec.ty, ptr)); let init = null; if (allowInit && eat('=')) init = is('{') ? braceList() : assign(); else if (allowInit && is('{')) init = braceList(); return Object.assign(d, {ptr: 0, ref, init, ctor: null}); }
     // void (*name)(int), void (*name[3])(int), T (&name)[N]
     if (is('(') && (is('*', 1) || is('&', 1) && peek(2).t === 'id' && is(')', 3) && is('[', 4))){
       p++; const isRef = is('&'); p++; const l = line(), name = peek().t === 'id' ? ident() : '_fp', dims = []; while (eat('[')){ dims.push(is(']') ? null : expr()); want(']'); } want(')');
@@ -400,7 +416,7 @@ function parse(toks, info){
   function args(){ const a = []; if (!eat(')')){ do { a.push(assign()); } while (eat(',')); want(')'); } return a; }
 
   /* ---------- top level ---------- */
-  const prog = {decls: [], funcs: [], structs: [], enums: [], outdefs: [], tmplF, instF, structs2: structs};
+  const prog = {decls: [], funcs: [], structs: [], enums: [], outdefs: [], isrs: [], tmplF, instF, structs2: structs};
   // the rest of a function after its name: (params) const { … }
   function funcRest(spec, ptr, ref, name, l){
     want('('); const params = [];
@@ -434,8 +450,8 @@ function parse(toks, info){
     const t = peek(); if (t.t !== 'op') err('expected an operator', line()); p++; return t.v; };
   function structBody(name, l, isClass, short){
     structs.set(name, true); short = short || name;
-    const st = {name, short, fields: [], methods: [], ctors: [], dtor: null, statics: [], base: null, line: l, friends: new Set(), isClass: !!isClass}; let acc = isClass ? 'private' : 'public';
-    if (eat(':')){ eat('virtual'); while (is('public') || is('private') || is('protected') || is('virtual')) p++; const b = typeSpec(); if (!b || !isSt(b.ty)) err('expected a class name after :', line()); st.base = b.ty.slice(7); if (is(',')) err('inheriting from more than one class is not supported here', line()); }
+    const st = {name, short, fields: [], methods: [], ctors: [], dtor: null, statics: [], bases: [], line: l, friends: new Set(), isClass: !!isClass}; let acc = isClass ? 'private' : 'public';
+    if (eat(':')) do { let virt = false; while (is('public') || is('private') || is('protected') || is('virtual')){ if (is('virtual')) virt = true; p++; } const b = typeSpec(); if (!b || !isSt(b.ty)) err('expected a class name after :', line()); const nm = b.ty.slice(7); if (st.bases.some(x => x.name === nm)) err(`duplicate base type '${nm}' invalid`, line()); st.bases.push({name: nm, virt}); } while (eat(','));
     want('{');
     while (!eat('}')){
       const l2 = line();
@@ -498,7 +514,7 @@ function parse(toks, info){
       if (toks[q].v === ';') return;   // only declared
       const par = list.findIndex(t => t.t === 'op' && t.v === '('), op = list.findIndex(t => t.t === 'id' && t.v === 'operator'), name = op >= 0 && op < par ? 'operator' + (par === op + 1 ? '()' : list.slice(op + 1, par).map(t => t.v).join('')) : list[par - 1].v; if (!tmplF.has(name)) tmplF.set(name, []); tmplF.get(name).push({params, toks: list, line: l}); return;
     }
-    if (is('using') && peek(1).t === 'id' && is('=', 2)){ p++; const n = ident(); p++; const spec = typeSpec(); let k = 0; while (eat('*')) k++; if (is('(') && is('*', 1)){ p += 2; want(')'); typedefs.set(n, {fp: {ret: ptrTo(spec.ty, k), params: fpParams()}}); } else typedefs.set(n, ptrTo(spec.ty, k)); want(';'); return; }
+    if (is('using') && peek(1).t === 'id' && is('=', 2)){ p++; const n = ident(); p++; const spec = typeSpec(); let k = 0; while (eat('*')) k++; if (mfAt()) typedefs.set(n, {mf: mfDecl(ptrTo(spec.ty, k)).mf}); else if (is('(') && is('*', 1)){ p += 2; want(')'); typedefs.set(n, {fp: {ret: ptrTo(spec.ty, k), params: fpParams()}}); } else typedefs.set(n, ptrTo(spec.ty, k)); want(';'); return; }
     if ((is('class') || is('struct')) && peek(1).t === 'id' && is(';', 2)){ structs.set(peek(1).v, true); p += 3; return; }
     if (is('typedef')){
       p++;
@@ -506,6 +522,7 @@ function parse(toks, info){
       if (is('enum')){ p++; if (peek().t === 'id') p++; enumBody(l); typedefs.set(ident(), 'int'); want(';'); return; }
       const spec = typeSpec(); if (!spec) err('typedef of an unknown type', l);
       let ptr = 0; while (eat('*')) ptr++;
+      if (mfAt()){ const d = mfDecl(ptrTo(spec.ty, ptr)); typedefs.set(d.name, {mf: d.mf}); want(';'); return; }
       if (is('(') && is('*', 1)){ p += 2; const n = ident(); want(')'); typedefs.set(n, {fp: {ret: ptrTo(spec.ty, ptr), params: fpParams()}}); want(';'); return; }
       const alias = ident(); typedefs.set(alias, ptrTo(spec.ty, ptr)); want(';'); return;
     }
@@ -523,6 +540,12 @@ function parse(toks, info){
       if (eat('~')){ ident(); prog.outdefs.push(Object.assign(funcRest({ty: 'void'}, 0, false, '~' + cls, l), {cls: inst, kind: 'dtor'})); return; }
       if (eat('operator')){ const o = OPNAME(); prog.outdefs.push(Object.assign(funcRest(o.spec, o.n, false, 'operator ' + tname(o.conv), l), {cls: inst, kind: 'method'})); return; }
       ident(); prog.outdefs.push(Object.assign(funcRest({ty: 'void'}, 0, false, cls, l), {cls: inst, kind: 'ctor'})); return;
+    }
+    if ((is('ISR') || is('SIGNAL') || is('EMPTY_INTERRUPT')) && is('(', 1) && peek(2).t === 'id'){ // an interrupt vector
+      const none = is('EMPTY_INTERRUPT'); p += 2; const v = ident().replace(/_vect$/, ''); while (!eat(')')){ if (peek().t === 'eof') err("expected ')'", l); p++; }
+      if (prog.isrs.some(x => x.v === v)) err(`redefinition of 'void ISR(${v}_vect)'`, l);
+      const f = {name: '__vector_' + v, spec: {ty: 'void'}, retPtr: 0, retRef: false, params: [], body: none ? {k: 'block', body: [], line: l} : null, line: l}; if (none) eat(';'); else { if (!is('{')) err(`expected '{' before '${peek().v || 'end of file'}'`, line()); f.body = block(); }
+      prog.isrs.push({v, line: l}); prog.funcs.push(f); return;
     }
     let spec = null;
     if (outInst && is(outInst[0]) && !is('::', 1)){ p++; spec = {ty: 'struct:' + outInst[1], line: l}; } else spec = typeSpec();
@@ -542,7 +565,6 @@ function parse(toks, info){
       const f = funcRest(spec, n, rf, name, l); if (f.body) prog.funcs.push(f); // else a prototype
       return;
     }
-    if (is('ISR')) err('ISR(...) vectors are not supported here: use attachInterrupt() or TimerOne', l);
     do { prog.decls.push({spec, d: declarator(spec)}); } while (eat(','));
     want(';', 'after declaration');
   }
@@ -584,13 +606,14 @@ function parse(toks, info){
         case 'break': p++; want(';'); return {k: 'break', line: l};
         case 'continue': p++; want(';'); return {k: 'continue', line: l};
         case 'return': { p++; const e = is(';') ? null : expr(); want(';'); return {k: 'return', e, line: l}; }
-        case 'goto': err('goto is not supported here', l);
+        case 'goto': { p++; const name = ident(); want(';'); return {k: 'goto', name, line: l}; }
         case 'try': case 'throw': err('exceptions are switched off on the Arduino', l);
       }
+      if (is(':', 1) && !is('default')){ p += 2; return {k: 'label', name: t.v, line: l}; }
       if (is('typedef') || isTypeAt()){
         // a declaration, unless it is a functional cast used as an expression: int(x) + ...
         if ((is('struct') || is('class')) && (is('{', 2) || is('{', 1) || is(':', 2)) || is('enum') && (is('{', 1) || is('{', 2)) || is('typedef')){ top(); return {k: 'empty', line: l}; }
-        if (!((BASE[t.v] || structs.has(t.v) || isSt(typedefs.get(t.v)) || LIBS[t.v]) && is('(', 1) && !(is('*', 2) && peek(3).t === 'id' && (is('[', 4) || is(')', 4) && is('(', 5)))) && !(structs.has(t.v) && is('{', 1))){
+        if (!((BASE[t.v] || structs.has(t.v) || isSt(typedefs.get(t.v)) || LIBS[t.v]) && is('(', 1) && !(is('::', 3) && is('*', 4)) && !(is('*', 2) && peek(3).t === 'id' && (is('[', 4) || is(')', 4) && is('(', 5)))) && !(structs.has(t.v) && is('{', 1))){
           const spec = typeSpec();
           if (peek().t === 'id' && is('(', 1)){
             let q = p + 2, d = 1; while (q < toks.length && d){ if (toks[q].v === '(') d++; else if (toks[q].v === ')') d--; q++; }
@@ -649,7 +672,7 @@ function parse(toks, info){
       if (t.t !== 'op') return a;
       if (t.v === '('){ p++; a = {k: 'call', f: a, args: args(), line: l}; continue; }
       if (t.v === '['){ p++; const i = expr(); want(']'); a = {k: 'idx', a, i, line: l}; continue; }
-      if (t.v === '.' || t.v === '->'){ p++; let q = null, name; if (eat('operator')) name = 'operator' + OPNAME(); else { eat('~'); name = ident(); if (is('::')){ p++; q = name; name = ident(); } } a = {k: 'mem', a, name, arrow: t.v === '->', q, line: l}; continue; }
+      if (t.v === '.' || t.v === '->'){ p++; if (eat('*')){ a = {k: 'pmem', a, arrow: t.v === '->', p: unary(), line: l}; continue; } let q = null, name; if (eat('operator')) name = 'operator' + OPNAME(); else { eat('~'); name = ident(); if (is('::')){ p++; q = name; name = ident(); } } a = {k: 'mem', a, name, arrow: t.v === '->', q, line: l}; continue; }
       if (t.v === '++' || t.v === '--'){ p++; a = {k: 'post', op: t.v, a, line: l}; continue; }
       return a;
     }
@@ -720,12 +743,20 @@ function compile(src){
   const once = c => { if (simple(c) || /^\d+$/.test(c)) return [c, c]; const t = newTmp(); return [t, `(${t}=${c})`]; };
   const curCls = () => F ? F.cls : clsCtx;
   const rec = T => S.get(T.slice(7));
-  const isBase = (b, d) => { for (; d; d = d.B) if (d === b) return true; return false; };
+  const isBase = (b, d) => !!d && (d === b || d.Bs.some(x => isBase(b, x)));
+  // the class and all its bases, each once, nearest first
+  const up = st => { const o = [st]; for (let i = 0; i < o.length; i++) for (const b of o[i].Bs) if (!o.includes(b)) o.push(b); return o; };
+  // a name looked up in the class, then in its bases; found in two unrelated bases it is ambiguous
+  function find(st, get, name){
+    const r = get(st); if (r) return {r, st}; let best = null;
+    for (const b of st.Bs){ const q = find(b, get, name); if (!q || best && best.st === q.st) continue; if (!best || isBase(best.st, q.st)) best = q; else if (!isBase(q.st, best.st)) err(`request for member '${name}' is ambiguous: it is in both '${best.st.short}' and '${q.st.short}' (write ${best.st.short}::${name})`, F && F.line || st.line); }
+    return best;
+  }
   // a call that may wait: from a plain function it turns that function into one that can wait too (and everything is written again)
   function gy(c){ if (!F) return `$.run(${c})`; if (!F.fn.gen){ F.fn.gen = true; dirty = true; } return `(yield* ${c})`; }
-  function field(st, name){ for (; st; st = st.B){ const f = st.F.find(x => x.name === name); if (f) return {f, st}; } return null; }
-  function stat(st, name){ for (; st; st = st.B){ const v = globals.get(st.name + '::' + name); if (v) return v; } return null; }
-  function methods(st, name){ for (; st; st = st.B){ const m = st.M.filter(x => x.name === name); if (m.length) return {m, st}; } return null; }
+  function field(st, name){ const q = find(st, s => s.F.find(x => x.name === name), name); return q && {f: q.r, st: q.st}; }
+  function stat(st, name){ const q = find(st, s => globals.get(s.name + '::' + name), name); return q && q.r; }
+  function methods(st, name){ const q = find(st, s => { const m = s.M.filter(x => x.name === name); return m.length ? m : null; }, name); return q && {m: q.r, st: q.st}; }
   function access(st, acc, what, line){
     if (!acc || acc === 'public') return; const c = curCls();
     if (c && (c === st || acc === 'protected' && isBase(st, c))) return;
@@ -747,9 +778,9 @@ function compile(src){
     return globals.get(name) || null;
   }
   function fieldVar(o, f, st, roObj){
-    const js = `${o}.m_${f.name}`;
+    const js = `${o}.m_${f.id}`;
     if (f.ref === 'box') return {ty: f.ty, js: js + '.v', ref: js, isConst: f.isConst};
-    return {ty: f.ty, js, own: [o, f.name], isConst: f.isConst || roObj && !f.mutable && !f.ref, pc: f.pc, member: `${st.short}::${f.name}`, roObj: roObj && !f.mutable && !f.ref};
+    return {ty: f.ty, js, own: [o, f.id], isConst: f.isConst || roObj && !f.mutable && !f.ref, pc: f.pc, member: `${st.short}::${f.name}`, roObj: roObj && !f.mutable && !f.ref};
   }
   const val = e => e.b ? `(+${P(e.c)})` : e.c;
   const isNull = e => isInt(e.t) && e.cv === 0;
@@ -764,12 +795,12 @@ function compile(src){
     return e;
   }
   const fpOf = f => ({fp: {ret: f.ret, params: f.params.map(p => p.ty)}});
-  function convOp(e, pred){ if (!isSt(e.t)) return null; for (let st = rec(e.t); st; st = st.B){ const m = st.M.find(x => x.conv && pred(x.ret)); if (m) return invoke(m, [], 0, e.c, false); } return null; }
+  function convOp(e, pred){ if (!isSt(e.t)) return null; for (const st of up(rec(e.t))){ const m = st.M.find(x => x.conv && pred(x.ret)); if (m) return invoke(m, [], 0, e.c, false); } return null; }
   function cond(e){
     if (e.b) return e.c;
     if (isNum(e.t)) return P(e.c);
     if (e.t === 'String') return 'true';
-    if (e.t === 'cstr' || isPtr(e.t) || isFp(e.t)) return `(${e.c}!==null)`;
+    if (e.t === 'cstr' || isPtr(e.t) || isFp(e.t) || isMf(e.t)) return `(${e.c}!==null)`;
     if (isArr(e.t) || e.t === 'fn') return 'true';
     if (e.t === 'obj:File') return `$.ok(${e.c})`;
     if (isSt(e.t)){ const r = convOp(e, t => t === 'bool') || convOp(e, isNum); if (r) return cond(r); err(`could not convert '${tname(e.t)}' to 'bool'`, e.line || (F && F.line) || 1); }
@@ -795,6 +826,12 @@ function compile(src){
     if (isTextT(t)) return 'a';
     err(`no matching function for call to print(${tname(t)})`, line);
   }
+  const mfFits = (a, T) => { const A = S.get(a.mf.cls), B = S.get(T.mf.cls); return same(a.mf.ret, T.mf.ret) && same(a.mf.params, T.mf.params) && isBase(A, B); };
+  // &Class::method: a function that takes the object first; a virtual one still picks the version of the object
+  function mfOf(n, r){
+    const mfs = r.m.filter(m => !m.isStatic).map(m => { access(r.st, m.acc, `${n.a.cls}::${n.a.name}(…)`, n.line); let c = m.js; if (m.slot){ c = 'w_' + m.slot; const d = `const ${c}=(T,...a)=>T.${m.slot}(T,...a);`; if (!statics.includes(d)) statics.push(d); } return {c, t: {mf: {cls: r.st.name, ret: m.ret, params: m.params.map(p => p.ty)}}}; });
+    return Object.assign({mfs}, mfs[0]);
+  }
   // can a value of type e.t go where T is wanted, and how well (0 is exact)? null: no
   function score(T, e, p, node){
     const t = e.t;
@@ -802,7 +839,7 @@ function compile(src){
     if (same(T, t)) return 0;
     if (isNum(T)){
       if (isNum(t)) return T === 'int' && promote(t) === 'int' ? 1 : isInt(T) && isInt(t) ? 2 : 3;
-      if (isSt(t)){ for (let s = rec(t); s; s = s.B) if (s.M.some(m => m.conv && isNum(m.ret))) return 5; return null; }
+      if (isSt(t)){ for (const s of up(rec(t))) if (s.M.some(m => m.conv && isNum(m.ret))) return 5; return null; }
       return T === 'bool' && (isPtr(t) || t === 'cstr' || isArr(t)) ? 4 : null;
     }
     if (T === 'String') return isTextT(t) ? 3 : isNum(t) ? 6 : null;
@@ -814,6 +851,7 @@ function compile(src){
       if (isPtr(d) && isSt(d.ptr) && isSt(T.ptr) && isBase(rec(T.ptr), rec(d.ptr))) return 2;
       return null;
     }
+    if (isMf(T)){ if (isNull(e)) return 3; const l = e.mfs || (isMf(t) ? [t] : []); return l.some(x => mfFits(x.t || x, T)) ? 1 : null; }
     if (isFp(T)) return t === 'fn' ? (e.fns.some(f => same(fpOf(f), T)) ? 0 : null) : isFp(t) ? (t.fp.params.length === T.fp.params.length ? 1 : null) : isNull(e) ? 3 : null;
     if (isSt(T)){
       if (isSt(t) && isBase(rec(T), rec(t))) return 2;
@@ -830,7 +868,7 @@ function compile(src){
     if (isNum(T)){
       if (!isNum(t)){
         if (t === 'void') err('void value not ignored as it ought to be', line);
-        if (T === 'bool' && (isPtr(t) || t === 'cstr' || isFp(t))) return `(${cond(e)}?1:0)`;
+        if (T === 'bool' && (isPtr(t) || t === 'cstr' || isFp(t) || isMf(t))) return `(${cond(e)}?1:0)`;
         const r = convOp(e, x => x === T) || convOp(e, isNum); if (r) return conv(r, T, line, what);
         err(`cannot convert '${tname(t)}' to '${tname(T)}' in ${what}`, line);
       }
@@ -862,6 +900,11 @@ function compile(src){
       if (isPtr(d.t) && isObj(d.t.ptr) && isObj(T.ptr) && score(T.ptr, {t: d.t.ptr}) !== null) return d.c;
       const r = convOp(e, x => same(x, T)); if (r) return r.c;
       if (isNum(T.ptr) && same(d.t, T.ptr)) err(`invalid conversion from '${tname(t)}' to '${tname(T)}' (did you forget & ?)`, line);
+      err(`cannot convert '${tname(t)}' to '${tname(T)}' in ${what}`, line);
+    }
+    if (isMf(T)){
+      if (isNull(e)) return 'null';
+      const f = (e.mfs || (isMf(t) ? [{c: e.c, t}] : [])).find(x => mfFits(x.t, T)); if (f) return f.c;
       err(`cannot convert '${tname(t)}' to '${tname(T)}' in ${what}`, line);
     }
     if (isFp(T)){
@@ -898,6 +941,7 @@ function compile(src){
     try { const v = Function('"use strict";const $={};return (' + e.c + ')')(); if (typeof v === 'number' && isFinite(v)) return v; } catch (x){}
     err('array bound is not an integer constant', n.line);
   }
+  const virtBases = st => { const o = []; for (const s of up(st).reverse()) s.bases.forEach((b, i) => { if (b.virt && !o.includes(s.Bs[i])) o.push(s.Bs[i]); }); return o.sort((a, b) => isBase(a, b) ? -1 : isBase(b, a) ? 1 : 0); };
   const KN = st => `K_${mg(st.name)}`;
   // a value of the type with nothing constructed yet
   function rawOf(T){
@@ -916,14 +960,15 @@ function compile(src){
   }
   function sizeOfT(T){
     if (isArr(T)) return T.dims.reduce((a, b) => a * (b || 0), sizeOfT(T.arr));
+    if (isMf(T)) return 4;
     if (isPtr(T) || isFp(T)) return 2;
     if (SIZE[T]) return SIZE[T];
     if (isSt(T)){ const st = rec(T); return Math.max(1, stSize(st)); }
     return 2;
   }
   const hasVirt = st => st.M.some(m => m.virtual) || !!(st.dtor && st.dtor.virtual);
-  function stSize(st){ let n = st.B ? stSize(st.B) : 0; if (hasVirt(st) && !(st.B && anyVirt(st.B))) n += 2; return st.F.reduce((a, f) => a + (f.ref ? 2 : sizeOfT(f.ty)), n); }
-  const anyVirt = st => hasVirt(st) || !!st.B && anyVirt(st.B);
+  function stSize(st){ let n = st.Bs.reduce((a, b, i) => a + stSize(b) + (st.bases[i].virt ? 2 : 0), 0); if (hasVirt(st) && !st.Bs.some(anyVirt)) n += 2; return st.F.reduce((a, f) => a + (f.ref ? 2 : sizeOfT(f.ty)), n); }
+  const anyVirt = st => hasVirt(st) || st.Bs.some(anyVirt);
   const elemKind = T => isNum(T) ? T : T === 'String' ? 'str' : isRefT(T) ? 'obj' : 'ptr';
   // how a type lies in memory, for EEPROM.put(), memcpy() and casts to byte*
   function layCode(T, line){
@@ -936,7 +981,7 @@ function compile(src){
 
   /* ---------- types of declarators ---------- */
   function declType(spec, d){
-    let T = d.fp ? {fp: d.fp} : ptrTo(spec.ty, d.ptr);
+    let T = d.mf ? {mf: d.mf} : d.fp ? {fp: d.fp} : ptrTo(spec.ty, d.ptr);
     if (d.fp && d.ptr) T = {ptr: T};
     if (T === 'void') err(`variable or field '${d.name}' declared void`, d.line);
     if (d.dims.length){
@@ -972,11 +1017,13 @@ function compile(src){
     if (a.k === 'list') err('a brace list is not allowed here', a.line);
     const e = expr(a); return isPtr(e.t) && !isRefT(e.t.ptr) || e.t === 'cstr' && a.k !== 'str' ? `$.raw(${e.c})` : e.b ? val(e) : e.c;
   }
-  const hasInit = st => st.hi !== undefined ? st.hi : (st.hi = true, st.hi = !!(st.ctors.length || st.B && hasInit(st.B) || st.F.some(f => f.d.init || f.d.ctor || f.ref || needsCtor(f.ty))));
+  const hasInit = st => st.hi !== undefined ? st.hi : (st.hi = true, st.hi = !!(st.ctors.length || st.Bs.some(hasInit) || st.F.some(f => f.d.init || f.d.ctor || f.ref || needsCtor(f.ty))));
   const needsCtor = T => isArr(T) ? needsCtor(T.arr) : isObj(T) || isSt(T) && hasInit(rec(T));
-  const hasDtor = st => !!(st.dtor || st.B && hasDtor(st.B) || st.F.some(f => { const T = isArr(f.ty) ? f.ty.arr : f.ty; return !f.ref && isSt(T) && hasDtor(rec(T)); }));
-  const virtDtor = st => { for (; st; st = st.B) if (st.dtor && st.dtor.virtual) return true; return false; };
-  function abstractOf(st){ const seen = new Set(); for (let s = st; s; s = s.B) for (const m of s.M) if (m.slot && !seen.has(m.slot)){ seen.add(m.slot); if (m.pure) return m; } return null; }
+  const hasDtor = st => !!(st.dtor || st.Bs.some(hasDtor) || st.F.some(f => { const T = isArr(f.ty) ? f.ty.arr : f.ty; return !f.ref && isSt(T) && hasDtor(rec(T)); }));
+  const virtDtor = st => up(st).some(s => s.dtor && s.dtor.virtual);
+  // for every virtual method seen from st, the version that runs: [slot, method]
+  function finals(st){ const o = new Map(); for (const s of up(st)) for (const m of s.M) for (const k of m.slots || []){ const q = o.get(k); if (!q || isBase(q.cls, s)) o.set(k, m); } return o; }
+  function abstractOf(st){ for (const m of finals(st).values()) if (m.pure) return m; return null; }
   // a new object of a class: items are the constructor's arguments, list a {…} initializer
   function construct(st, items, line, list){
     const T = 'struct:' + st.name, obj = `new ${KN(st)}()`, R = c => ({c, t: T, tmp: true});
@@ -992,7 +1039,7 @@ function compile(src){
     if (list && items.length){
       if (items.length > st.F.length) err(`too many initializers for '${st.name}'`, line);
       const base = hasInit(st) ? invoke(st.n0, [], line, obj).c : obj;
-      return R(`Object.assign(${base},{${list.items.map((it, i) => { const f = st.F[i]; return `m_${f.name}:` + (isArr(f.ty) ? arrInit(f.ty, it, line) : it.k === 'list' && isSt(f.ty) ? construct(rec(f.ty), null, line, it).c : it.k === 'list' ? conv(it.items.length ? expr(it.items[0]) : lit('0', 'int', 0), f.ty, line) : f.ref === 'box' ? refOf(it) : f.ref ? expr(it).c : conv(expr(it), f.ty, line)); }).join(',')}})`);
+      return R(`Object.assign(${base},{${list.items.map((it, i) => { const f = st.F[i]; return `m_${f.id}:` + (isArr(f.ty) ? arrInit(f.ty, it, line) : it.k === 'list' && isSt(f.ty) ? construct(rec(f.ty), null, line, it).c : it.k === 'list' ? conv(it.items.length ? expr(it.items[0]) : lit('0', 'int', 0), f.ty, line) : f.ref === 'box' ? refOf(it) : f.ref ? expr(it).c : conv(expr(it), f.ty, line)); }).join(',')}})`);
     }
     if (items.length) err(`no matching function for call to '${st.short}::${st.short}(${items.map(x => x.e ? tname(x.e.t) : '{…}').join(', ')})'`, line);
     return R(hasInit(st) ? invoke(st.n0, [], line, obj).c : obj);
@@ -1067,7 +1114,7 @@ function compile(src){
     if (n.k === 'id'){
       const v = lookup(n.name, line);
       if (!v){
-        if (PORTS.has(n.name)) return {get: `$.port('${n.name}')`, set: x => `$.port('${n.name}',${x})`, t: 'uchar', ref: () => `{get v(){return $.port('${n.name}')},set v(x){$.port('${n.name}',x)}}`, addr: () => err('the address of a port is not available here', line)};
+        if (REGS[n.name]) return {get: `$.port('${n.name}')`, set: x => `$.port('${n.name}',${x})`, t: REGS[n.name], ref: () => `{get v(){return $.port('${n.name}')},set v(x){$.port('${n.name}',x)}}`, addr: () => err('the address of a port is not available here', line)};
         if (CONSTS[n.name] || enums.has(n.name) || funcs.has(n.name)) err('lvalue required as left operand of assignment', line); err(`'${n.name}' was not declared in this scope`, line);
       }
       if (v.isConst && mutate) err(v.roObj ? `assignment of member '${v.member}' in read-only object` : `assignment of read-only variable '${n.name}'`, line);
@@ -1176,14 +1223,14 @@ function compile(src){
     const cmp = ['==', '!=', '<', '>', '<=', '>='].includes(op);
     if (a.t === 'fn') a = decay(a); if (b.t === 'fn') b = decay(b);
     // pointers
-    const ptrish = e => isPtr(e.t) || isFp(e.t) || e.t === 'cstr' && !e.str || isArr(e.t);
+    const ptrish = e => isPtr(e.t) || isFp(e.t) || isMf(e.t) || e.t === 'cstr' && !e.str || isArr(e.t);
     if ((ptrish(a) || ptrish(b)) && !(a.t === 'String' || b.t === 'String')){
       if (cmp && (isNull(a) || isNull(b))){ const p = isNull(a) ? b : a; return {c: isArr(p.t) ? String(op === '!=') : `(${p.c}${op === '==' ? '===' : '!=='}null)`, t: 'bool', b: true}; }
       if ((op === '+' || op === '-') && ptrish(a) && isInt(b.t)){ const d = decay(a); return {c: ptrAdd(d, op === '-' ? `-${P(val(b))}` : val(b)), t: d.t}; }
       if (op === '+' && ptrish(b) && isInt(a.t)){ const d = decay(b); return {c: ptrAdd(d, val(a)), t: d.t}; }
       const da = decay(a), db = decay(b), pa = isPtr(da.t) || da.t === 'cstr', pb = isPtr(db.t) || db.t === 'cstr';
       if (op === '-' && pa && pb) return {c: `$.pdiff(${da.c},${db.c})`, t: 'int'};
-      if (cmp && isFp(da.t) && isFp(db.t)) return {c: `(${da.c}${op === '==' ? '===' : '!=='}${db.c})`, t: 'bool', b: true};
+      if (cmp && (isFp(da.t) && isFp(db.t) || isMf(da.t) && isMf(db.t))) return {c: `(${da.c}${op === '==' ? '===' : '!=='}${db.c})`, t: 'bool', b: true};
       if (cmp && pa && pb && !(da.t === 'cstr' && db.t === 'cstr')){
         if (!same(da.t, db.t) && !(da.t.ptr === 'void' || db.t.ptr === 'void') && !(isSt(da.t.ptr) && isSt(db.t.ptr) && (isBase(rec(da.t.ptr), rec(db.t.ptr)) || isBase(rec(db.t.ptr), rec(da.t.ptr))))) err(`comparison between distinct pointer types '${tname(da.t)}' and '${tname(db.t)}'`, line);
         return {c: `($.pcmp(${da.c},${db.c})${op === '==' ? '===' : op === '!=' ? '!==' : op}0)`, t: 'bool', b: true};
@@ -1274,13 +1321,13 @@ function compile(src){
         if (LIBOBJ[n.name]){ if (n.name !== 'Serial') libsUsed.add(n.name); return {c: '$.' + n.name, t: 'obj:' + n.name}; }
         if (funcs.has(n.name)){ const l = funcs.get(n.name); return {c: l[0].js, t: 'fn', fn: l[0], fns: l}; }
         if (curCls()){ const m = methods(curCls(), n.name), s = m && m.m.find(x => x.isStatic); if (s) return {c: s.js, t: 'fn', fn: s, fns: [s]}; if (m) err(`invalid use of non-static member function '${curCls().short}::${n.name}()'`, n.line); }
-        if (PORTS.has(n.name)) return {c: `$.port('${n.name}')`, t: 'uchar'};
+        if (REGS[n.name]) return {c: `$.port('${n.name}')`, t: REGS[n.name]};
         err(`'${n.name}' was not declared in this scope`, n.line);
       }
       case 'bin': return binary(n.op, expr(n.a), expr(n.b), n.line, n.a, n.b);
       case 'un': {
         if (n.op === '&'){
-          if (n.a.k === 'scope' && S.has(n.a.cls) && !stat(S.get(n.a.cls), n.a.name)){ const m = methods(S.get(n.a.cls), n.a.name); if (m && !m.m[0].isStatic) err('pointers to member functions are not supported here', n.line); return expr(n.a); }
+          if (n.a.k === 'scope' && S.has(n.a.cls) && !stat(S.get(n.a.cls), n.a.name)){ const m = methods(S.get(n.a.cls), n.a.name); if (m && m.m.some(x => !x.isStatic)) return mfOf(n, m); return expr(n.a); }
           if (n.a.k === 'id' && !lookup(n.a.name, n.line)) { const e = expr(n.a); if (e.t === 'fn' || isObj(e.t)) return e.t === 'fn' ? e : {c: e.c, t: {ptr: e.t}}; }
           const L = lvalue(n.a, false);
           if (isArr(L.t)) return {c: L.pre ? `(${L.pre}${L.get})` : L.get, t: L.t};
@@ -1366,6 +1413,7 @@ function compile(src){
         err(S.has(n.cls) ? `'${n.name}' is not a member of '${n.cls}'` : `'${n.cls}' has not been declared`, n.line);
       }
       case 'call': return call(n);
+      case 'pmem': err('a pointer to a member function must be called: (object.*pointer)(…)', n.line);
       case 'list': err('a brace list is only allowed in an initializer', n.line);
     }
     err('expression not understood', n.line);
@@ -1409,7 +1457,7 @@ function compile(src){
   function lambda(n){
     const f = n.f; if (!f.done){ f.done = true; finishFn(f, null); f.auto = f.spec.ty === 'auto'; }
     if (f.auto) f.ret = 'auto';
-    const outer = F, F2 = {fn: f, cls: outer ? outer.cls : null, meth: outer ? outer.meth : null, scopes: outer ? outer.scopes.slice() : [], outer: outer ? outer.scopes.length : 0, byVal: n.byVal ? new Set() : null, temps: new Set(), loop: 0, sw: 0, n: outer ? outer.n : 0, dt: []};
+    const outer = F, F2 = {fn: f, cls: outer ? outer.cls : null, meth: outer ? outer.meth : null, scopes: outer ? outer.scopes.slice() : [], outer: outer ? outer.scopes.length : 0, byVal: n.byVal ? new Set() : null, temps: new Set(), ctl: [], loop: 0, sw: 0, n: outer ? outer.n : 0, dt: []};
     F = F2; const code = fnCode(f, ''); F = outer; if (outer) outer.n = F2.n;
     if (f.ret === 'auto') f.ret = 'void';
     const cap = F2.byVal ? [...F2.byVal].filter(x => x !== 'T') : [];
@@ -1476,7 +1524,7 @@ function compile(src){
     const unify = (p, a) => {
       if (!p || typeof p !== 'object' && !isSt(p)) return;
       if (p.tp) return set(p.tp, a);
-      if (isSt(p)){ const x = T.inst.get(p.slice(7)); if (!x || !isSt(a)) return; for (let s = rec(a); s; s = s.B){ const y = info.inst.get(s.name); if (y && y.name === x.name){ x.A.forEach((q, i) => { if (q.ty !== undefined) unify(q.ty, y.A[i].ty); else if (T.params.some(z => z.name === q.key)) got.set(q.key, {toks: y.A[i].toks, key: y.A[i].key}); }); return; } } return; }
+      if (isSt(p)){ const x = T.inst.get(p.slice(7)); if (!x || !isSt(a)) return; for (const s of up(rec(a))){ const y = info.inst.get(s.name); if (y && y.name === x.name){ x.A.forEach((q, i) => { if (q.ty !== undefined) unify(q.ty, y.A[i].ty); else if (T.params.some(z => z.name === q.key)) got.set(q.key, {toks: y.A[i].toks, key: y.A[i].key}); }); return; } } return; }
       if (p.ptr !== undefined) return isPtr(a) ? unify(p.ptr, a.ptr) : a === 'cstr' ? unify(p.ptr, 'char') : undefined;
       if (p.fp && isFp(a)){ unify(p.fp.ret, a.fp.ret); p.fp.params.forEach((x, i) => unify(x, a.fp.params[i])); }
     };
@@ -1579,6 +1627,12 @@ function compile(src){
       const c = `$.${name}(${a.join(',')})`;
       return {c: b.y ? gy(c) : c, t: b.r};
     }
+    if (f.k === 'pmem'){ // (obj.*p)(…) and (ptr->*p)(…)
+      const o = f.arrow ? decay(expr(f.a)) : expr(f.a), q = expr(f.p); if (!isMf(q.t)) err(`'${tname(q.t)}' cannot be used as a pointer to a member function`, line);
+      const T = f.arrow ? isPtr(o.t) && o.t.ptr : o.t; if (!isSt(T) || !isBase(S.get(q.t.mf.cls), rec(T))) err(`pointer to member of '${q.t.mf.cls}' used with '${tname(o.t)}'`, line);
+      const ps = q.t.mf.params; if (ps.length !== n.args.length) err(`too ${n.args.length < ps.length ? 'few' : 'many'} arguments to function`, line);
+      return {c: gy(`$.icall(${q.c},[${[o.c, ...n.args.map((x, i) => x.k === 'list' && isSt(ps[i]) ? construct(rec(ps[i]), null, line, x).c : conv(expr(x), ps[i], line, `argument ${i + 1}`))].join(',')}])`), t: q.t.mf.ret, tmp: isSt(q.t.mf.ret)};
+    }
     // a function pointer, a lambda, or an object with operator()
     const e = decay(expr(f));
     if (isSt(e.t)){ const m = methods(rec(e.t), 'operator()'); if (!m) err(`no match for call to '(${tname(e.t)}) (…)'`, line); const items = itemsOf(n.args); return invoke(pick(m.m, items, 'operator()', line), items, line, e.c); }
@@ -1635,7 +1689,8 @@ function compile(src){
 
   /* ---------- statements ---------- */
   const budget = 'if(--$.b<0)yield 0;';
-  const loopy = () => { if (!F.fn.gen){ F.fn.gen = true; dirty = true; } F.loop++; };
+  const loopy = () => { if (!F.fn.gen){ F.fn.gen = true; dirty = true; } F.loop++; F.ctl.push({kind: 'loop', L: 'L_' + F.n++}); };
+  const unloop = () => { F.loop--; const x = F.ctl.pop(); return x.used ? x.L + ':' : ''; };
   // a variable whose address is taken lives in a one-element array, so a pointer can reach it
   const boxed = new Set();
   const canBox = T => !isRefT(T) && !isArr(T);
@@ -1677,12 +1732,33 @@ function compile(src){
   }
   // statements of a block; objects with a destructor are destroyed when the block is left, last one first
   function seq(list){
+    if (list.some(x => x.k === 'label')) return labelled(list);
     let o = '';
     for (let i = 0; i < list.length; i++){
       const outer = F.dt; F.dt = []; o += stmt(list[i]) + '\n'; const ds = F.dt; F.dt = outer;
       if (ds.length) return `${o}try{${seq(list.slice(i + 1))}}finally{${fin(ds)}}`;
     }
     return o;
+  }
+  // A block with goto labels: a switch inside a loop, one case per label; goto sets the case and goes round again.
+  // Its variables are declared before the loop, so that they keep their values when control jumps back.
+  function labelled(list){
+    if (!F.fn.gen){ F.fn.gen = true; dirty = true; }
+    const id = F.n++, v = 'g_' + id, L = 'G_' + id, at = new Map(), decls = [], X = {kind: 'goto', L, v, at, decls, cur: 0, pos: 0, where: [0]}; let k = 0;
+    for (const s of list) if (s.k === 'label'){ if (at.has(s.name)) err(`duplicate label '${s.name}'`, s.line); at.set(s.name, ++k); }
+    F.ctl.push(X); let o = 'case 0:', pre = '';
+    for (const s of list){
+      X.pos++; if (s.k === 'label'){ X.cur++; X.where[X.cur] = X.pos; o += `case ${X.cur}:`; continue; }
+      if (s.k !== 'decl'){ o += stmt(s) + '\n'; continue; }
+      for (const d of s.ds){
+        const outer = F.dt; F.dt = []; const c = declare(s.spec, d, false); if (F.dt.length) err(`'${d.name}' has a destructor: put it in an inner { } block, away from the label`, d.line); F.dt = outer;
+        const m = /^let ([\w$]+)=/.exec(c); if (!m){ o += c; continue; }
+        pre += `let ${m[1]};`; o += c.slice(4) + '\n'; if (d.init) decls.push({name: d.name, pos: X.pos});
+      }
+    }
+    F.ctl.pop();
+    for (const [a, b, s] of X.jumps || []){ const d = decls.find(q => q.pos > a && q.pos < X.where[b]); if (d) err(`jump to label '${s.name}' crosses initialization of '${d.name}'`, s.line); }
+    return `${pre}let ${v}=0;${L}:for(;;){${budget}switch(${v}){${o}}break;}`;
   }
   const fin = ds => ds.reverse().map(([js, c]) => `if(!${js}$m)${c()};`).join('');
   function stmt(s){
@@ -1693,8 +1769,8 @@ function compile(src){
       case 'expr': { const e = expr(s.e); if (e.tmp && isSt(e.t) && hasDtor(rec(e.t))) return dtorCall(rec(e.t), e.c) + ';'; return (/^\{|^function/.test(e.c) ? P(e.c) : e.c) + ';'; }
       case 'decl': return s.ds.map(d => declare(s.spec, d, false)).join('');
       case 'if': { const c = cond(expr(s.c)); return `if(${c}){${sub(s.a)}}${s.b ? `else{${sub(s.b)}}` : ''}`; }
-      case 'while': { const c = cond(expr(s.c)); loopy(); const b = sub(s.body); F.loop--; return `while(${c}){${budget}${b}}`; }
-      case 'do': { loopy(); const b = sub(s.body); F.loop--; return `do{${budget}${b}}while(${cond(expr(s.c))});`; }
+      case 'while': { const c = cond(expr(s.c)); loopy(); const b = sub(s.body), lb = unloop(); return `${lb}while(${c}){${budget}${b}}`; }
+      case 'do': { loopy(); const b = sub(s.body), lb = unloop(); return `${lb}do{${budget}${b}}while(${cond(expr(s.c))});`; }
       case 'for': {
         F.scopes.push(new Map());
         const outer = F.dt; F.dt = [];
@@ -1702,15 +1778,15 @@ function compile(src){
         const ds = F.dt; F.dt = outer;
         const c = s.c ? cond(expr(s.c)) : '';
         const st = s.step ? expr(s.step).c : '';
-        loopy(); const b = sub(s.body); F.loop--;
+        loopy(); const b = sub(s.body), lb = unloop();
         F.scopes.pop();
-        const loop = `for(;${c};${st}){${budget}${b}}`;
+        const loop = `${lb}for(;${c};${st}){${budget}${b}}`;
         return `{${init}${ds.length ? `try{${loop}}finally{${fin(ds)}}` : loop}}`;
       }
       case 'forin': return forIn(s);
       case 'switch': {
         let c = expr(s.c); if (isSt(c.t)) c = convOp(c, isInt) || c; if (!isInt(c.t)) err('switch quantity not an integer', s.line);
-        F.sw++;
+        F.sw++; F.ctl.push({kind: 'sw', L: 'S_' + F.n++});
         const seen = new Set();
         const cs = s.cases.map(k => {
           let head = 'default:';
@@ -1718,11 +1794,19 @@ function compile(src){
           F.scopes.push(new Map()); const body = seq(k.body); F.scopes.pop();
           return head + body;
         }).join('');
-        F.sw--;
-        return `switch(${val(c)}){${cs}}`;
+        F.sw--; const sx = F.ctl.pop();
+        return `${sx.used ? sx.L + ':' : ''}switch(${val(c)}){${cs}}`;
       }
-      case 'break': if (!F.loop && !F.sw) err('break statement not within loop or switch', s.line); return 'break;';
-      case 'continue': if (!F.loop) err('continue statement not within a loop', s.line); return 'continue;';
+      case 'break': case 'continue': {
+        const go = s.k === 'continue'; if (!F.loop && (go || !F.sw)) err(go ? 'continue statement not within a loop' : 'break statement not within loop or switch', s.line);
+        let i = F.ctl.length - 1, far = false; while (F.ctl[i].kind === 'goto' || go && F.ctl[i].kind === 'sw'){ if (F.ctl[i].kind === 'goto') far = true; i--; }
+        if (!far) return s.k + ';'; F.ctl[i].used = true; return `${s.k} ${F.ctl[i].L};`;
+      }
+      case 'goto': {
+        for (let i = F.ctl.length - 1; i >= 0; i--){ const X = F.ctl[i]; if (X.kind !== 'goto' || !X.at.has(s.name)) continue;
+          const k = X.at.get(s.name); (X.jumps = X.jumps || []).push([X.pos, k, s]); return `{${X.v}=${k};continue ${X.L};}`; }
+        err(`label '${s.name}' used but not defined in this block or one around it`, s.line);
+      }
       case 'return': {
         const f = F.fn, R = f.ret, done = f.ctor ? 'return T;' : f.isDtor ? 'break _d;' : 'return;';
         if (!s.e){ if (R !== 'void' && R !== 'auto' && !f.ctor && !f.isDtor) err(`return-statement with no value, in function returning '${tname(R)}'`, s.line); return done; }
@@ -1751,14 +1835,14 @@ function compile(src){
       const st = rec(a.t), B = methods(st, 'begin'), E = methods(st, 'end'); if (!B || !E) err(`range-based for needs an array, not '${tname(a.t)}'`, line);
       const o = newTmp(), p = newTmp(), q = newTmp(), b = invoke(B.m[0], [], line, o), e = invoke(E.m[0], [], line, o); if (!isPtr(b.t) && b.t !== 'cstr') err('begin() must return a pointer here', line);
       F.scopes.push(new Map()); const L = derefL({c: p, t: b.t}, '0', line), init = put(L.t, L.get, isRefT(L.t) ? null : [`${p}.a`, `${p}.i`]);
-      loopy(); const body = sub(s.body); F.loop--; F.scopes.pop();
-      return `for(${o}=${a.c},${p}=${b.c},${q}=${e.c};$.pcmp(${p},${q})!==0;${p}=${ptrAdd({c: p, t: b.t}, 1)}){${budget}${init}${body}}`;
+      loopy(); const body = sub(s.body), lb = unloop(); F.scopes.pop();
+      return `${lb}for(${o}=${a.c},${p}=${b.c},${q}=${e.c};$.pcmp(${p},${q})!==0;${p}=${ptrAdd({c: p, t: b.t}, 1)}){${budget}${init}${body}}`;
     }
     if (!isArr(a.t)) err(`range-based for needs an array, not '${tname(a.t)}'`, line);
     const et = a.t.dims.length > 1 ? {arr: a.t.arr, dims: a.t.dims.slice(1)} : a.t.arr, ta = newTmp(), ti = newTmp();
     F.scopes.push(new Map()); const init = put(et, `${ta}[${ti}]`, [ta, ti]);
-    loopy(); const b = sub(s.body); F.loop--; F.scopes.pop();
-    return `for(${ta}=${a.c},${ti}=0;${ti}<${ta}.length;${ti}++){${budget}${init}${b}}`;
+    loopy(); const b = sub(s.body), lb = unloop(); F.scopes.pop();
+    return `${lb}for(${ta}=${a.c},${ti}=0;${ti}<${ta}.length;${ti}++){${budget}${init}${b}}`;
   }
 
   /* ---------- functions ---------- */
@@ -1788,8 +1872,10 @@ function compile(src){
     if (f.ctor) body += 'return T;';
     if (f.isDtor){
       const st = f.cls, after = [];
-      for (const x of st.F.slice().reverse()){ const T = isArr(x.ty) ? x.ty.arr : x.ty; if (!x.ref && isSt(T) && hasDtor(rec(T))) after.push(isArr(x.ty) ? gy(`$.dall($.a0(T.m_${x.name}),${rec(T).d0.js})`) : dtorOf(rec(T), `T.m_${x.name}`)); }
-      if (st.B && hasDtor(st.B)) after.push(dtorOf(st.B, 'T'));
+      for (const x of st.F.slice().reverse()){ const T = isArr(x.ty) ? x.ty.arr : x.ty; if (!x.ref && isSt(T) && hasDtor(rec(T))) after.push(isArr(x.ty) ? gy(`$.dall($.a0(T.m_${x.id}),${rec(T).d0.js})`) : dtorOf(rec(T), `T.m_${x.id}`)); }
+      const VB = virtBases(st), V = b => VB.includes(b);
+      for (const b of st.Bs.slice().reverse()) if (!V(b) && hasDtor(b)) after.push(dtorOf(b, 'T'));
+      const vd = VB.filter(hasDtor).reverse(); if (vd.length) after.push(`if(T.constructor===${KN(st)}){${vd.map(b => dtorOf(b, 'T')).join(';')}}`);   // shared bases: only once, by the whole object
       body = `_d:{${body}}${after.join(';')};`;
     }
     F.scopes.pop();
@@ -1799,14 +1885,13 @@ function compile(src){
   function ctorInits(f){
     const st = f.cls, inits = new Map((f.inits || []).map(x => [x.name, x])), o = [];
     if (inits.has(st.short)){ const x = inits.get(st.short), items = itemsOf(x.args); return invoke(pick(st.ctors, items, `${st.short}::${st.short}`, x.line, true), items, x.line, 'T').c + ';'; }
-    for (const [name, x] of inits) if (!st.F.some(q => q.name === name) && !(st.B && (st.B.short === name || st.B.name === name))) err(`class '${st.short}' does not have any field named '${name}'`, x.line);
-    if (st.B && hasInit(st.B)){
-      const x = inits.get(st.B.short) || inits.get(st.B.name), items = x ? itemsOf(x.args) : [];
-      if (st.B.ctors.length) o.push(invoke(pick(st.B.ctors, items, `${st.B.short}::${st.B.short}`, x ? x.line : f.line, true), items, x ? x.line : f.line, 'T').c); else o.push(invoke(st.B.n0, [], f.line, 'T').c);
-    }
+    for (const [name, x] of inits) if (!st.F.some(q => q.name === name) && !up(st).slice(1).some(b => b.short === name || b.name === name)) err(`class '${st.short}' does not have any field named '${name}'`, x.line);
+    const VB = virtBases(st), base = b => { const x = inits.get(b.short) || inits.get(b.name), items = x ? itemsOf(x.args) : [], l = x ? x.line : f.line; return b.ctors.length ? invoke(pick(b.ctors, items, `${b.short}::${b.short}`, l, true), items, l, 'T').c : invoke(b.n0, [], l, 'T').c; };
+    const vi = VB.filter(hasInit); if (vi.length) o.push(`if(T.constructor===${KN(st)}){${vi.map(base).join(';')}}`);   // shared bases are built once, by the whole object
+    for (const b of st.Bs) if (!VB.includes(b) && hasInit(b)) o.push(base(b));
     const cp = f.params.length === 1 && isCopy(f);
     for (const q of st.F){
-      const x = inits.get(q.name), T = q.ty, line = x ? x.line : q.d.line, to = c => o.push(`T.m_${q.name}=${c}`);
+      const x = inits.get(q.name), T = q.ty, line = x ? x.line : q.d.line, to = c => o.push(`T.m_${q.id}=${c}`);
       if (q.ref){ if (!x && !q.d.init) err(`uninitialized reference member '${st.short}::${q.name}'`, f.line); const a = x ? x.args[0] : q.d.init; to(q.ref === 'box' ? refOf(a) : expr(a).c); continue; }
       if (x){
         if (isArr(T)) to(arrInit(T, x.args.length === 1 && x.args[0].k === 'str' ? x.args[0] : {k: 'list', items: x.args, line}, line));
@@ -1820,7 +1905,7 @@ function compile(src){
     return o.length ? o.join(';') + ';' : '';
   }
   function compileFn(f){
-    F = {fn: f, cls: f.cls, meth: f.cls ? f : null, scopes: [], temps: new Set(), loop: 0, sw: 0, n: 0, dt: [], line: f.line};
+    F = {fn: f, cls: f.cls, meth: f.cls ? f : null, scopes: [], temps: new Set(), ctl: [], loop: 0, sw: 0, n: 0, dt: [], line: f.line};
     out.push(fnCode(f, f.js)); F = null;
   }
 
@@ -1830,7 +1915,11 @@ function compile(src){
     for (; nE < prog.enums.length; nE++){ let k = 0; for (const it of prog.enums[nE].items){ if (it.v) k = constVal(it.v); enums.set(it.n, k); k++; } }
     const fresh = [];
     for (; nS < prog.structs.length; nS++){ const st = prog.structs[nS]; if (st.alias){ S.set(st.name, S.get(st.alias)); continue; } if (S.has(st.name)) err(`redefinition of '${st.name}'`, st.line); S.set(st.name, st); fresh.push(st); }
-    for (const st of fresh){ st.B = st.base ? S.get(st.base) || err(`invalid use of incomplete type 'class ${st.base}'`, st.line) : null; st.F = []; st.M = st.methods; }
+    for (const st of fresh){
+      st.Bs = st.bases.map(b => S.get(b.name) || err(`invalid use of incomplete type 'class ${b.name}'`, st.line)); st.F = []; st.M = st.methods;
+      const parts = new Map(); (function walk(x, path){ x.Bs.forEach((b, i) => { const k = x.bases[i].virt ? 'v' + b.name : path + '/' + b.name; if (!parts.has(b)) parts.set(b, new Set()); parts.get(b).add(k); walk(b, k); }); })(st, st.name);
+      for (const [b, k] of parts) if (k.size > 1) err(`'${st.short}' would hold '${b.short}' ${k.size} times: inherit it with "virtual public ${b.short}" to share one copy`, st.line);
+    }
     for (const st of fresh){
       clsCtx = st;
       for (const {spec, d, acc} of st.statics){ if (spec.isConst && d.init) preConst.set(d.name, {spec, d}); }
@@ -1838,9 +1927,10 @@ function compile(src){
         const ty = declType(spec, d), pc = isPtr(ty) || ty === 'cstr' || isArr(ty);
         if (st.F.some(x => x.name === d.name)) err(`redeclaration of '${tname(ty)} ${st.short}::${d.name}'`, d.line);
         if (isSt(ty) && !d.ref && (rec(ty) === st || !rec(ty))) err(`field '${d.name}' has incomplete type '${tname(ty)}'`, d.line);
-        st.F.push({name: d.name, ty, d, acc, ref: d.ref ? (isRefT(ty) || isArr(ty) ? 'obj' : 'box') : null, isConst: spec.isConst && !pc, pc: spec.isConst && pc, mutable: spec.isMutable});
+        st.F.push({name: d.name, id: d.name, ty, d, acc, ref: d.ref ? (isRefT(ty) || isArr(ty) ? 'obj' : 'box') : null, isConst: spec.isConst && !pc, pc: spec.isConst && pc, mutable: spec.isMutable});
       }
       clsCtx = null;
+      const used = new Set(); for (const b of up(st).reverse()) for (const f of b.F){ if (used.has(f.id)){ f.id = `${f.name}$${++uid}`; dirty = true; } used.add(f.id); }   // the same name in two classes of one object
     }
     for (; nO < prog.outdefs.length; nO++){ // bodies written outside the class
       const o = prog.outdefs[nO], st = S.get(o.cls); if (!st) err(`'${o.cls}' has not been declared`, o.line);
@@ -1856,9 +1946,10 @@ function compile(src){
       if (st.dtor){ st.dtor.isDtor = true; st.d0 = st.dtor; } else st.d0 = finishFn({name: '~' + st.short, spec: {ty: 'void'}, params: [], body: {k: 'block', body: []}, line: st.line, isDtor: true}, st);
       st.d0.js = `D_${n}`;
       for (const f of st.M) if (!f.isStatic){
-        for (let b = st.B; b && !f.slot; b = b.B){ const g = b.M.find(x => x.name === f.name && x.slot && sameParams(x, f) && !!x.isConst === !!f.isConst); if (g){ f.slot = g.slot; f.virtual = true; } }
+        const sl = new Set(); for (const b of up(st).slice(1)) for (const g of b.M) if (g.slots && g.name === f.name && sameParams(g, f) && !!g.isConst === !!f.isConst) g.slots.forEach(x => sl.add(x));
+        if (sl.size){ f.slots = [...sl]; f.slot = f.slots[0]; f.virtual = true; }
         if (!f.slot && f.override) err(`'${st.short}::${f.name}(…)' marked 'override', but does not override`, f.line);
-        if (!f.slot && f.virtual) f.slot = `v${++uid}_${mg(f.name)}`;
+        if (!f.slot && f.virtual) f.slots = [f.slot = `v${++uid}_${mg(f.name)}`];
       }
       (st.outs || []).forEach(o => attach(st, o));
       if (st.dtor && !st.ctors.length) st.ctors.length = 0;
@@ -1880,17 +1971,19 @@ function compile(src){
     f.body = o.body; f.inits = o.inits; f.line = o.line; f.params.forEach((p, i) => { p.name = o.params[i].name; if (!p.d.init) p.d.init = o.params[i].d.init; });
   }
   function classCode(st){
-    const n = KN(st), o = [`class ${n}${st.B ? ` extends ${KN(st.B)}` : ''}{constructor(){${st.B ? 'super();' : ''}${st.F.map(f => `this.m_${f.name}=${f.ref ? 'null' : rawOf(f.ty)};`).join('')}}}`];
-    const slots = st.M.filter(m => m.slot && m.body).map(m => `${n}.prototype.${m.slot}=${m.js};`); if (hasDtor(st)) slots.push(`${n}.prototype.$d=${st.d0.js};`);
-    const lay = s => (s.B ? lay(s.B) : []).concat(s.F.map(f => `['m_${f.name}',${f.ref ? `'ptr'` : layCode(f.ty)}]`));
-    o.push(...slots, `${n}.prototype.$lay={s:[${lay(st).join(',')}]};`);
-    o.push(`function C_${mg(st.name)}(d,s){${st.B ? `C_${mg(st.B.name)}(d,s);` : ''}${st.F.map(f => `${isArr(f.ty) && !f.ref ? `$.cpa(d.m_${f.name},s.m_${f.name},${isSt(f.ty.arr) ? `C_${mg(rec(f.ty.arr).name)}` : 'null'})` : isSt(f.ty) && !f.ref ? `C_${mg(rec(f.ty).name)}(d.m_${f.name},s.m_${f.name})` : `d.m_${f.name}=s.m_${f.name}`};`).join('')}return d;}`);
+    const n = KN(st), B = st.Bs[0], all = up(st), own = B ? all.filter(x => !up(B).includes(x)) : all;   // the first base by extends, the parts of the others written in
+    const o = [`class ${n}${B ? ` extends ${KN(B)}` : ''}{constructor(){${B ? 'super();' : ''}${own.slice().reverse().flatMap(x => x.F).map(f => `this.m_${f.id}=${f.ref ? 'null' : rawOf(f.ty)};`).join('')}}}`];
+    const fin = finals(st), slots = [...fin].filter(([, m]) => m.body && (m.cls === st || own.length > 1)).map(([k, m]) => `${n}.prototype.${k}=${m.js};`); if (hasDtor(st)) slots.push(`${n}.prototype.$d=${st.d0.js};`);
+    const lay = all.slice().reverse().flatMap(s => s.F.map(f => `['m_${f.id}',${f.ref ? `'ptr'` : layCode(f.ty)}]`));
+    o.push(...slots, `${n}.prototype.$lay={s:[${lay.join(',')}]};`);
+    o.push(`function C_${mg(st.name)}(d,s){${st.Bs.map(b => `C_${mg(b.name)}(d,s);`).join('')}${st.F.map(f => `${isArr(f.ty) && !f.ref ? `$.cpa(d.m_${f.id},s.m_${f.id},${isSt(f.ty.arr) ? `C_${mg(rec(f.ty.arr).name)}` : 'null'})` : isSt(f.ty) && !f.ref ? `C_${mg(rec(f.ty).name)}(d.m_${f.id},s.m_${f.id})` : `d.m_${f.id}=s.m_${f.id}`};`).join('')}return d;}`);
     return o.join('\n');
   }
 
   /* ---------- program ---------- */
   let ramBytes = 0;
   for (const inc of pre.includes) if (!HEADERS.test(inc) && !SRC[inc]) warnings.push({line: 1, msg: `${inc} is not available in the simulator: the line is ignored`});
+  for (const x of prog.isrs) if (!VECTS.has(x.v)) warnings.push({line: x.line, msg: `nothing raises ${x.v}_vect in the simulator: this ISR never runs`});
   const warn0 = warnings;
   for (const {spec, d, cls} of prog.decls) if (!cls && spec.isConst && d.init && !d.dims.length && !d.ptr && isNum(spec.ty)) preConst.set(d.name, {spec, d});
   // names whose address is taken anywhere (&x), or that a reference may keep
@@ -1917,7 +2010,7 @@ function compile(src){
     for (const {spec, d, cls} of prog.decls) decls.push(declare(spec, d, true, cls ? S.get(cls) : null));
     for (let i = 0; i < fns.length; i++){ if (fns[i].body) compileFn(fns[i]); prog.structs.forEach(doStatics); }
     // every version of a virtual method must be called in the same way
-    const bySlot = new Map(); for (const st of S.values()) for (const m of st.M) if (m.slot) (bySlot.get(m.slot) || bySlot.set(m.slot, new Set()).get(m.slot)).add(m);
+    const bySlot = new Map(); for (const st of S.values()) for (const m of st.M) for (const k of m.slots || []) (bySlot.get(k) || bySlot.set(k, new Set()).get(k)).add(m);
     const level = g => { if (g.some(m => m.gen) && g.some(m => !m.gen)){ g.forEach(m => { m.gen = true; }); dirty = true; } };
     for (const g of bySlot.values()) level([...g]);
     level(fns.filter(f => f.isDtor));
@@ -1926,7 +2019,7 @@ function compile(src){
   for (const [k, v] of globals) if (v.stat && !v.def && out.concat(decls).some(c => c.includes(v.box || v.js))) err(`undefined reference to '${v.stat}': define it outside the class (${tname(v.ty)} ${v.stat} = …;)`, v.line);
   for (const st of S.values()) for (const m of [...st.M, ...st.ctors, ...(st.dtor ? [st.dtor] : [])]) if (!m.body && !m.pure && !m.deleted && (m.slot || out.concat(decls).some(c => c.includes(m.js + '(')))) err(`undefined reference to '${st.short}::${m.name}(…)': it is declared but has no body`, m.line);
   const cls = prog.structs.filter(st => !st.alias);
-  const js = ['"use strict";', ...cls.map(classCode), ...statics, ...decls, ...out, 'return {setup:f_setup,loop:f_loop};'].join('\n');
+  const js = ['"use strict";', ...cls.map(classCode), ...statics, ...decls, ...out, `return {setup:f_setup,loop:f_loop,isr:{${prog.isrs.map(x => `${x.v}:f___vector_${x.v}`).join(',')}}};`].join('\n');
   let make;
   try { make = new Function('$', js); } catch (e){ const x = new CompileError('internal compiler error: ' + e.message, 1); x.js = js; throw x; }
   return {js, make, warnings, ram: ramBytes, includes: pre.includes, libs: [...libsUsed]};

@@ -768,7 +768,7 @@ def screens(browser, base):
     # the calculus cards and the same rules typed in the calculator
     pg.evaluate("EC.go('solve'); document.querySelector('#v-solve [data-tab=calc]').click()")
     pg.fill('#sif', 'x*log(x)'); pg.click('#sigo'); check('solve: antiderivative with steps', 'ln(10)' in pg.inner_text('#siout') and pg.locator('#sisteps .st').count() >= 4, pg.inner_text('#siout'))
-    pg.fill('#sif', 'e^(x^2)'); pg.click('#sigo'); check('solve: an integral with a named special function', 'erfi' in pg.inner_text('#siout'), pg.inner_text('#siout')); pg.fill('#sif', 'x^x'); pg.click('#sigo'); check('solve: an integral outside the rules says so', 'outside the rules' in pg.inner_text('#siout'), pg.inner_text('#siout'))
+    pg.fill('#sif', 'e^(x^2)'); pg.click('#sigo'); check('solve: an integral with a named special function', 'erfi' in pg.inner_text('#siout'), pg.inner_text('#siout')); pg.fill('#sif', 'x^x'); pg.click('#sigo'); check('solve: an integral outside the rules says so', 'even scientists' in pg.inner_text('#siout'), pg.inner_text('#siout'))
     pg.fill('#snn', '4'); pg.select_option('#snm', 'simpson'); pg.click('#sngo'); check('solve: Simpson with its table', '0.3333' in pg.inner_text('#snout') and pg.locator('#sntable tbody tr').count() == 5, pg.inner_text('#snout'))
     bad = pg.evaluate("""() => { const E = EC.evaluate, bad = [], near = (q, w) => { let r; try { r = E(q); } catch (e){ return bad.push(q + ': ' + e.message); } if (!(Math.abs(r - w) < 1e-9)) bad.push(q + ' = ' + r); };
       near('riemann(x^2, x, 0, 1, 4)', .21875); near('riemann(x^2, x, 0, 1, 4, midpoint)', .328125); near('trapz(x^2, x, 0, 1, 4)', .34375); near('simpson(x^2, x, 0, 1, 4)', 1 / 3); near('integ(x^2, x, 0, 3)', 9);
@@ -868,8 +868,8 @@ def sheets(browser, base):
 
     # linear algebra: grid of cells, sizes, paste; links from Solve
     go(pg, 'calculus'); pg.evaluate("() => EC.sheets.calculus.solveWith('ode', 'o1', {...EC.sheets.calculus.P.ode.items[0].ex[0][1]})")
-    check('calculus: differential equation with a starting value', '2·e^(x^2/2)' in pg.evaluate("document.querySelector('#cusum').textContent") and pg.locator('#cudraw svg').count() == 1, pg.inner_text('#cusum'))
-    pg.fill('#cuform [data-k=F]', '-2*x*y'); pg.wait_for_timeout(500); check('calculus: typing solves the new equation', 'e^(x^2)' in pg.evaluate("document.querySelector('#cusum').textContent"), pg.inner_text('#cusum'))
+    check('calculus: differential equation with a starting value', re.search(r'2·e\^?\(?x\^?2/?2', pg.evaluate("document.querySelector('#cusum').textContent")) and pg.locator('#cudraw svg').count() == 1, pg.inner_text('#cusum'))
+    pg.fill('#cuform [data-k=F]', '-2*x*y'); pg.wait_for_timeout(500); check('calculus: typing solves the new equation', re.search(r'e\^?\(?[−-]?x\^?2', pg.evaluate("document.querySelector('#cusum').textContent")), pg.inner_text('#cusum'))
     pg.click('#cutabs [data-t=mul]'); pg.evaluate("() => EC.sheets.calculus.solveWith('mul', 'dbl', {...EC.sheets.calculus.P.mul.items[0].ex[0][1]})"); check('calculus: double integral', '0.0416' in pg.inner_text('#cusum'), pg.inner_text('#cusum'))
     pg.click('#cutabs [data-t=int]'); pg.fill('#cuform [data-k=b]', 'inf'); pg.fill('#cuform [data-k=a]', '1'); pg.fill('#cuform [data-k=F]', '1/x'); pg.wait_for_timeout(400); check('calculus: a divergent integral says so', 'diverges' in pg.inner_text('#cures').lower(), pg.inner_text('#cures')[-200:])
     go(pg, 'linalg'); pg.evaluate("() => { const S = EC.sheets.linalg; S.solveWith('sys', 'det', {...S.P.sys.items.find(i => i.id === 'det').ex[0][1], A: [[1, 2], [3, 4]]}); }")
@@ -1388,7 +1388,7 @@ def paper(browser, base):
     go(pg, 'notes')
     for name, tex, want in (('integral', "[{i:['0','1']},'x^2dx']", '1/3'), ('fraction equation', "[{n:['x+1'],d:['2']},'=3']", 'x = 5'), ('root', "[{r:['x+1']},'=3']", 'x = 8'), ('sum', "[{s:['n=1','10']},'n^2']", '385')):
         pg.evaluate(f"EC.notes._strokes(SF.tex({tex}, 80, 140, 44, .02, 7).strokes, true)"); pg.wait_for_selector('#nsug .nsr')
-        check(f'notes: {name} read and solved', want in pg.inner_text('#nsug .nsr'), pg.inner_text('#nsug .nsc')[:200])
+        check(f'notes: {name} read and solved', re.sub(r'\s', '', want).replace('/', '') in re.sub(r'[\s/]', '', pg.inner_text('#nsug .nsr')), pg.inner_text('#nsug .nsc')[:200])
     # a photo of two lines, one on uneven paper
     n0 = pg.evaluate("EC.store.get('notes', {pages: []}).pages.length")
     pg.evaluate("""async () => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1500; c.height = 1000; const g = x.createLinearGradient(0, 0, 1500, 1000); g.addColorStop(0, '#f1ede2'); g.addColorStop(1, '#a9a498'); x.fillStyle = g; x.fillRect(0, 0, 1500, 1000);

@@ -8,10 +8,12 @@ function text(node){
   if (node.nodeType !== 1 || node.hidden || node.matches('button,script,style,textarea,input,select,.nocopy,.shbar')) return '';
   const kids = () => [...node.childNodes].map(text).join(''), t = node.tagName, wrap = s => /[+−\-·×\s]/.test(s.trim()) ? `(${s.trim()})` : s.trim();
   if (t === 'svg' || t === 'SVG') return '';
-  if (node.classList.contains('fr') && node.children.length === 2) return wrap(text(node.children[0])) + '/' + wrap(text(node.children[1]));
+  if ((node.classList.contains('fr') || node.classList.contains('frc')) && node.children.length === 2) return wrap(text(node.children[0])) + '/' + wrap(text(node.children[1]));
   if (t === 'SUB'){ const s = kids().trim(); return s ? (/^\w+$/.test(s) ? '_' + s : `_(${s})`) : ''; }
   if (t === 'SUP'){ const s = kids().trim(); return [...s].every(c => SUP[c]) ? [...s].map(c => SUP[c]).join('') : `^(${s})`; }
   if (t === 'SPAN' && node.parentNode.classList.contains('ch')) return '\n' + kids();
+  if (node.classList.contains('ln')) return kids() + '\n';
+  if (node.classList.contains('cr')) return (node.previousElementSibling && node.hasAttribute('data-c') ? '\n   ' : ' ') + kids().trim() + (node.nextElementSibling ? '' : '\n');
   if (t === 'BR') return '\n';
   if (t === 'TD' || t === 'TH') return kids().trim() + (node.nextElementSibling ? '\t' : '');
   if (t === 'LI') return `\n${node.parentNode.tagName === 'OL' ? [...node.parentNode.children].indexOf(node) + 1 + '. ' : '• '}${kids().trim()}`;
@@ -28,7 +30,7 @@ const CSS = `:root{--ink:#111;--bg:#fff;--mut:#555;--line:#999;--acc:#111;--ans:
 body{font:14px/1.6 "IBM Plex Sans",system-ui,sans-serif;color:#111;margin:18mm 15mm}h1{font-size:20px;margin:0 0 4px}.mut,.hint{color:#555}h3,h4{font-size:14px;margin:14px 0 4px;break-after:avoid}
 .eq{background:#f6f6f6;border-radius:6px;padding:6px 10px;margin:4px 0;line-height:2}.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.25;margin:0 2px}.fr>span:first-child{border-bottom:1.2px solid;padding:0 3px}.fr>span:last-child{padding:0 3px}
 table{border-collapse:collapse;margin:6px 0;font-size:13px}td,th{border:1px solid #bbb;padding:3px 8px;text-align:left}.eans .ch{display:flex;flex-wrap:wrap;gap:2px 16px}svg{max-width:360px;width:100%;height:auto}svg text{font:11px system-ui;fill:#111}svg path,svg line,svg rect,svg circle{stroke:#333}.st,.eq,tr{break-inside:avoid}.draw svg{max-width:100%;max-height:90mm}button,textarea,input,select,.nocopy,.shbar{display:none!important}.err{color:#a00}pre{white-space:pre-wrap;font:13px/1.6 monospace}
-.fr2,.frc{display:inline-flex}`;
+.frc{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.15;margin:0 .14em;font-size:.92em}.frc>.fn{border-bottom:1px solid;padding:0 .2em}.frc>.fd{padding:0 .2em}.ln{display:block}.ln+.ln,.ln+.chn,.chn+.ln,.chn+.chn{margin-top:.35em}.chn{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:.45em;row-gap:.6em;align-items:center}.chn>.cl.w{grid-column:1/-1;white-space:normal}.chn>.cr[data-c]{grid-column:2}`;
 function print(title, els, draw){
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; f.setAttribute('aria-hidden', 'true'); f.title = 'Print'; document.body.appendChild(f);
   const body = els.filter(Boolean).map(e => { const c = e.cloneNode(true); c.querySelectorAll('details').forEach(d => d.open = true); c.querySelectorAll('[hidden]').forEach(d => d.remove()); return `<div>${c.tagName === 'PRE' ? c.outerHTML : c.innerHTML}</div>`; }).join('');

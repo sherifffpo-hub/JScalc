@@ -288,7 +288,10 @@ function makeFns(){
     if (args[1] && args[1].type === 'ArrayNode' && args[1].items.length > 1)
       throw new Error('solve() takes one unknown, e.g. solve(x^2-4=0, x). A system of equations goes in Solve → System.');
     const node = exprOf(args[0]), v = args[1] ? args[1].name : 'x';
-    const src = node.toString();
+    const src = node.toString(), nat = s => s.replace(/\blog10\(/g, '(1/log(10))*log(');
+    // only trigonometric functions of the unknown: the general solution, unless a range was asked for
+    if (EC.ineq && !args[2]){ let g = null; try { g = EC.ineq.general(nat(src), '0', v, EC.ineq.opts()); } catch (e){}
+      if (g) return g.none ? `no real solution (${EC.NOWAY})` : g.all ? `true for every ${v}` : `${g.fam.map(q => `${v} = ${q.t}`).join('  or  ')}   (n = 0, ±1, ±2, …)`; }
     // a second unknown left in the equation cannot be solved for the first one: name it
     const more = new Set();
     try{ node.traverse((n, p, parent) => { if (n.isSymbolNode && !(parent && parent.isFunctionNode && p === 'fn') && n.name !== v && !RESERVED.has(n.name) && !EC.scope.has(n.name)) more.add(n.name); }); }catch(e){}

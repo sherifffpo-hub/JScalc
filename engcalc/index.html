@@ -85,6 +85,9 @@ table.t tr.cur td{background:color-mix(in srgb,var(--acc) 18%,transparent)}
 #kbsheet.show{transform:none}
 
 /* ----- calc ----- */
+#hist .hbar{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:-12px;z-index:2;margin:-12px -16px 0;padding:6px 16px;background:var(--bg);font-size:13px;color:var(--mut)}
+.h{position:relative}.h .hx{position:absolute;right:0;top:0;min-width:32px;min-height:32px;border:0;background:none;color:var(--mut);font-size:13px;cursor:pointer;opacity:.55}.h .hx:hover,.h .hx:focus-visible{opacity:1;color:var(--ans)}.h .q{padding-right:36px}
+.noway{margin:8px 0;font-weight:600;color:var(--acc)}.eqv.nline{max-width:360px;width:100%;display:block;margin:6px 0}
 #hist{flex:1;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
 .h{direction:ltr;text-align:left;border-bottom:1px solid var(--line);padding-bottom:8px}
 .h .q{font:15px var(--mono);color:var(--mut);word-break:break-all;cursor:pointer}
@@ -388,7 +391,7 @@ svg.eqv .o{fill:var(--panel)}
 .mout{min-height:0;padding:12px 16px 40px}
 .msum .ans{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-bottom:10px}
 .msum .ans>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;direction:ltr}
-.msum .ans span{display:block;font-size:12px;color:var(--mut)}
+.msum .ans div>span:first-child{display:block;font-size:12px;color:var(--mut)}
 .msum .ans b{font:600 17px var(--mono);color:var(--ans)}
 .msum .ans i{font-style:normal;font-size:12px;color:var(--mut)}
 .mfig{width:100%;max-width:420px;display:block;margin:0 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
@@ -614,7 +617,7 @@ svg .pin.on{filter:drop-shadow(0 0 4px rgba(255,90,60,.9))}
 #cvars{background:var(--glass2);padding:4px 14px}#cvars summary{cursor:pointer;color:var(--mut);font-size:13px;min-height:28px;display:list-item}#cvl{display:flex;flex-wrap:wrap;gap:6px;max-height:min(32vh,190px);overflow:auto;padding:4px 0 8px}#cvl p{margin:0;width:100%}.cvr{display:inline-flex;align-items:center}.cvf{display:flex;flex-wrap:wrap;gap:6px;width:100%}.cvf b{font-family:var(--mono)}
 .keys{display:grid;gap:4px 18px;grid-template-columns:auto 1fr;font-size:14px;max-height:60vh;overflow:auto}.keys h3{grid-column:1/-1;margin:10px 0 2px}.keys kbd{font:600 12.5px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 7px;white-space:nowrap}@media (pointer:coarse){#keysb{display:none}}
 /* matrices: grids to type in, and matrices inside a solution */
-.mxh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.mxs{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)}.mxs .btn{min-width:32px;min-height:32px;padding:0}.mxs b{min-width:12px;text-align:center;color:var(--ink)}
+.mxh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.mxs{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)}.mxs .btn{min-width:32px;min-height:32px;padding:0}.mxs .mxn{width:52px;min-height:32px;padding:2px 4px!important;text-align:center}.mxs b{min-width:12px;text-align:center;color:var(--ink)}
 .mxg{display:grid;grid-template-columns:repeat(var(--c),minmax(44px,1fr));gap:4px;overflow-x:auto;border-inline:2px solid var(--mut);border-radius:6px;padding:4px 7px}.mxg .inp{min-width:0;text-align:center;padding:4px 2px!important}
 .mx{display:inline-block;vertical-align:middle;border-inline:1.6px solid var(--ink);border-radius:5px;margin:3px 2px;padding:0 3px}.mx table{border-collapse:collapse;font:13.5px/1.45 var(--mono)}.mx td{padding:1px 7px;text-align:center;white-space:nowrap}.mx td.bar{border-inline-start:1.4px solid var(--mut)}.mout .eout .eq:has(.mx){overflow-x:auto}
 .prw{flex:1;min-height:0;padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}.prw>*{max-width:820px;width:100%;margin-inline:auto;flex:none}.prsel{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -801,7 +804,11 @@ b.rp{color:#ef5350}b.rn{color:#64b5f6}
 @media (max-width:600px){.tiact .mut{display:none}.sovl.tiovl{padding:8px}.sovl.tiovl .sovl-in.tiin{padding:14px 12px 0}.sovl.tiovl .tir input[type=time]{width:7.6em}}
 .frc{display:inline-flex;flex-direction:column;align-items:stretch;vertical-align:middle;text-align:center;margin:0 .14em;line-height:1.15;font-size:.92em}
 .frc>.fn{border-bottom:max(1px,.07em) solid currentColor;padding:0 .2em .06em}.frc>.fd{padding:.06em .2em 0}
-.frc .frc{font-size:.86em}
+.frc .frc{font-size:.86em}sup .frc,sup .fr{font-size:.95em;margin:0 .05em}
+/* the working: one step on each line, the = signs under each other */
+.ln{display:block}.ln+.ln,.ln+.chn,.chn+.ln,.chn+.chn{margin-top:.35em}.chn{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:.45em;row-gap:.6em;align-items:center}.chn>.cl.w{grid-column:1/-1;white-space:normal}.chn>.cr[data-c]{grid-column:2}
+.eout .eq .chn,.eout .eq .ln{line-height:1.6}
+.eout .chn>.cl:not(.w)+.cr{min-width:0}@media (max-width:640px){.chn>.cl:not(.w){max-width:46vw}}
 .l3d{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#0b1220}
 .l3d[hidden]{display:none}
 .l3bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--glass2,var(--panel));direction:ltr}
@@ -1258,6 +1265,24 @@ body.study #angle{display:none}
 :where(.sv) .lform{width:100%;padding:10px;border:1px dashed var(--line);border-radius:10px}
 :where(.sv) .field.grow{flex:1 1 180px}
 :where(.sv) .pc-uni{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+/* machine-design drawings (js/mechfig.js) */
+.mgbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}.mgbar .seg{display:flex;gap:6px}.mgbar .hint{margin:0}
+.mgpage{flex:1;min-height:0;padding:6px 16px 40px;overflow:auto}.mgpage[hidden],.mwrap[hidden]{display:none!important}
+.mgs h4{margin:18px 0 8px;font-size:16px}.mgg{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-items:start}.mgg.big{display:block;columns:340px 3;column-gap:12px}.mgg.big .mgc{break-inside:avoid;margin-bottom:12px}#mfigs{margin:0 0 12px}.mgside{display:grid;gap:10px;container-type:inline-size}.mgd summary{cursor:pointer;font-size:13px;color:var(--mut);padding:6px 0 2px}@container (min-width:560px){.mgside .mgc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:16px;align-content:start}.mgside figcaption{grid-column:1/-1}.mgside .mgc>.mgf{grid-column:1}.mgside .mgt{grid-column:1}.mgside .mgc{grid-template-rows:auto auto 1fr}.mgside .mgd{grid-column:2;grid-row:2/4}}.why{display:block;color:var(--mut);font:13px/1.5 var(--sans,system-ui);text-shadow:none}.mgs .tw table{font-size:13px}
+.mgc{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}.mgc figcaption{font-weight:650;font-size:14px;margin-bottom:4px}.mgg:not(.big) .mgf{max-height:170px}
+.mgf{display:block;width:100%;max-width:470px;margin:0 auto;color:var(--ink)}.mgt{font-size:13px;line-height:1.5;margin:6px 0 0;color:var(--ink)}
+.mgl{margin:8px 0 0;border-top:1px solid var(--line)}.mgl>div{padding:5px 6px;border-bottom:1px solid var(--line);border-radius:6px;cursor:pointer}.mgl>div:last-child{border-bottom:0}.mgl dt{font-weight:650;font-size:13px}.mgl dd{margin:0;font-size:13px;line-height:1.45;color:var(--mut)}.mgl .vl{font-family:var(--mono);color:var(--ans)}
+.mgl>div.hot,.mgl>div:hover{background:color-mix(in srgb,var(--g2) 13%,transparent)}
+.mgf .o,.mgf .f,.mgf .f2,.mgf .g1,.mgf .g2,.mgf .ky,.mgf .rv,.mgf .wd,.mgf .bg2{stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}.mgf .o{fill:none}.mgf .f{fill:color-mix(in srgb,var(--g1) 13%,var(--panel))}.mgf .f2{fill:color-mix(in srgb,var(--g6) 24%,var(--panel))}.mgf .bg,.mgf .bg2{fill:var(--panel)}
+.mgf .g1{fill:color-mix(in srgb,var(--g1) 45%,var(--panel))}.mgf .g2{fill:color-mix(in srgb,var(--g5) 45%,var(--panel))}.mgf .ky{fill:color-mix(in srgb,var(--g5) 60%,var(--panel))}.mgf .rv{fill:color-mix(in srgb,var(--ink) 28%,var(--panel))}.mgf .wd{fill:color-mix(in srgb,var(--g5) 75%,var(--panel))}.mgf .ny{fill:var(--g1)}
+.mgf .t{fill:none;stroke:var(--ink);stroke-width:.8;opacity:.75}.mgf .hp{stroke:var(--ink);stroke-width:.7;opacity:.45}.mgf .h{stroke:none}.mgf .c{fill:none;stroke:var(--mut);stroke-width:1;stroke-dasharray:7 3 2 3}.mgf .zn,.mgf .zn2{fill:color-mix(in srgb,var(--g3) 22%,transparent);stroke:none}.mgf .zn2{fill:color-mix(in srgb,var(--g2) 32%,transparent);stroke:var(--g2)}
+.mgf .bar{fill:none;stroke:var(--ink);stroke-width:5;stroke-linecap:round}.mgf .pin,.mgf .wr{fill:none;stroke:var(--ink);stroke-width:3.4;stroke-linecap:round}.mgf .lf{fill:none;stroke:var(--ink);stroke-width:5}
+.mgf .hl,.mgf .hl2{fill:none;stroke:var(--g3);stroke-width:2.2;stroke-linejoin:round}.mgf .hl2{stroke:var(--g4)}.mgf .rd{fill:none;stroke:var(--g2);stroke-width:2.4}.mgf .rdf{fill:color-mix(in srgb,var(--g2) 45%,transparent);stroke:var(--g2)}
+.mgf .cb0,.mgf .cf0{fill:none;stroke:var(--ink);stroke-linecap:round}.mgf .cb1,.mgf .cf1{fill:none;stroke-linecap:round;stroke:color-mix(in srgb,var(--g1) 30%,var(--panel))}.mgf .cb1{stroke:color-mix(in srgb,var(--ink) 38%,var(--panel))}
+.mgf .dl{fill:none;stroke:var(--g2);stroke-width:1.1}.mgf .ex{fill:none;stroke:var(--g2);stroke-width:.7;opacity:.55}.mgf .ar{fill:var(--g2);stroke:none}.mgf .fo{fill:none;stroke:var(--g4);stroke-width:2.2}.mgf .fa{fill:var(--g4)}
+.mgf text{font:12.5px var(--sans,system-ui);fill:var(--ink)}.mgf .dt{fill:var(--g2);font-weight:650}.mgf .ft{fill:var(--g4);font-weight:700}.mgf .ts{font-size:10px}.mgf .big{font-size:26px;font-weight:600}.mgf .big2{font-size:16px;font-weight:650}
+.mgf .mk{cursor:pointer}.mgf .mk.hot .dl,.mgf .mk.hot .fo,.mgf .mk.hot .hl,.mgf .mk.hot .hl2{stroke-width:3.4}.mgf .mk.hot text{font-size:16px}.mgf .mk.hot .big2{font-size:20px}.mgf .mk.hot .o,.mgf .mk.hot .g1,.mgf .mk.hot .g2{stroke:var(--g2);stroke-width:2.6}
+@media (max-width:600px){.mgg:not(.big){grid-template-columns:1fr 1fr;gap:8px}.mgg:not(.big) .mgc{padding:8px}.mgpage{padding:4px 10px 40px}}
 </style>
 </head>
 <body>
@@ -1340,74 +1365,79 @@ body.study #angle{display:none}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/calcint.js?v=20261228m"></script>
-<script src="js/core.js?v=20261228m"></script>
-<script src="js/share.js?v=20261228m"></script>
-<script src="js/fracview.js?v=20261228m"></script>
+<script src="js/calcint.js?v=20261229a"></script>
+<script src="js/ineq.js?v=20261229a"></script>
+<script src="js/core.js?v=20261229a"></script>
+<script src="js/share.js?v=20261229a"></script>
+<script src="js/fracview.js?v=20261229a"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261228m"></script>
-<script src="js/logic.js?v=20261228m"></script>
-<script src="js/logicseq.js?v=20261228m"></script>
-<script src="js/keyboard.js?v=20261228m"></script>
-<script src="js/calc.js?v=20261228m"></script>
-<script src="js/graph.js?v=20261228m"></script>
-<script src="js/solve.js?v=20261228m"></script>
+<script src="js/space.js?v=20261229a"></script>
+<script src="js/logic.js?v=20261229a"></script>
+<script src="js/logicseq.js?v=20261229a"></script>
+<script src="js/keyboard.js?v=20261229a"></script>
+<script src="js/calc.js?v=20261229a"></script>
+<script src="js/graph.js?v=20261229a"></script>
+<script src="js/solve.js?v=20261229a"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/devcalc.js?v=20261228m"></script>
-<script src="js/circuit.js?v=20261228m"></script>
-<script src="js/logic3d.js?v=20261228m"></script>
-<script src="js/bb2d.js?v=20261228m"></script>
-<script src="js/elecsolve.js?v=20261228m"></script>
-<script src="js/elecmore.js?v=20261228m"></script>
-<script src="js/elecsim.js?v=20261228m"></script>
-<script src="js/elec.js?v=20261228m"></script>
-<script src="js/complib.js?v=20261228m"></script>
-<script src="js/hwnet.js?v=20261228m"></script>
-<script src="js/ink.js?v=20261228m"></script>
-<script src="js/inkphoto.js?v=20261228m"></script>
-<script src="js/reco.js?v=20261228m"></script>
-<script src="js/notes.js?v=20261228m"></script>
-<script src="js/mechcalc.js?v=20261228m"></script>
-<script src="js/calcbase.js?v=20261228m"></script>
-<script src="js/calc-materials.js?v=20261228m"></script>
-<script src="js/calc-fracture.js?v=20261228m"></script>
-<script src="js/calc-mecha.js?v=20261228m"></script>
-<script src="js/calc-electric.js?v=20261228m"></script>
-<script src="js/linalg.js?v=20261228m"></script>
-<script src="js/linmore.js?v=20261228m"></script>
-<script src="js/calcmore.js?v=20261228m"></script>
-<script src="js/practgen.js?v=20261228m"></script>
-<script src="js/calc-machine.js?v=20261228m"></script>
-<script src="js/sheet.js?v=20261228m"></script>
-<script src="js/mech.js?v=20261228m"></script>
-<script src="js/practice.js?v=20261228m"></script>
-<script src="js/robocalc.js?v=20261228m"></script>
-<script src="js/robo.js?v=20261228m"></script>
-<script src="js/plccore.js?v=20261228m"></script>
-<script src="js/plc.js?v=20261228m"></script>
-<script src="js/dbcore.js?v=20261228m"></script>
-<script src="js/dbrun.js?v=20261228m"></script>
-<script src="js/dbdata.js?v=20261228m"></script>
-<script src="js/sqlsense.js?v=20261228m"></script>
-<script src="js/codesense.js?v=20261228m"></script>
-<script src="js/codeedit.js?v=20261228m"></script>
-<script src="js/db.js?v=20261228m"></script>
-<script src="js/xlsx.js?v=20261228m"></script>
-<script src="js/tools.js?v=20261228m"></script>
-<script src="js/dev.js?v=20261228m"></script>
-<script src="js/lab-fig.js?v=20261228m"></script>
-<script src="js/lab.js?v=20261228m"></script>
-<script src="js/sim3d.js?v=20261228m"></script>
-<script src="js/study-core.js?v=20261228m"></script>
-<script src="js/ttimport.js?v=20261228m"></script>
-<script src="js/cloud.js?v=20261228m"></script>
-<script src="js/backup.js?v=20261228m"></script>
-<script src="js/server-ui.js?v=20261228m"></script>
-<script src="js/avatar.js?v=20261228m"></script>
-<script src="js/study.js?v=20261228m"></script>
-<script src="js/study-import.js?v=20261228m"></script>
-<script src="js/social.js?v=20261228m"></script>
-<script src="js/app.js?v=20261228m"></script>
+<script src="js/devcalc.js?v=20261229a"></script>
+<script src="js/circuit.js?v=20261229a"></script>
+<script src="js/logic3d.js?v=20261229a"></script>
+<script src="js/bb2d.js?v=20261229a"></script>
+<script src="js/elecsolve.js?v=20261229a"></script>
+<script src="js/elecmore.js?v=20261229a"></script>
+<script src="js/elecsim.js?v=20261229a"></script>
+<script src="js/elec.js?v=20261229a"></script>
+<script src="js/complib.js?v=20261229a"></script>
+<script src="js/hwnet.js?v=20261229a"></script>
+<script src="js/ink.js?v=20261229a"></script>
+<script src="js/inkphoto.js?v=20261229a"></script>
+<script src="js/reco.js?v=20261229a"></script>
+<script src="js/notes.js?v=20261229a"></script>
+<script src="js/mechcalc.js?v=20261229a"></script>
+<script src="js/calcbase.js?v=20261229a"></script>
+<script src="js/calc-materials.js?v=20261229a"></script>
+<script src="js/calc-fracture.js?v=20261229a"></script>
+<script src="js/calc-mecha.js?v=20261229a"></script>
+<script src="js/calc-electric.js?v=20261229a"></script>
+<script src="js/eigs.js?v=20261229a"></script>
+<script src="js/linalg.js?v=20261229a"></script>
+<script src="js/linmore.js?v=20261229a"></script>
+<script src="js/calcmore.js?v=20261229a"></script>
+<script src="js/practgen.js?v=20261229a"></script>
+<script src="js/calc-machine.js?v=20261229a"></script>
+<script src="js/calc-mechmore.js?v=20261229a"></script>
+<script src="js/sheet.js?v=20261229a"></script>
+<script src="js/mechfig.js?v=20261229a"></script>
+<script src="js/mechui.js?v=20261229a"></script>
+<script src="js/mech.js?v=20261229a"></script>
+<script src="js/practice.js?v=20261229a"></script>
+<script src="js/robocalc.js?v=20261229a"></script>
+<script src="js/robo.js?v=20261229a"></script>
+<script src="js/plccore.js?v=20261229a"></script>
+<script src="js/plc.js?v=20261229a"></script>
+<script src="js/dbcore.js?v=20261229a"></script>
+<script src="js/dbrun.js?v=20261229a"></script>
+<script src="js/dbdata.js?v=20261229a"></script>
+<script src="js/sqlsense.js?v=20261229a"></script>
+<script src="js/codesense.js?v=20261229a"></script>
+<script src="js/codeedit.js?v=20261229a"></script>
+<script src="js/db.js?v=20261229a"></script>
+<script src="js/xlsx.js?v=20261229a"></script>
+<script src="js/tools.js?v=20261229a"></script>
+<script src="js/dev.js?v=20261229a"></script>
+<script src="js/lab-fig.js?v=20261229a"></script>
+<script src="js/lab.js?v=20261229a"></script>
+<script src="js/sim3d.js?v=20261229a"></script>
+<script src="js/study-core.js?v=20261229a"></script>
+<script src="js/ttimport.js?v=20261229a"></script>
+<script src="js/cloud.js?v=20261229a"></script>
+<script src="js/backup.js?v=20261229a"></script>
+<script src="js/server-ui.js?v=20261229a"></script>
+<script src="js/avatar.js?v=20261229a"></script>
+<script src="js/study.js?v=20261229a"></script>
+<script src="js/study-import.js?v=20261229a"></script>
+<script src="js/social.js?v=20261229a"></script>
+<script src="js/app.js?v=20261229a"></script>
 </body>
 </html>

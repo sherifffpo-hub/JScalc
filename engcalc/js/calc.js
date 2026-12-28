@@ -63,7 +63,7 @@ function render(){
     hist.innerHTML = `<div class="empty">${EX.map(e => `<code data-ex="${esc(e)}" role="button" tabindex="0">${esc(e)}</code>`).join('')}</div>`;
     return;
   }
-  hist.innerHTML = H.map((h, i) => `<div class="h ${h.err ? 'e' : ''}"><div class="q" data-q="${i}" role="button" tabindex="0" title="Edit this again">${esc(h.q)}</div><div class="a" data-a="${i}" role="button" tabindex="0" title="Insert this answer">${h.err ? esc(h.err) : (/^[a-z] = |^no real/.test(h.a) ? '' : '= ') + esc(h.a)}</div>${h.x && h.x.length ? `<div class="x">${h.x.map(([k, val]) => k && k.go ? `<button class="btn sm" data-go="${k.go}" data-tab="${esc(k.tab || '')}"${k.f ? ` data-f="${esc(k.f)}"` : ''} title="Open where this working is printed">${esc(k.label)} →</button>` : `<span>${k ? esc(k) + ' ' : '= '}<b>${esc(val)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
+  hist.innerHTML = `<div class="hbar"><span>${H.length} in the history</span><button class="btn sm" data-hclr>Clear history</button></div>` + H.map((h, i) => `<div class="h ${h.err ? 'e' : ''}"><button class="hx" data-hx="${i}" title="Remove this line" aria-label="Remove this line">✕</button><div class="q" data-q="${i}" role="button" tabindex="0" title="Edit this again">${esc(h.q)}</div><div class="a" data-a="${i}" role="button" tabindex="0" title="Insert this answer">${h.err ? esc(h.err) : (/^[a-z] = |^no |^true|^false|^every |[<>≤≥≠]/.test(h.a) ? '' : '= ') + esc(h.a)}</div>${h.x && h.x.length ? `<div class="x">${h.x.map(([k, val]) => k && k.go ? `<button class="btn sm" data-go="${k.go}" data-tab="${esc(k.tab || '')}"${k.f ? ` data-f="${esc(k.f)}"` : ''} title="Open where this working is printed">${esc(k.label)} →</button>` : `<span>${k && k.note ? '' : k ? esc(k) + ' ' : /^[[({∅−]/.test(val) && /[)\]}∅nπ°\d]$/.test(val) && /[<>≤≥≠]| = /.test(h.a) ? '' : '= '}<b>${esc(val)}</b></span>`).join('')}</div>` : ''}</div>`).join('');
   hist.scrollTop = hist.scrollHeight;
 }
 function run(){
@@ -93,15 +93,23 @@ function run(){
     }
   }catch(e){
     item = {q, err: plain(e)};
+    // an inequality in one unknown typed straight in: x^2 - 4 < 5
+    if (EC.ineq.is(q) && /Undefined symbol|[≤≥≠]/.test(e.message + q)) try { const r = EC.ineq.solve(relText(q), EC.ineq.opts()); item = r.none ? {q, a: 'no solution', x: [[{note: 1}, EC.NOWAY]]} : {q, a: r.text, x: r.full || !r.v ? [] : [['', r.interval]]}; } catch (e2){ item.err = e2.message; }
     // an equation in one unknown typed straight in ("2x + 1 = 7"): solve it instead of failing
-    const m = /Undefined symbol ([a-z])\b/.exec(e.message);
+    const m = !EC.ineq.is(q) && /Undefined symbol ([a-z])\b/.exec(e.message);
     if (m && /[^=<>!]=[^=]/.test(q) && EC.reco){ // exact answers from nerdamer (any single unknown)
-      try { const r = EC.reco.work(nat(q)); if (r && r.kind === 'equation' && r.write && r.write.length) item = {q, a: r.write.join(',  ').replace(/\blog\(/g, 'ln('), x: []}; else if (r && r.kind === 'equation' && r.complex && r.complex.length) item = {q, a: `no real solution (${r.complex.map(c => `${r.v} = ${c}`).join(', ')})`, x: []}; } catch (e2) {}
+      try { const P = q.split('='), g = EC.ineq.general(nat(P[0]), nat(P[1]), m[1], EC.ineq.opts()); // only trigonometric functions of the unknown: the general solution
+        if (g) item = g.none ? {q, a: 'no real solution', x: [[{note: 1}, EC.NOWAY]]} : g.all ? {q, a: `true for every ${m[1]}`, x: []} : {q, a: g.fam.map(z => `${m[1]} = ${z.t}`).join(',  '), x: [[{note: 1}, 'n = 0, ±1, ±2, …']]}; } catch (e2) {}
+      if (item.err) try { const r = EC.reco.work(nat(q)); if (r && r.kind === 'equation' && r.write && r.write.length) item = {q, a: r.write.join(',  ').replace(/\blog\(/g, 'ln('), x: []}; else if (r && r.kind === 'equation' && r.complex && r.complex.length) item = {q, a: `no real solution (${r.complex.map(c => `${r.v} = ${c}`).join(', ')})`, x: []}; } catch (e2) {}
     }
     if (item.err && m && /[^=<>!]=[^=]/.test(q) && EC.ink){
       try { const r = EC.ink.solveEq(nat(q).replace(/\s+/g, '')); if (r.ans && r.ans.length) item = {q, a: r.ans.map(x => `${r.v} = ${EC.ink.frac(x)}`).join(',  '), x: []}; else if (r.complex) item = {q, a: `no real solution (${r.v} = ${EC.ink.fmt(r.complex[0])} ± ${EC.ink.fmt(r.complex[1])}i)`, x: []}; } catch (e2) {}
     }
   }
+  push(item);
+}
+const relText = q => q.split(/(<=|>=|<|>|≤|≥|≠|!=|\bor\b|\band\b|[;,](?![^()]*\)))/i).map((s, i) => i % 2 || !s.trim() ? ` ${s} ` : nat(s)).join('');
+function push(item){
   H.push(item); if (H.length > 120) H = H.slice(-120);
   EC.store.set('hist', H); render(); vars();
   inp.value = ''; prev.textContent = '';
@@ -119,6 +127,8 @@ inp.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(
 inp.addEventListener('kbenter', run);
 $('#cgo').addEventListener('click', run);
 hist.addEventListener('click', e => {
+  if (e.target.closest('[data-hclr]')){ clearHist(); return; }
+  const one = e.target.closest('[data-hx]'); if (one){ const i = +one.dataset.hx, [h] = H.splice(i, 1); EC.store.set('hist', H); render(); EC.toast('Line removed', 'Undo', () => { H.splice(i, 0, h); EC.store.set('hist', H); render(); }); return; }
   const g = e.target.closest('[data-go]'); if (g){ goTab(g); return; }
   const ex = e.target.closest('[data-ex]'), q = e.target.closest('[data-q]'), a = e.target.closest('[data-a]');
   if (ex){ inp.value = ex.dataset.ex; inp.dispatchEvent(new Event('input')); inp.focus(); }
@@ -127,6 +137,7 @@ hist.addEventListener('click', e => {
 });
 hist.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')){ e.preventDefault(); e.target.click(); } });
 EC.kb.build($('#ckb'), {target: () => inp});
+const clearHist = () => { const old = H; if (!old.length) return; H = []; EC.store.set('hist', H); render(); EC.toast('History cleared', 'Undo', () => { H = old.concat(H); EC.store.set('hist', H); render(); }); };
 EC.calc = {
   insert(t){ inp.value += t; inp.dispatchEvent(new Event('input')); },
   clear(){ H = []; EC.store.set('hist', H); render(); }
