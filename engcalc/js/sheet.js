@@ -93,7 +93,7 @@ function sheet(o){
     if (e.target.id === pre + 'ex'){ const it = item(), k = e.target.value; if (k === '') return; let old = cur.vals[it.id]; try { old = read(); } catch (x){} cur.vals[it.id] = Object.assign({}, it.ex[k][1]); renderForm(); EC.toast('Example loaded', 'Undo', () => { if (item() !== it) return; cur.vals[it.id] = old; renderForm(); }); return; }
     solve();
   });
-  const api = {show: () => renderForm(), P, title: o.title, item, put, read, exec, sumHTML, stepsHTML, solveWith: (top, i, vals) => { cur.top = top; cur.item[top] = i; cur.vals[i] = vals; renderForm(); return $(id('sum')).textContent; }};
+  const api = {show: () => renderForm(), open: (t, i) => { cur.top = t; cur.item[t] = i; renderForm(); }, P, title: o.title, item, put, read, exec, sumHTML, stepsHTML, solveWith: (top, i, vals) => { cur.top = top; cur.item[top] = i; cur.vals[i] = vals; renderForm(); return $(id('sum')).textContent; }};
   form.addEventListener('click', e => { const b = e.target.closest('[data-sz]'); if (!b) return; const h = b.closest('.mxf'), M = readGrid(h), d = b.dataset.sz, aug = h.dataset.ty === 'ma';
     if (d === 'r+') M.push(M[0].map(() => '')); else if (d === 'r-') M.pop(); else M.forEach(r => { const j = aug ? r.length - 1 : r.length; if (d === 'c+') r.splice(j, 0, ''); else r.splice(j - 1, 1); });
     put(h.dataset.k, M); const nb = $(id('form') + ` [data-k="${h.dataset.k}"] [data-sz="${d}"]`); nb && !nb.disabled && nb.focus(); });

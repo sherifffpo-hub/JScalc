@@ -574,7 +574,7 @@ svg .pin.on{filter:drop-shadow(0 0 4px rgba(255,90,60,.9))}
 .palfly svg{width:40px;height:24px;stroke:var(--hi);fill:none;stroke-width:1.6;filter:var(--lineglow)}
 .palfly.over{opacity:0}
 .palfly[hidden]{display:none}
-#sndb svg,#theme svg,#keysb svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;vertical-align:-3px}
+#sndb svg,#theme svg,#keysb svg,#findb svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;vertical-align:-3px}
 #sndb[aria-pressed=false]{opacity:.5}
 #theme .moon,:root[data-theme=light] #theme .sun{display:none}
 :root[data-theme=light] #theme .moon{display:inline}
@@ -1283,6 +1283,7 @@ body.study #angle{display:none}
 .mgf text{font:12.5px var(--sans,system-ui);fill:var(--ink)}.mgf .dt{fill:var(--g2);font-weight:650}.mgf .ft{fill:var(--g4);font-weight:700}.mgf .ts{font-size:10px}.mgf .big{font-size:26px;font-weight:600}.mgf .big2{font-size:16px;font-weight:650}
 .mgf .mk{cursor:pointer}.mgf .mk.hot .dl,.mgf .mk.hot .fo,.mgf .mk.hot .hl,.mgf .mk.hot .hl2{stroke-width:3.4}.mgf .mk.hot text{font-size:16px}.mgf .mk.hot .big2{font-size:20px}.mgf .mk.hot .o,.mgf .mk.hot .g1,.mgf .mk.hot .g2{stroke:var(--g2);stroke-width:2.6}
 @media (max-width:600px){.mgg:not(.big){grid-template-columns:1fr 1fr;gap:8px}.mgg:not(.big) .mgc{padding:8px}.mgpage{padding:4px 10px 40px}}
+#finder .finder{text-align:left;background:var(--lo)!important}@media (max-width:600px){#keysb{display:none}}.finder{width:min(620px,100%);max-height:min(80vh,680px);display:flex;flex-direction:column;padding:12px;align-self:start;margin-top:8vh}.fhead{display:flex;gap:8px;padding-bottom:10px}.fhead .inp{flex:1;min-height:44px;font-size:16px}#fl{overflow:auto;min-height:120px}.fr1{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:10px;cursor:pointer}.fr1>span{flex:1;min-width:0}.fr1 b,.fr1 small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fr1 b{font-weight:600}.fr1 small{color:var(--mut);font-size:12.5px}.fr1 i{font:500 11.5px var(--sans,system-ui);color:var(--mut)}.fr1[aria-selected=true],.fr1:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}.mgc.found{outline:2px solid var(--sel)}
 </style>
 </head>
 <body>
@@ -1328,7 +1329,7 @@ body.study #angle{display:none}
   </div>
  </nav>
  <main id="main" tabindex="-1">
-  <header><button class="chip" id="mebtn" data-app="me" title="My character and settings" aria-label="My character and settings">👤</button><h1 id="title">Calculator</h1><button class="chip" id="theme" title="Day / night" aria-label="Day or night mode"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><button class="chip" id="sndb" aria-pressed="true" title="Sound when placing" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button class="chip" id="keysb" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></button><button class="chip" id="angle" title="Angle mode">RAD</button></header>
+  <header><button class="chip" id="mebtn" data-app="me" title="My character and settings" aria-label="My character and settings">👤</button><h1 id="title">Calculator</h1><button class="chip" id="findb" title="Search everything (Ctrl K)" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg></button><button class="chip" id="theme" title="Day / night" aria-label="Day or night mode"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><button class="chip" id="sndb" aria-pressed="true" title="Sound when placing" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button class="chip" id="keysb" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></button><button class="chip" id="angle" title="Angle mode">RAD</button></header>
   <section class="view sv" id="v-home"></section>
   <section class="view sv" id="v-tasks"></section>
   <section class="view sv" id="v-courses"></section>
@@ -1365,79 +1366,82 @@ body.study #angle{display:none}
 </div>
 <script src="vendor/math.js"></script>
 <script>window.math || document.write('<script src="https://cdn.jsdelivr.net/npm/mathjs@13.2.3/lib/browser/math.js"><\/script>')</script>
-<script src="js/calcint.js?v=20261229a"></script>
-<script src="js/ineq.js?v=20261229a"></script>
-<script src="js/core.js?v=20261229a"></script>
-<script src="js/share.js?v=20261229a"></script>
-<script src="js/fracview.js?v=20261229a"></script>
+<script src="js/calcint.js?v=20261229b"></script>
+<script src="js/ineq.js?v=20261229b"></script>
+<script src="js/core.js?v=20261229b"></script>
+<script src="js/share.js?v=20261229b"></script>
+<script src="js/fracview.js?v=20261229b"></script>
 <script src="vendor/three.min.js"></script>
-<script src="js/space.js?v=20261229a"></script>
-<script src="js/logic.js?v=20261229a"></script>
-<script src="js/logicseq.js?v=20261229a"></script>
-<script src="js/keyboard.js?v=20261229a"></script>
-<script src="js/calc.js?v=20261229a"></script>
-<script src="js/graph.js?v=20261229a"></script>
-<script src="js/solve.js?v=20261229a"></script>
+<script src="js/space.js?v=20261229b"></script>
+<script src="js/logic.js?v=20261229b"></script>
+<script src="js/logicseq.js?v=20261229b"></script>
+<script src="js/keyboard.js?v=20261229b"></script>
+<script src="js/calc.js?v=20261229b"></script>
+<script src="js/graph.js?v=20261229b"></script>
+<script src="js/solve.js?v=20261229b"></script>
 <script src="vendor/nerdamer.min.js"></script>
 <script src="vendor/mathsteps.min.js"></script>
-<script src="js/devcalc.js?v=20261229a"></script>
-<script src="js/circuit.js?v=20261229a"></script>
-<script src="js/logic3d.js?v=20261229a"></script>
-<script src="js/bb2d.js?v=20261229a"></script>
-<script src="js/elecsolve.js?v=20261229a"></script>
-<script src="js/elecmore.js?v=20261229a"></script>
-<script src="js/elecsim.js?v=20261229a"></script>
-<script src="js/elec.js?v=20261229a"></script>
-<script src="js/complib.js?v=20261229a"></script>
-<script src="js/hwnet.js?v=20261229a"></script>
-<script src="js/ink.js?v=20261229a"></script>
-<script src="js/inkphoto.js?v=20261229a"></script>
-<script src="js/reco.js?v=20261229a"></script>
-<script src="js/notes.js?v=20261229a"></script>
-<script src="js/mechcalc.js?v=20261229a"></script>
-<script src="js/calcbase.js?v=20261229a"></script>
-<script src="js/calc-materials.js?v=20261229a"></script>
-<script src="js/calc-fracture.js?v=20261229a"></script>
-<script src="js/calc-mecha.js?v=20261229a"></script>
-<script src="js/calc-electric.js?v=20261229a"></script>
-<script src="js/eigs.js?v=20261229a"></script>
-<script src="js/linalg.js?v=20261229a"></script>
-<script src="js/linmore.js?v=20261229a"></script>
-<script src="js/calcmore.js?v=20261229a"></script>
-<script src="js/practgen.js?v=20261229a"></script>
-<script src="js/calc-machine.js?v=20261229a"></script>
-<script src="js/calc-mechmore.js?v=20261229a"></script>
-<script src="js/sheet.js?v=20261229a"></script>
-<script src="js/mechfig.js?v=20261229a"></script>
-<script src="js/mechui.js?v=20261229a"></script>
-<script src="js/mech.js?v=20261229a"></script>
-<script src="js/practice.js?v=20261229a"></script>
-<script src="js/robocalc.js?v=20261229a"></script>
-<script src="js/robo.js?v=20261229a"></script>
-<script src="js/plccore.js?v=20261229a"></script>
-<script src="js/plc.js?v=20261229a"></script>
-<script src="js/dbcore.js?v=20261229a"></script>
-<script src="js/dbrun.js?v=20261229a"></script>
-<script src="js/dbdata.js?v=20261229a"></script>
-<script src="js/sqlsense.js?v=20261229a"></script>
-<script src="js/codesense.js?v=20261229a"></script>
-<script src="js/codeedit.js?v=20261229a"></script>
-<script src="js/db.js?v=20261229a"></script>
-<script src="js/xlsx.js?v=20261229a"></script>
-<script src="js/tools.js?v=20261229a"></script>
-<script src="js/dev.js?v=20261229a"></script>
-<script src="js/lab-fig.js?v=20261229a"></script>
-<script src="js/lab.js?v=20261229a"></script>
-<script src="js/sim3d.js?v=20261229a"></script>
-<script src="js/study-core.js?v=20261229a"></script>
-<script src="js/ttimport.js?v=20261229a"></script>
-<script src="js/cloud.js?v=20261229a"></script>
-<script src="js/backup.js?v=20261229a"></script>
-<script src="js/server-ui.js?v=20261229a"></script>
-<script src="js/avatar.js?v=20261229a"></script>
-<script src="js/study.js?v=20261229a"></script>
-<script src="js/study-import.js?v=20261229a"></script>
-<script src="js/social.js?v=20261229a"></script>
-<script src="js/app.js?v=20261229a"></script>
+<script src="js/devcalc.js?v=20261229b"></script>
+<script src="js/circuit.js?v=20261229b"></script>
+<script src="js/logic3d.js?v=20261229b"></script>
+<script src="js/bb2d.js?v=20261229b"></script>
+<script src="js/elecsolve.js?v=20261229b"></script>
+<script src="js/elecmore.js?v=20261229b"></script>
+<script src="js/elecsim.js?v=20261229b"></script>
+<script src="js/elec.js?v=20261229b"></script>
+<script src="js/complib.js?v=20261229b"></script>
+<script src="js/hwnet.js?v=20261229b"></script>
+<script src="js/ink.js?v=20261229b"></script>
+<script src="js/inkphoto.js?v=20261229b"></script>
+<script src="js/reco.js?v=20261229b"></script>
+<script src="js/notes.js?v=20261229b"></script>
+<script src="js/mechcalc.js?v=20261229b"></script>
+<script src="js/calcbase.js?v=20261229b"></script>
+<script src="js/calc-materials.js?v=20261229b"></script>
+<script src="js/calc-fracture.js?v=20261229b"></script>
+<script src="js/calc-mecha.js?v=20261229b"></script>
+<script src="js/fem2d.js?v=20261229b"></script>
+<script src="js/calc-course.js?v=20261229b"></script>
+<script src="js/calc-electric.js?v=20261229b"></script>
+<script src="js/eigs.js?v=20261229b"></script>
+<script src="js/linalg.js?v=20261229b"></script>
+<script src="js/linmore.js?v=20261229b"></script>
+<script src="js/calcmore.js?v=20261229b"></script>
+<script src="js/practgen.js?v=20261229b"></script>
+<script src="js/calc-machine.js?v=20261229b"></script>
+<script src="js/calc-mechmore.js?v=20261229b"></script>
+<script src="js/sheet.js?v=20261229b"></script>
+<script src="js/mechfig.js?v=20261229b"></script>
+<script src="js/mechui.js?v=20261229b"></script>
+<script src="js/mech.js?v=20261229b"></script>
+<script src="js/practice.js?v=20261229b"></script>
+<script src="js/robocalc.js?v=20261229b"></script>
+<script src="js/robo.js?v=20261229b"></script>
+<script src="js/plccore.js?v=20261229b"></script>
+<script src="js/plc.js?v=20261229b"></script>
+<script src="js/dbcore.js?v=20261229b"></script>
+<script src="js/dbrun.js?v=20261229b"></script>
+<script src="js/dbdata.js?v=20261229b"></script>
+<script src="js/sqlsense.js?v=20261229b"></script>
+<script src="js/codesense.js?v=20261229b"></script>
+<script src="js/codeedit.js?v=20261229b"></script>
+<script src="js/db.js?v=20261229b"></script>
+<script src="js/xlsx.js?v=20261229b"></script>
+<script src="js/tools.js?v=20261229b"></script>
+<script src="js/dev.js?v=20261229b"></script>
+<script src="js/lab-fig.js?v=20261229b"></script>
+<script src="js/lab.js?v=20261229b"></script>
+<script src="js/sim3d.js?v=20261229b"></script>
+<script src="js/study-core.js?v=20261229b"></script>
+<script src="js/ttimport.js?v=20261229b"></script>
+<script src="js/cloud.js?v=20261229b"></script>
+<script src="js/backup.js?v=20261229b"></script>
+<script src="js/server-ui.js?v=20261229b"></script>
+<script src="js/avatar.js?v=20261229b"></script>
+<script src="js/study.js?v=20261229b"></script>
+<script src="js/study-import.js?v=20261229b"></script>
+<script src="js/social.js?v=20261229b"></script>
+<script src="js/find.js?v=20261229b"></script>
+<script src="js/app.js?v=20261229b"></script>
 </body>
 </html>

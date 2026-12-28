@@ -13,7 +13,7 @@ const f = (x, s = 4) => {
   if (x === 0) return '0';
   const a = Math.abs(x);
   let t;
-  if (a >= 1e7 || a < 1e-4) t = x.toExponential(s - 1).replace(/\.?0+e/, 'e').replace('e+', '×10^').replace('e-', '×10^-');
+  if (a >= 1e7 || a < 1e-4) t = x.toExponential(s - 1).replace(/\.?0+e/, 'e').replace(/e([+-])(\d+)$/, (m, g, n) => '×10' + (g === '-' ? '⁻' : '') + [...n].map(d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join(''));
   else { const d = Math.max(0, s - 1 - Math.floor(Math.log10(a))); t = x.toFixed(Math.min(d, 6)); if (t.includes('.')) t = t.replace(/0+$/, '').replace(/\.$/, ''); }
   return t.replace(/^-/, '−');
 };

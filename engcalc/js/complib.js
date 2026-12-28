@@ -626,6 +626,7 @@ box.innerHTML = `<div class="clw" role="dialog" aria-label="Component library">
 </div>`;
 document.body.appendChild(box);
 let cat = '', pick = null;
+const low = t => esc(t).replace(/\b([A-Za-zβτ])_(\w+)/g, '$1<sub>$2</sub>');
 const tag = it => it.place ? '<i class="ctag sim">simulate</i>' : it.logic ? '<i class="ctag lg">logic</i>' : '' ;
 function list(){
   const q = $('#clq').value.trim().toLowerCase();
@@ -637,7 +638,7 @@ function list(){
 function detail(){
   const d = $('#cld'), it = pick;
   if (!it){ d.innerHTML = `<p class="mut">Pick a component to see what it does, typical values and its key formula. Parts marked <i class="ctag sim">simulate</i> can be placed in the circuit solver.</p>`; return; }
-  let s = `<h3>${esc(it.name)}</h3><p class="mut" style="margin:0 0 6px">${esc(it.cat)}</p><p>${esc(it.desc)}</p>`;
+  let s = `<h3>${esc(it.name)}</h3><p class="mut" style="margin:0 0 6px">${esc(it.cat)}</p><p>${low(it.desc)}</p>`;
   if (it.place){
     const pr = it.place.props, info = Object.entries(pr).filter(([k]) => k !== 'lab0' && k !== 'look').map(([k, v]) => `${k} = ${esc(v)}`).join(', ');
     s += `<p class="mut">In the solver: ${TYPE[it.place.t] || it.place.t}${info ? ' — ' + info : ''}. Change any value in the part's panel after placing.</p><button class="btn pri" id="clplace">Place in Circuit</button>`;
@@ -645,7 +646,7 @@ function detail(){
   else s += `<p class="mut">Reference card — this part is not simulated in the DC circuit solver${it.calc ? '; use the calculator below' : ''}.</p>`;
   if (it.calc){
     const c = CALC[it.calc];
-    s += `<div class="clcalc"><h4>${esc(c.t)}</h4><div class="clin">${c.in.map(([k, l, dv]) => `<label class="field">${esc(l)}<input class="inp" data-k="${k}" value="${esc(dv)}" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="clout" id="clout"></div></div>`;
+    s += `<div class="clcalc"><h4>${esc(c.t)}</h4><div class="clin">${c.in.map(([k, l, dv]) => `<label class="field"><span>${low(l)}</span><input class="inp" data-k="${k}" value="${esc(dv)}" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="clout" id="clout"></div></div>`;
   }
   d.innerHTML = s; calc();
 }
@@ -654,7 +655,7 @@ function calc(){
   const c = CALC[pick.calc], v = {};
   c.in.forEach(([k]) => { const e = box.querySelector(`[data-k="${k}"]`); v[k] = pv(e.value); });
   let r; try { r = c.in.some(([k]) => !isFinite(v[k])) ? null : c.f(v); } catch (e) { r = null; }
-  o.innerHTML = r ? r.map(([l, x, u]) => `<div><span>${esc(l)}</span> = <b>${fmt(x, u)}</b></div>`).join('') : '<span class="mut">Enter numbers (prefixes k, m, u, n, p, M work).</span>';
+  o.innerHTML = r ? r.map(([l, x, u]) => `<div><span>${low(l)}</span> = <b>${fmt(x, u)}</b></div>`).join('') : '<span class="mut">Enter numbers (prefixes k, m, u, n, p, M work).</span>';
 }
 box.addEventListener('click', e => {
   if (e.target === box || e.target.closest('#clx')) return close();
@@ -667,5 +668,5 @@ box.addEventListener('input', e => { if (e.target.id === 'clq') list(); else if 
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) close(); });
 function open(q){ box.hidden = false; if (q != null) $('#clq').value = q; list(); detail(); setTimeout(() => $('#clq').focus({preventScroll: true}), 0); }
 function close(){ box.hidden = true; }
-EC.lib = {open, close, all: ALL, cats: CATS, calc: CALC};
+EC.lib = {open, close, show: it => { cat = ''; pick = it; open(''); const b = box.querySelector('.cli.on'); if (b) b.scrollIntoView({block: 'nearest'}); }, all: ALL, cats: CATS, calc: CALC};
 })();
