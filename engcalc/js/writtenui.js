@@ -3,14 +3,15 @@
 (function(){
 'use strict';
 const {esc} = EC, S = EC.sheet, tmp = document.createElement('div');
-const stack = h => { const dot = /\/.*\.$/.test(h); tmp.innerHTML = `<span>${dot ? h.slice(0, -1) : h}</span>`; EC.frac.fracify(tmp); return tmp.innerHTML + (dot ? '.' : ''); }, words = t => stack(S.sub(esc(t))), eqn = t => EC.frac.stepHTML(S.sub(t));
+const stack = h => { const dot = /\/.*\.$/.test(h); tmp.innerHTML = `<span>${dot ? h.slice(0, -1) : h}</span>`; EC.frac.fracify(tmp); return tmp.innerHTML + (dot ? '.' : ''); }, grid = t => t.replace(/\{\{([^}]*)\}\}/g, (_, m) => `<span class="mx"><table>${m.split(';').map(r => `<tr>${r.split(' ').map(x => `<td>${x.replace('-', '−')}</td>`).join('')}</tr>`).join('')}</table></span>`), words = t => stack(grid(S.sub(esc(t)))),
+  name = q => words(q.q.includes('{{') ? q.q.replace(/\{\{[^}]*\}\}/g, '[…]').replace(/\n/g, ' ') : q.q.split('\n')[0]), eqn = t => EC.frac.stepHTML(S.sub(t));
 // a line of a solution: an equation, or a sentence
 const isEq = (t, th) => !th || (/[=≥≤]/.test(t) && !/[a-z]{3,} [a-z]{2,} [a-z]{2,}/i.test(t.replace(/<[^>]+>/g, '')));
 const lineHTML = (t, th) => isEq(t, th) ? `<div class="eq">${eqn(t)}</div>` : `<p class="wl">${words(t)}</p>`;
-const ask = q => q.q.split('\n').map(x => `<p>${words(x)}</p>`).join('');
+const ask = q => q.q.split('\n').map(x => `<div class="wp">${words(x)}</div>`).join('');
 EC.writtenUI = (host, Q, api, title = 'Written questions') => {
   const n = () => Q.filter(q => api.solved(q.id)).length, groups = [['Explain', Q.filter(q => q.th)], ['Solve', Q.filter(q => !q.th)]].filter(g => g[1].length), both = groups.length > 1;
-  host.innerHTML = `<h3 class="mh">${title}</h3><p class="mut wnote"></p>${groups.map(([h, L]) => `${both ? `<h4 class="wgh">${h}</h4>` : ''}<div class="wlist">${L.map(q => `<details class="card wq${api.solved(q.id) ? ' ok' : ''}" data-id="${esc(q.id)}"><summary><span class="wsrc">${esc(q.src)}</span><span class="wt">${words(q.q.split('\n')[0])}</span></summary><div class="wb"></div></details>`).join('')}</div>`).join('')}`;
+  host.innerHTML = `<h3 class="mh">${title}</h3><p class="mut wnote"></p>${groups.map(([h, L]) => `${both ? `<h4 class="wgh">${h}</h4>` : ''}<div class="wlist">${L.map(q => `<details class="card wq${api.solved(q.id) ? ' ok' : ''}" data-id="${esc(q.id)}"><summary><span class="wsrc">${esc(q.src)}</span><span class="wt">${name(q)}</span></summary><div class="wb"></div></details>`).join('')}</div>`).join('')}`;
   const count = () => { host.querySelector('.wnote').textContent = `${n()} of ${Q.length} solved. Write your answer on paper first, then open the solution.`; };
   const fill = d => { const q = Q.find(z => z.id === d.dataset.id), b = d.querySelector('.wb'); if (b.firstChild) return; const st = q.sol().map(([h, L]) => [h, L.filter(Boolean)]).filter(x => x[1].length), ck = q.chk ? q.chk() : []; let k = 0;
     b.innerHTML = `<div class="wask">${ask(q)}</div>${q.fig ? `<div class="wfig">${q.fig()}</div>` : ''}

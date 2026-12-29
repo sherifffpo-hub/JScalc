@@ -220,7 +220,7 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 - **Types & symbols:** 183 labelled drawings: thread forms, bolts, screws, nuts, washers, rivets and riveted joints, welds and weld symbols, springs, keys, couplings, fits. Every symbol on a drawing (pitch, lead, core diameter, throat …) is explained next to it, and each calculator shows the drawing of its own type.
 
 - **Learn:** 14 moving experiments (nut and pitch, screw jack, ramp, fits, roughness, spring, riveted joint, eccentric group, bolted joint, fillet weld, turning shaft, hole in a plate, key, flange coupling) with sliders, the numbers worked out below, and tasks that are ticked when reached. Then the idea of the topic, how to solve each kind of problem and the usual mistakes.
-- **Written questions:** 117 under the lessons, no multiple choice. They are the problems of the course sheets, tutorials and lecture examples in our own words, with the source beside each one, and extra ones where the course has none (`js/written.js`). The solution opens one step at a time or all at once, and a typed answer is checked. The course folder holds no past exam of this subject.
+- **Written questions:** 117 under the lessons, no multiple choice. They are the problems of the course sheets, tutorials and lecture examples in our own words, with the source beside each one, and extra ones where the course has none (`js/written.js`). The solution opens one step at a time or all at once, and a typed answer is checked. The course folder holds no past exam of this subject. The other subjects have 123 more, in the section on calculator screens.
 - **Test me:** a quiz of words and drawings where missed questions come back, flash cards for every symbol and type, a timed exam, and a progress page. All of it is kept on the device.
 - **One step at a time** in the calculators hides the answer and opens the solution step by step.
 
@@ -238,6 +238,8 @@ Three screens built from the same worksheet (`js/sheet.js`): pick a problem, loa
 
 ## Experiments in every calculator screen
 Electrical, Mechatronics, Materials, Calculus and Linear Algebra open with **Experiments**: a moving drawing, sliders, a sentence that says what is happening, tasks to reach, and the worked steps. Content: `js/livelab.js` (electrical, mechatronics) and `js/livelab2.js` (materials, calculus, linear algebra); screen: `js/labview.js`. Every experiment drives a real calculator (`use`, `vals`), so its numbers and steps are the calculator's own; “Open these values in the calculator” goes there and “See it move” comes back. On the Graph screen **Run** rolls a ball along each curve with its tangent, slope and the area from 0.
+
+**Written questions** stand under the experiment of each lesson and have a view of their own: 123 in Materials (the whole Fall 2024 final exam and the sheets), Linear Algebra (the final exam review), Mechatronics and Electrical (tutorials). Content: `js/written2.js`, in our own words with the source beside each one; the solution opens one step at a time or all at once. Lessons that the course sheets do not cover have a few marked “Extra question”.
 
 A right answer in Machine Design (quiz, exam, tasks, practice) is cheered with “BRAVO JOJOO!!” (`EC.bravo` in `js/exam.js`).
 

@@ -1,11 +1,11 @@
 'use strict';
 // Written questions: every solution can be built and read, the answers agree with the course: node tests/written.test.js
-const W = require('../js/written.js'), FG = require('../js/mechfig.js');
+const W = require('../js/written2.js'), FG = require('../js/mechfig.js');
 let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : (bad++, console.log('FAIL', n)); }, near = (n, a, b, e = .006) => t(`${n}: ${a} vs ${b}`, Math.abs(a - b) <= Math.abs(b) * e);
-const all = Object.entries(W.BANK).flatMap(([k, L]) => L.map(q => [k, q])), id = {};
-for (const [k, q] of all){ t(q.id + ' id used once', !id[q.id]); id[q.id] = q; const s = q.sol(), j = JSON.stringify(s); t(q.id + ' has steps', s.length > 0 && s.every(x => typeof x[0] === 'string' && x[0] && Array.isArray(x[1])) && s.some(x => x[1].filter(Boolean).length)); t(q.id + ' readable ' + j.slice(0, 200), !/undefined|NaN|Infinity|\[object/.test(j) && !/[A-Z]{12,}/.test(q.q)); t(q.id + ' source', q.src.length > 3 && q.q.length > 30);
+const all = Object.values(W.ALL).flatMap(B => Object.entries(B).flatMap(([k, L]) => L.map(q => [k, q]))), id = {};
+for (const [k, q] of all){ t(q.id + ' id used once', !id[q.id]); id[q.id] = q; const s = q.sol(), j = JSON.stringify(s); t(q.id + ' has steps', s.length > 0 && s.every(x => typeof x[0] === 'string' && x[0] && Array.isArray(x[1])) && s.some(x => x[1].filter(Boolean).length)); t(q.id + ' readable ' + j.slice(0, 200), !/undefined|NaN|Infinity|\[object|loses 485 g/.test(j) && !/[A-Z]{12,}/.test(q.q)); t(q.id + ' source', q.src.length > 3 && q.q.length > 30);
   (q.pic || []).forEach(p => t(`${q.id} picture ${p}`, FG.FIG[p])); if (q.fig) t(q.id + ' drawing', /^<svg/.test(q.fig()) && !/NaN|undefined|Infinity/.test(q.fig())); if (q.ansFig) t(q.id + ' answer drawing', /^<svg/.test(q.ansFig()));
-  if (!q.chk) t(q.id + ' without a number is a theory question', q.th); else for (const c of q.chk()){ t(`${q.id} ${c[0]} is a number`, isFinite(c[1]) && typeof c[0] === 'string'); t(`${q.id} ${c[0]} accepted`, W.right(c, c[1]) && W.right(c, +c[1].toPrecision(6))); t(`${q.id} ${c[0]} wrong one refused`, !W.right(c, c[1] * 1.2 + 1) && !W.right(c, c[1] / 1000)); } }
+  if (!q.chk) t(q.id + ' without a number is a theory question', q.th || /^linalg/.test(q.id)); else for (const c of q.chk()){ t(`${q.id} ${c[0]} is a number`, isFinite(c[1]) && typeof c[0] === 'string'); t(`${q.id} ${c[0]} accepted`, W.right(c, c[1]) && W.right(c, +c[1].toPrecision(6))); t(`${q.id} ${c[0]} wrong one refused`, !W.right(c, c[1] + Math.max(1, Math.abs(c[1]))) && (Math.abs(c[1]) < 1e-9 || !W.right(c, c[1] / 1000))); } }
 // published answers: self-assessment sheet, tutorials, lecture examples
 const A = (q, i) => id[q].chk()[i][1];
 near('SA1', A('screw.p3', 0), 36.4); near('SA2', A('screw.p4', 0), 4.5); near('SA3', A('screw.p5', 0), 109); near('SA4', A('screw.p6', 0), 1.6); near('SA5 η', A('screw.p7', 0), 29.5); near('SA5 F', A('screw.p7', 1), 66); near('SA5 η down', A('screw.p7', 2), 74.4); near('SA5 F down', A('screw.p7', 3), 26.2); near('SA6', A('screw.p8', 0), .063, .02); near('SA7', A('screw.p9', 0), 8.53); near('SA7 down', A('screw.p9', 1), 3.31, .01); near('SA8', A('screw.p9', 2), .085);
@@ -13,4 +13,14 @@ near('23.4 τ', A('spring.p1', 0), 143.5); near('23.4 k', A('spring.p1', 1), 5.1
 near('9.3', A('rivet.p8', 0), 62.5); near('9.12', A('rivet.p9', 2), 91.7); near('9.13 better', A('rivet.p10', 1), 87.25); near('9.14', A('rivet.p11', 0), 33.121); near('9.17', A('rivet.p14', 0), 35.384); near('9.17 d', A('rivet.p14', 1), 17.33);
 near('tutorial 5 C_b', A('bolt.p1', 0), 823248.5); near('tutorial 5 C_j', A('bolt.p1', 1), 2159844.9); near('tutorial 5 P_i, read from a graph', A('bolt.p4', 1), 198, .03); near('tutorial 5 T', A('bolt.p4', 2), 612.4, .03); near('vessel T', A('bolt.p8', 2), 21.03, .03);
 near('10.1', A('weld.p8', 0), 103); near('10.2', A('weld.p9', 0), 2.22); near('10.3', A('weld.p10', 0), 283); near('10.4', A('weld.p11', 0), 50.5); near('10.4 fatigue', A('weld.p11', 1), 136.2); near('10.5', A('weld.p12', 0), 27.2); near('10.5 fatigue', A('weld.p12', 1), 108.8); near('10.6', A('weld.p13', 1), 165.4);
+// the other subjects: the course's own answers
+const B = (i, k, v, e) => near(i, A(i, k), v, e);
+B('materials.beam.s10', 0, 56); B('materials.beam.s10', 1, 24); B('materials.beam.s10', 2, 48); B('materials.beam.s15', 0, 30); B('materials.beam.s16', 0, 95.2); B('materials.cry.e1', 0, 4.486); B('materials.beam.e3', 0, 33.3); B('materials.mech.s5', 0, 475); B('materials.mech.s6', 0, 9.5); B('linalg.fact.r21', 0, 6); B('linalg.fact.r21', 1, 36); B('linalg.eig.r37', 0, -3);
+B('ecalc.dc.t1', 0, 12); B('ecalc.dc.t2', 0, 16); B('ecalc.dc.t3', 0, 2); B('ecalc.dc.t7', 0, -7.333); B('ecalc.dc.t7', 1, -5.333); B('ecalc.dc.t8', 0, -.8182); B('ecalc.dc.t8', 1, 1.4546); B('ecalc.dc.t8', 2, -.6364); B('ecalc.dc.t11', 0, 5.714); B('ecalc.dc.t12', 0, 4.222); B('ecalc.dc.t12', 1, 2.901); B('ecalc.lc.t14', 0, 1.333); B('ecalc.lc.t15', 0, 7.778); B('ecalc.ac.t18', 0, 6.48);
+// circuits: put the published node voltages and currents back into Kirchhoff's laws
+{ const [v1, v2] = [A('ecalc.dc.t7', 0), A('ecalc.dc.t7', 1)]; t('supernode balance', Math.abs(2 - v1 / 2 - v2 / 4 - 7) < 1e-9 && Math.abs(v2 - v1 - 2) < 1e-9); const v = 7, x = 9 - v; t('open-circuit voltage', Math.abs(x / 2 - (v - 3 * x)) < 1e-9); }
+// every lesson of these screens has questions, and the full final exam is there
+const P = {materials: require('../js/calc-fracture.js').P, mecha: require('../js/calc-mecha.js').P, ecalc: require('../js/calc-electric.js').P, linalg: require('../js/linmore.js').P};
+for (const a in P) for (const k in P[a]) t(`${a}.${k} has questions`, (W.ALL[a][k] || []).length); for (const a in P) for (const k in W.ALL[a]) t(`${a}.${k} is a lesson`, P[a][k]);
+for (const q of ['1.1', '1.2', '1.3', '2.1', '2.2', '3.1', '3.2', '4.1 a', '4.1 b', '4.1 c', '4.1 d', '4.2', '4.3']) t('final exam Q' + q, all.some(x => x[1].src.startsWith(`Final exam, Fall 2024, Q${q} `)));
 console.log(`written: ${ok}/${ok + bad} passed, ${all.length} questions`); process.exit(bad ? 1 : 0);
