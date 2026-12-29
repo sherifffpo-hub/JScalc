@@ -907,6 +907,13 @@ def sheets(browser, base):
         pg.evaluate("t => EC.mech.learn(t)", t); pg.wait_for_timeout(60)
         for i in range(pg.locator('#v-mech .labs [data-lab]').count()): pg.locator('#v-mech .labs [data-lab]').nth(i).click()
         if not pg.locator('.mlearn .mvg').count(): check('learn: ' + t, False)
+    # written questions under the lesson: one step at a time, all at once, answers checked
+    pg.evaluate("() => EC.mech.written('weld', 'weld.p1')"); pg.wait_for_timeout(200); wq = pg.locator('.wq[data-id="weld.p1"]'); check('written: no solution before it is asked for', wq.locator('.wst').count() == 0 and wq.locator('.wck input').count() == 1)
+    wq.locator('[data-w=n]').click(); a1 = wq.locator('.wst').count(); wq.locator('[data-w=n]').click(); a2 = wq.locator('.wst').count(); wq.locator('[data-w=a]').click(); a3 = wq.locator('.wst').count(); check('written: next step, then the whole solution', (a1, a2) == (1, 2) and a3 > 2 and wq.locator('.wst .frc').count() > 0, f'{a1} {a2} {a3}')
+    wq.locator('[data-w=h]').click(); check('written: hidden again', wq.locator('.wst').count() == 0)
+    wq.locator('.wck input').fill('3'); wq.locator('.wck button').click(); check('written: wrong answer', 'Not right' in wq.locator('.wres').inner_text()); wq.locator('.wck input').fill('7.2'); wq.locator('.wck button').click(); check('written: right answer', 'BRAVO JOJOO!!' in wq.locator('.wres').inner_text() and 'ok' in wq.get_attribute('class') and pg.inner_text('.mwr .wnote').startswith('1 of'))
+    pg.evaluate("() => EC.mech.written('screw', 'screw.t2')"); pg.wait_for_timeout(100); wq = pg.locator('.wq[data-id="screw.t2"]'); wq.locator('[data-w=a]').click(); wq.locator('[data-w=ok]').click(); check('written: theory marked by the student', 'ok' in wq.get_attribute('class') and wq.locator('.wpics svg').count() == 2)
+    check('written: every lesson has them', pg.evaluate("() => Object.keys(EC.written.BANK).every(t => { EC.mech.learn(t); return document.querySelectorAll('.mwr .wq').length >= 2; })"))
     pg.evaluate("() => EC.mech.types('spring')"); pg.wait_for_timeout(200); check('types: small drawings move', pg.locator('.mvbox:not([hidden])').count() >= 8)
     pg.evaluate("() => EC.mech.learn('weld')"); pg.click('[data-mt=quiz]'); r = pg.evaluate("EC.mech.quiz().right"); pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.indexOf(EC.mech.quiz().right)")).click(); check('quiz: right answer', 'BRAVO JOJOO!!' in pg.inner_text('.mfb'), r); pg.click('[data-nq]')
     pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.findIndex(x => x !== EC.mech.quiz().right)")).click(); check('quiz: wrong answer shows the right one', 'Not right.' in pg.inner_text('.mfb') and pg.locator('.exopt.yes').count() == 1)
