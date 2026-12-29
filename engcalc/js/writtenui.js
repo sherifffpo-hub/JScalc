@@ -10,8 +10,8 @@ const isEq = (t, th) => !th || (/[=≥≤]/.test(t) && !/[a-z]{3,} [a-z]{2,} [a-
 const lineHTML = (t, th) => isEq(t, th) ? `<div class="eq">${eqn(t)}</div>` : `<p class="wl">${words(t)}</p>`;
 const ask = q => q.q.split('\n').map(x => `<div class="wp">${words(x)}</div>`).join('');
 EC.writtenUI = (host, Q, api, title = 'Written questions') => {
-  const n = () => Q.filter(q => api.solved(q.id)).length, groups = [['Explain', Q.filter(q => q.th)], ['Solve', Q.filter(q => !q.th)]].filter(g => g[1].length), both = groups.length > 1;
-  host.innerHTML = `<h3 class="mh">${title}</h3><p class="mut wnote"></p>${groups.map(([h, L]) => `${both ? `<h4 class="wgh">${h}</h4>` : ''}<div class="wlist">${L.map(q => `<details class="card wq${api.solved(q.id) ? ' ok' : ''}" data-id="${esc(q.id)}"><summary><span class="wsrc">${esc(q.src)}</span><span class="wt">${name(q)}</span></summary><div class="wb"></div></details>`).join('')}</div>`).join('')}`;
+  const n = () => Q.filter(q => api.solved(q.id)).length, groups = api.flat ? [['', Q]] : [['Explain', Q.filter(q => q.th)], ['Solve', Q.filter(q => !q.th)]].filter(g => g[1].length), both = groups.length > 1;
+  host.innerHTML = `<h3 class="mh">${title}</h3><p class="mut wnote"></p>${groups.map(([h, L]) => `${both ? `<h4 class="wgh">${h}</h4>` : ''}<div class="wlist">${L.map(q => `<details class="card wq${api.solved(q.id) ? ' ok' : ''}" data-id="${esc(q.id)}"><summary><span class="wsrc${/^Final exam/.test(q.src) ? ' fx' : ''}">${esc(q.src)}</span><span class="wt">${name(q)}</span></summary><div class="wb"></div></details>`).join('')}</div>`).join('')}`;
   const count = () => { host.querySelector('.wnote').textContent = `${n()} of ${Q.length} solved. Write your answer on paper first, then open the solution.`; };
   const fill = d => { const q = Q.find(z => z.id === d.dataset.id), b = d.querySelector('.wb'); if (b.firstChild) return; const st = q.sol().map(([h, L]) => [h, L.filter(Boolean)]).filter(x => x[1].length), ck = q.chk ? q.chk() : []; let k = 0;
     b.innerHTML = `<div class="wask">${ask(q)}</div>${q.fig ? `<div class="wfig">${q.fig()}</div>` : ''}

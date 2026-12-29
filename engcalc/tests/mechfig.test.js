@@ -1,5 +1,5 @@
 // Machine-design drawings and the added calculators: node tests/mechfig.test.js
-const G = require('../js/mechfig.js'), X = require('../js/calc-mechmore.js'), A = require('../js/calc-machine.js'), F = require('../js/fracview.js');
+const G = require('../js/mechfig2.js'), X = require('../js/calc-mechmore.js'), A = require('../js/calc-machine.js'), F = require('../js/fracview.js');
 let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : (bad++, console.log('FAIL', n)); }, near = (n, a, b, e = .01) => t(`${n}: ${a} vs ${b}`, Math.abs(a - b) <= Math.abs(b) * e + 1e-9);
 for (const k in G.FIG){ const h = G.card(k, 1), q = G.FIG[k]; t(k + ' draws', /<svg/.test(h) && !/NaN|undefined/.test(h)); t(k + ' says what it is', q.text || /^[yz]\d/.test(k));
   // every symbol marked on the drawing is explained beside it

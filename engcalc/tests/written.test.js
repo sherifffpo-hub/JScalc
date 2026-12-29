@@ -1,6 +1,6 @@
 'use strict';
 // Written questions: every solution can be built and read, the answers agree with the course: node tests/written.test.js
-const W = require('../js/written2.js'), FG = require('../js/mechfig.js');
+const W = require('../js/written2.js'), FG = require('../js/mechfig2.js');
 let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : (bad++, console.log('FAIL', n)); }, near = (n, a, b, e = .006) => t(`${n}: ${a} vs ${b}`, Math.abs(a - b) <= Math.abs(b) * e);
 const all = Object.values(W.ALL).flatMap(B => Object.entries(B).flatMap(([k, L]) => L.map(q => [k, q]))), id = {};
 for (const [k, q] of all){ t(q.id + ' id used once', !id[q.id]); id[q.id] = q; const s = q.sol(), j = JSON.stringify(s); t(q.id + ' has steps', s.length > 0 && s.every(x => typeof x[0] === 'string' && x[0] && Array.isArray(x[1])) && s.some(x => x[1].filter(Boolean).length)); t(q.id + ' readable ' + j.slice(0, 200), !/undefined|NaN|Infinity|\[object|loses 485 g/.test(j) && !/[A-Z]{12,}/.test(q.q)); t(q.id + ' source', q.src.length > 3 && q.q.length > 30);
@@ -13,6 +13,13 @@ near('23.4 τ', A('spring.p1', 0), 143.5); near('23.4 k', A('spring.p1', 1), 5.1
 near('9.3', A('rivet.p8', 0), 62.5); near('9.12', A('rivet.p9', 2), 91.7); near('9.13 better', A('rivet.p10', 1), 87.25); near('9.14', A('rivet.p11', 0), 33.121); near('9.17', A('rivet.p14', 0), 35.384); near('9.17 d', A('rivet.p14', 1), 17.33);
 near('tutorial 5 C_b', A('bolt.p1', 0), 823248.5); near('tutorial 5 C_j', A('bolt.p1', 1), 2159844.9); near('tutorial 5 P_i, read from a graph', A('bolt.p4', 1), 198, .03); near('tutorial 5 T', A('bolt.p4', 2), 612.4, .03); near('vessel T', A('bolt.p8', 2), 21.03, .03);
 near('10.1', A('weld.p8', 0), 103); near('10.2', A('weld.p9', 0), 2.22); near('10.3', A('weld.p10', 0), 283); near('10.4', A('weld.p11', 0), 50.5); near('10.4 fatigue', A('weld.p11', 1), 136.2); near('10.5', A('weld.p12', 0), 27.2); near('10.5 fatigue', A('weld.p12', 1), 108.8); near('10.6', A('weld.p13', 1), 165.4);
+near('9.2 a', A('rivet.p17', 0), 60); near('9.2 b', A('rivet.p18', 0), 69.2); near('9.11 η', A('rivet.p19', 2), 89.25); t('9.11 rivets', A('rivet.p19', 1) === 5);
+near('40H11/c11 max', A('fits.p15', 0), .44); near('40H11/c11 min', A('fits.p15', 1), .12); near('50H7/g6 max', A('fits.p16', 0), .05); near('50H7/g6 min', A('fits.p16', 1), .009); near('20H7/p6 max', A('fits.p17', 0), .035); near('20H7/p6 min', A('fits.p17', 1), .001, .01);
+near('IT7 of 100', A('fits.p18', 0), 35, .01); [.059, .002, .075, .025].forEach((v, i) => near('journal ' + i, A('fits.p19', i), v)); near('valve cover P_ex', A('bolt.p14', 0), 1.656); near('valve cover T', A('bolt.p14', 2), 7.42, .03); near('valve column P_i', A('bolt.p15', 1), 14); near('valve column T', A('bolt.p15', 2), 43.3); near('vessel test', A('bolt.p13', 0), 6.626);
+// final exam of Fall 2025, worked by hand
+near('F25 Q2 e', 180 + 75 - 62.5, 192.5); { const J = 3 * 62.5 ** 2 + 12.5 ** 2 + 2 * 87.5 ** 2 + 4 * 75 ** 2, k = 180000 * 192.5 / J, R = Math.hypot(30000 + k * 87.5, k * 75); near('F25 Q2 R', A('rivet.x1', 0), R / 1000); near('F25 Q2 d', A('rivet.x1', 1), Math.sqrt(4 * R / Math.PI / 63)); }
+near('F25 Q3', A('weld.x1', 0), 282.9); near('F25 Q4 P_i', A('bolt.x1', 0), 16.18); near('F25 Q4 σ', A('bolt.x1', 1), 285.2); near('F25 Q4 τ', A('bolt.x1', 2), 177.5); near('F25 Q4 comb', A('bolt.x1', 3), 227.7); near('F25 Q5 η', A('screw.x1', 0), 23.84); near('F25 Q5 F', A('screw.x1', 1), 196.5);
+W.EXAMS && W.EXAMS.forEach(x => x.q.forEach(q => t(x.name + ' ' + q, id[q])));
 // the other subjects: the course's own answers
 const B = (i, k, v, e) => near(i, A(i, k), v, e);
 B('materials.beam.s10', 0, 56); B('materials.beam.s10', 1, 24); B('materials.beam.s10', 2, 48); B('materials.beam.s15', 0, 30); B('materials.beam.s16', 0, 95.2); B('materials.cry.e1', 0, 4.486); B('materials.beam.e3', 0, 33.3); B('materials.mech.s5', 0, 475); B('materials.mech.s6', 0, 9.5); B('linalg.fact.r21', 0, 6); B('linalg.fact.r21', 1, 36); B('linalg.eig.r37', 0, -3);

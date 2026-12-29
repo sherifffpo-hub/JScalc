@@ -21,7 +21,7 @@ function parse(type, s){
 }
 const show = (type, v) => v == null ? '' : type === 'e' ? trimNum(v) : type === 'l' ? v.join(', ') : type === 'le' ? v.map(trimNum).join(', ') : type === 'p' ? v.map(r => r.join(', ')).join('; ') : String(v);
 // S_y, K_t, V_ref … written with real subscripts (never inside tags or code)
-const sub = s => String(s).replace(/<code>.*?<\/code>|<[^>]*>|([\p{L}∂ℛ′])_([\p{L}\p{Nd}]+)/gu, (m, a, b) => b ? `${a}<sub>${b}</sub>` : m);
+const sub = s => String(s).replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>').replace(/<code>.*?<\/code>|<[^>]*>|([\p{L}∂ℛ′])_([\p{L}\p{Nd}]+)/gu, (m, a, b) => b ? `${a}<sub>${b}</sub>` : m);
 // one result: [key, label, unit, scale | 'e', digits, abs] → text
 const fmtV = (x, [, , u, sc, sig, abs]) => typeof x === 'boolean' ? (x ? 'yes' : 'no') : typeof x !== 'number' ? esc(x) : sc === 'e' ? X.unit(abs ? Math.abs(x) : x, u) : f((abs ? Math.abs(x) : x) * (sc === 100 ? 100 : 1), sig || 4) + (u ? ` <i>${u}</i>` : '');
 

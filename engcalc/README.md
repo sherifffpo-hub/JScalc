@@ -224,7 +224,7 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 - **Test me:** a quiz of words and drawings where missed questions come back, flash cards for every symbol and type, a timed exam, and a progress page. All of it is kept on the device.
 - **One step at a time** in the calculators hides the answer and opens the solution step by step.
 
-Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` (drawings), `js/mechlab.js` (experiments), `js/mechstudy.js` (lessons, questions, exam builder), `js/exam.js` (exam screen, also used by Practice for all subjects), `js/mechui.js` and `js/mech.js` (screen).
+Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` and `js/mechfig2.js` (drawings), `js/mechnotes.js` (the full lesson of every topic), `js/mechsheet.js` (formula summaries; `node tools/make-sheets.js` writes them to `pdf/`, run it again after a change), `js/mechlab.js` (experiments), `js/written.js` (written questions; `EXAMS` lists the past exams shown under Test me › Past exam), `js/mechstudy.js` (lessons, questions, exam builder), `js/exam.js` (exam screen, also used by Practice for all subjects), `js/mechui.js` and `js/mech.js` (screen).
 
 ## Materials, Electrical and Mechatronics calculators
 
@@ -382,6 +382,7 @@ node tests/newton.test.js     # Newton's steps and the integrals with roots of t
 node tests/elecflow.test.js  # moving charge: lines, currents, switches, charge kept on capacitors
 node tests/livelab.test.js   # experiments of the other screens at random slider positions
 node tests/mechlearn.test.js # experiments against the calculators, lessons, questions, exam builder
+node tests/mechnotes.test.js # full lessons, formula summaries and their PDF files
 node tests/mechfig.test.js # machine-design drawings and their symbol tables
 node tests/ineq.test.js   # inequalities and general trigonometric solutions
 node tests/linalg.test.js # matrices against their definitions, and Practice marking

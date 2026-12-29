@@ -1,5 +1,5 @@
 // Machine design: experiments, lessons, questions, moving drawings and the exam builder: node tests/mechlearn.test.js
-const L = require('../js/mechlab.js'), S = require('../js/mechstudy.js'), G = require('../js/mechfig.js'), M = require('../js/mechcalc.js'), A = require('../js/calc-machine.js'), X = require('../js/calc-mechmore.js'), F = require('../js/fracview.js'), PG = require('../js/practgen.js');
+const L = require('../js/mechlab.js'), S = require('../js/mechstudy.js'), G = require('../js/mechfig2.js'), M = require('../js/mechcalc.js'), A = require('../js/calc-machine.js'), X = require('../js/calc-mechmore.js'), F = require('../js/fracview.js'), PG = require('../js/practgen.js');
 let ok = 0, bad = 0; const t = (n, c) => { c ? ok++ : (bad++, console.log('FAIL', n)); }, near = (n, a, b, e = 1e-3) => t(`${n}: ${a} vs ${b}`, Math.abs(a - b) <= Math.abs(b) * e + 1e-9);
 const run = (id, v) => Object.values(A.EXTRA).flat().concat(Object.values(A.NEW).flatMap(z => z.items)).find(z => z.id === id).run(v).ans, clean = h => !/NaN|undefined|Infinity|\[object/.test(h);
 // every drawing at many times and at the ends of every slider; no line of working is left with a flat fraction

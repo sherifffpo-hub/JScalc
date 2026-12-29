@@ -20,6 +20,7 @@ const NUMLIKE = /[0-9)\]]$/;
 const UT = '(?:[GMkhdcmµunp]?(?:m|g|s|N|Pa|J|W|V|A|VA|Ω|F|H|C|K|Hz|mol|L|bar|rad|eV|B|S|T|Wh|bit)|°C|°|°F|min|h|hr|day|days|year|years|yr|rev|cycle|cycles|turn|step|rpm|deg|in|ft|lb|psi|ksi|lbf|kgf|tooth|pole|line|sample|samples|at|cell|atoms?|part|px)', UNIT = new RegExp(`^${UT}(?:(?:\\^?[−-]?\\d)|[²³⁴⁻¹])*$`), ONE = new Set(['N/m', 'm/s', 'J/s', 'C/s', 'W/m', 'V/m', 'V/s', 'A/s', 'A/V', 'V/V', 'J/K', 'W/K', 'g/L', 'A/m']);
 // words are not fractions: input/output, and/or, KCL/KVL
 const FN = /^(?:sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|asin|acos|atan|arcsin|arccos|arctan|log|exp|sqrt|det|max|min|adj|rank|dim|proj|lim|abs|erf|mod|gcd|const|new|old|tot|total|out|in|eff|ref|avg|rms|ult|all|allow|area|Area|length|stress|strain|force|Force|load|change|number|sum|det A)$/, TRIG = /^(?:sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|ln|log)[²³]?$/, word = t => /^[A-Za-z]{3,}$/.test(t) && !FN.test(t) && !new RegExp(`^${UT}$`).test(t);
+const FIT = /^\d*(?:H(?:[5-9]|1[0-3])\/[a-z]{1,2}(?:[4-9]|1[0-3])|[A-Z]{1,2}(?:[5-9]|1[0-3])\/h(?:[4-9]|1[0-3]))\.?$/;
 const PAIR = new Set(['I/O', 'N/A', 'n/a', 'w/o', 'DC/AC', 'AC/DC', 'DC/DC', 'on/off', 'ON/OFF', 'NO/NC', 'A/D', 'D/A', 'C/T', 'TCP/IP', 'R/W', 'S/R', 'J/K', 'P/N', '24/7', 'H/W', 'S/W', '3/2-way', 'L/R']);
 function fracHTML(src, map, unitOnly){
   const s = String(src), exp = t => map ? t.replace(/[\uE000-\uF8FF]/g, c => map[c.charCodeAt(0) - 0xE000].t) : t; let i = 0;
@@ -67,6 +68,8 @@ function fracHTML(src, map, unitOnly){
     let top = out[k]; const tt = exp(top.t), nx = ahead();
     const w2 = s[i - 1] === ' ' || k >= 0 && (() => { let q = k - 1; while (q >= 0 && out[q].t === ' ') q--; return q >= 0 && /[=≈]/.test(out[q].t); })(); const lw = t => /^[a-z]{3,}$/.test(t) && word(t); if (top.k === 'atom' && lw(tt) && nx && lw(nx) && !(() => { let q = k - 1; while (q >= 0 && out[q].t === ' ') q--; return q >= 0 && /[=≈]/.test(out[q].t); })()) { if (sp) out.push({k: 'sep', h: ' ', t: ' '}); return false; }
     if (top.k === 'atom' && !w2 && (word(tt) && !/^[A-Z]+$/.test(tt) || nx && word(nx) && !/^[A-Z]+$/.test(nx) || word(tt) && word(nx))) return sp ? (out.push({k: 'sep', h: ' ', t: ' '}), false) : false;
+    // a fit such as 40 H7/p6 or J7/h6 is a name
+    if (top.k === 'atom' && nx && !sp && FIT.test(tt + '/' + nx)) return false;
     if (top.k === 'atom' && nx && (PAIR.has(tt + '/' + nx) && !sp || /^\d$/.test(tt) && /^\d$/.test(nx) && /^\s?\/\s?\d(?:-way| valve|-port)/.test(s.slice(i)))) return false;
     // the unit may be a product: N·m/rad, kJ/mol·K
     if (top.k === 'atom' && UNIT.test(tt) && nx && UNIT.test(nx) && !sp && !subbed(top.t)){ let q = k - 1; while (q >= 1 && out[q].t === '·' && UNIT.test(exp(out[q - 1].t))) q -= 2; while (q >= 0 && /^[ \u00a0]$/.test(out[q].t)) q--; if (unitOnly || q >= 0 && q < k - 1 && NUMLIKE.test(exp(out[q].t)) || ONE.has(tt + '/' + nx) || tt.length + nx.length > 2 && !/^[A-Z]\/[A-Za-z]\d$/.test(tt + '/' + nx)) return false; }
@@ -92,7 +95,7 @@ function fracHTML(src, map, unitOnly){
     if (/[−-]/.test(s[i])){ sign = s[i]; i++; }
     let x;
     if (s[i] === '(' || s[i] === '['){ const c = s[i], close = c === '(' ? ')' : ']'; i++; const inner = seq(close); const closed = s[i] === close; if (closed) i++; x = {k: 'grp', h: esc(c) + join(inner) + (closed ? esc(close) : ''), inner: join(inner), br: c, t: c + text(inner) + (closed ? close : '')}; }
-    else { let j = i; while (j < s.length && OP.test(s[j])) j++; const t = s.slice(i, j); i = j; x = {k: 'atom', h: esc(t), t};
+    else { let j = i; while (j < s.length && OP.test(s[j])) j++; if (j > i + 1 && s[j - 1] === '.' && s[j - 2] !== '.' && !/[A-Za-z]\.[A-Za-z]/.test(s.slice(i, j)) && (j === s.length || /\s/.test(s[j]))) j--; /* the full stop of the sentence */ const t = s.slice(i, j); i = j; x = {k: 'atom', h: esc(t), t};
       // μ/cos β: the angle belongs to the function
       if (TRIG.test(exp(t)) && /^[ \u00a0]+[0-9A-Za-zͰ-Ͽ\uE000-\uF8FF]/.test(s.slice(i))){ let q = i; while (/[ \u00a0]/.test(s[q])) q++; i = q; while (q < s.length && OP.test(s[q])) q++; const u = s.slice(i, q); i = q; x = {k: 'atom', h: x.h + ' ' + esc(u), t: t + ' ' + u}; }
       // a function under the line keeps its brackets: 1/ln(10), 1/log10(x), 1/f(x)
