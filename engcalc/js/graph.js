@@ -11,8 +11,8 @@ v.innerHTML = `<div class="gwrap">
   <div class="gout scroll" id="gout"></div>
  </aside>
  <div class="cv" id="gcv"><canvas id="gcan"></canvas><canvas id="g3c" hidden></canvas><div class="g3i" id="g3i" hidden></div>
-  <div class="cvtools"><button class="btn sm pri" id="gana">Analyze</button><button class="btn sm" id="g3d" aria-pressed="false" title="3D view: z = f(x, y) surfaces as star clouds">3D</button><button class="btn sm" id="gzi" aria-label="Zoom in">+</button><button class="btn sm" id="gzo" aria-label="Zoom out">−</button><button class="btn sm" id="ghome">Home</button><button class="btn sm" id="gpng" title="Save the picture of the graph">PNG</button></div>
-  <div class="tip" id="gtip"></div></div>
+  <div class="cvtools"><button class="btn sm pri" id="gana">Analyze</button><button class="btn sm" id="grun" aria-pressed="false" title="A ball rolls along the curve and shows the slope at every point">Run</button><button class="btn sm" id="g3d" aria-pressed="false" title="3D view: z = f(x, y) surfaces as star clouds">3D</button><button class="btn sm" id="gzi" aria-label="Zoom in">+</button><button class="btn sm" id="gzo" aria-label="Zoom out">−</button><button class="btn sm" id="ghome">Home</button><button class="btn sm" id="gpng" title="Save the picture of the graph">PNG</button></div>
+  <svg id="grn" class="grn" aria-hidden="true" hidden><path class="ga"/><path class="gt"/><circle r="7"/><text x="14"></text></svg><div class="tip" id="gtip"></div></div>
 </div>`;
 let F = EC.store.get('gfns', [{src: 'sin(x)', on: true}, {src: 'x^2/4 - 1', on: true}]);
 let view = {cx: 0, cy: 0, s: 50}, deriv = false, marks = [], trace = null;
@@ -202,6 +202,16 @@ $('#gzo').addEventListener('click', () => zoomAt(W / 2, Hh / 2, 1 / 1.5));
 $('#gpng').addEventListener('click', () => { if (on3){ render3(); } const o = document.createElement('canvas'), s = on3 ? c3 : can; o.width = s.width; o.height = s.height; const q = o.getContext('2d'); q.fillStyle = EC.theme() === 'light' ? '#ffffff' : '#040507'; q.fillRect(0, 0, o.width, o.height); q.drawImage(s, 0, 0); let y = 22 * dpr; q.font = `${13 * dpr}px monospace`; if (!on3) F.forEach((f, i) => { if (!f.on || !f.src.trim()) return; q.fillStyle = col(i); q.fillText(`y${i + 1} = ${clean(f.src)}`, 12 * dpr, y); y += 18 * dpr; });
   o.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'graph.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }); });
 $('#ghome').addEventListener('click', () => { view = {cx: 0, cy: 0, s: 50}; marks = []; trace = null; tip.style.display = 'none'; draw(); });
+// ----- Run: a ball rolls along each curve in turn, with its tangent, the slope and the area so far -----
+let run = null; const rn = $('#grn'), rb = $('#grun');
+function stopRun(){ if (run) cancelAnimationFrame(run.id); run = null; rn.setAttribute('hidden', ''); rb.setAttribute('aria-pressed', 'false'); rb.textContent = 'Run'; }
+function roll(now){ if (!run) return; if (!box.offsetParent || on3) return stopRun(); const L = F.map((f, i) => i).filter(i => F[i].on && fns[i] && fns[i] !== 'err'); if (!L.length) return stopRun(); run.id = requestAnimationFrame(roll);
+  if (!L.includes(run.i)){ run.i = L[0]; run.x = null; } const g = fns[run.i], a = iX(0), b = iX(W), h = 1 / view.s, dt = Math.min(.05, (now - (run.t || now)) / 1000); run.t = now; if (run.x == null || run.x < a){ run.x = a; run.A = 0; }
+  let go = 150 * dt, y = g(run.x); while (go > 0){ const n = run.x + h * .5, y1 = g(n), ok = isFinite(y) && isFinite(y1), d = ok ? Math.hypot(.5, Math.min(60, Math.abs(y1 - y) * view.s)) : 2, seen = ok && Y(y1) > -20 && Y(y1) < Hh + 20; go -= seen ? d : .05; if (ok && run.x >= 0) run.A += (y + y1) / 2 * h * .5; run.x = n; y = y1; if (n > b){ run.i = L[(L.indexOf(run.i) + 1) % L.length]; run.x = null; return; } }
+  const m = N.dfn(g)(run.x), px = X(run.x), py = Y(y), c = col(run.i), show = isFinite(y) && isFinite(m), k = 70 / Math.hypot(1, m), [ga, gt, ball, tx] = rn.children; tx.setAttribute('y', Hh - 18); [gt, ball].forEach(e => { e.style.display = show ? '' : 'none'; }); if (!show){ tx.textContent = 'not defined here'; return; }
+  gt.setAttribute('d', `M${px - k} ${py + k * m}L${px + k} ${py - k * m}`); ball.setAttribute('cx', px); ball.setAttribute('cy', py); ball.style.fill = c; if (run.x > 0 && a <= 0){ let d = `M${X(0)} ${Y(0)}`; const n = 90; for (let i = 0; i <= n; i++){ const q = g(run.x * i / n); d += `L${(X(run.x * i / n)).toFixed(1)} ${Math.max(-50, Math.min(Hh + 50, Y(isFinite(q) ? q : 0))).toFixed(1)}`; } ga.setAttribute('d', d + `L${px} ${Y(0)}z`); ga.style.fill = c; ga.style.display = ''; } else ga.style.display = 'none';
+  tx.textContent = `x = ${run.x.toFixed(2)}   y = ${y.toFixed(2)}   slope = ${m.toFixed(2)}`.replace(/-/g, '−'); }
+rb.addEventListener('click', () => { if (run) return stopRun(); if (on3) return EC.toast('Go back to the flat graph first.'); if (!F.some((f, i) => f.on && fns[i] && fns[i] !== 'err')) return EC.toast('Type a function first.'); run = {i: -1, x: null}; rn.removeAttribute('hidden'); rb.setAttribute('aria-pressed', 'true'); rb.textContent = 'Stop'; run.id = requestAnimationFrame(roll); });
 // ----- 3D: z = f(x, y) surfaces (and y = f(x) curves) as clouds of stars, orbit by dragging -----
 const c3 = $('#g3c'), info = $('#g3i');
 let on3 = false, T3 = null, orb = {th: .75, ph: .42, d: 3.3, idle: 0}, raf3 = 0;

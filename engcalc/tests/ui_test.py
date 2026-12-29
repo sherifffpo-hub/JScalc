@@ -719,6 +719,17 @@ def screens(browser, base):
     pg.click('#efab [data-a=sw]'); pg.wait_for_timeout(500); check('circuits: open again, the charge stays', fl()['n'] == 0 and '+' in pg.evaluate("[...document.querySelectorAll('#eglow .plate')].map(e => e.textContent).join('')")); pg.click('#efldir'); check('circuits: electrons or current', pg.inner_text('#efldir') == 'Current'); pg.click('#efldir')
     pg.click('#eflon'); check('circuits: flow can be stopped', pg.locator('#eflow').is_hidden()); pg.click('#eflon')
     pg.click('#eundo'); pg.click('#eundo'); check('circuits: a switch can be undone', pg.evaluate("EC.elec.get().parts.find(q => q.lab === 'S1').closed") is False)
+    # experiments of the calculator screens
+    for app in ('ecalc', 'mecha', 'materials', 'calculus', 'linalg'):
+        go(pg, app); ks = pg.evaluate("a => Object.keys(EC.livelab.LAB[a])", app); bad = []
+        for k in ks:
+            pg.evaluate("([a, k]) => EC.sheets[a].labs(k)", [app, k]); pg.wait_for_timeout(50)
+            if not pg.evaluate("() => { const v = document.querySelector('.view.act'), m = v.querySelector('.mstage'); return m.offsetHeight > 100 && m.querySelector('.mvg').innerHTML.length > 200 && v.querySelector('.mout2').children.length > 0 && v.querySelector('.mwork .eq') && v.querySelector('.msay').textContent.length > 0 && !v.querySelector('.msay.bad.none'); }"): bad.append(k)
+        check(f'{app}: {len(ks)} experiments show a drawing, results and steps', len(ks) > 3 and not bad, str(bad))
+    go(pg, 'ecalc'); pg.evaluate("EC.sheets.ecalc.labs('ohm')"); pg.wait_for_timeout(100); A = '.view.act .mstage .mvg'; a = pg.inner_html(A); pg.wait_for_timeout(200); check('experiments: it moves', pg.inner_html(A) != a)
+    pg.evaluate("() => { const i = document.querySelector('.view.act .msl input[data-c=R]'); i.value = 6; i.dispatchEvent(new Event('input', {bubbles: true})); }"); pg.wait_for_timeout(150); check('experiments: a slider changes the answer and ticks the task', '2 A' in pg.inner_text('.view.act .mout2').replace(chr(10), ' ') and pg.locator('.view.act .mtasks li.ok').count() == 1)
+    pg.click('.view.act [data-l=open]'); pg.wait_for_timeout(200); check('experiments: values open in the calculator', pg.locator('#ecform').is_visible() and pg.input_value('#ecform [data-k=R]') == '6'); pg.click('.view.act .shbar button:has-text("See it move")'); pg.wait_for_timeout(150); check('experiments: and back', pg.locator('.view.act .mstage').is_visible())
+    go(pg, 'graph'); pg.click('#grun'); pg.wait_for_timeout(400); a = pg.evaluate("document.querySelector('#grn text').textContent"); pg.wait_for_timeout(300); check('graph: the ball runs along the curve', 'slope' in a and a != pg.evaluate("document.querySelector('#grn text').textContent"), a); pg.click('#grun'); check('graph: and stops', pg.locator('#grn').is_hidden())
     # machine design: the cheer
     go(pg, 'mech'); pg.evaluate("EC.sheets.mech.learn(); "); pg.click('#v-mech [data-mv=test]'); pg.click('#v-mech [data-mode=quiz]'); pg.wait_for_timeout(100)
     pg.evaluate("() => { const q = EC.sheets.mech.quiz(); [...document.querySelectorAll('#v-mech .exopt')].find(b => b.dataset.o === q.right).click(); }"); check('mech: BRAVO JOJOO!! on a right answer', pg.locator('.bravo b').inner_text() == 'BRAVO JOJOO!!' and 'BRAVO JOJOO!!' in pg.inner_text('#v-mech .mfb'))
@@ -793,7 +804,7 @@ def screens(browser, base):
     check('calc: “the steps” opens the same integral', pg.input_value('#sif') == 'x * sin(x)' and 'cos(x)' in pg.inner_text('#siout'), pg.input_value('#sif') + ' ' + pg.inner_text('#siout'))
     pg.click('#v-solve [data-tab=sys]'); pg.fill('#ssys', '2x+y=5\nx-y=1'); pg.click('#sgo'); pg.locator('#sout button', has_text='Cramer').click()
     check('solve: Cramer’s rule button', pg.evaluate("/Δ₁/.test(document.querySelector('#v-linalg').textContent)"))
-    pg.evaluate("EC.go('ecalc')"); pg.get_by_text('AC in the circuit solver').click(); check('electrical: link to the AC solver', pg.get_attribute('#etabs [data-m=ac]', 'aria-selected') == 'true')
+    pg.evaluate("EC.go('ecalc'); EC.sheets.ecalc.calc()"); pg.get_by_text('AC in the circuit solver').click(); check('electrical: link to the AC solver', pg.get_attribute('#etabs [data-m=ac]', 'aria-selected') == 'true')
     pg.evaluate("EC.go('calc')")
     # log is base 10, ln is natural, and calculus keeps the natural log inside
     bad = pg.evaluate("""() => { const E = EC.evaluate, L2 = Math.LN2, bad = [], near = (q, w) => { let r; try { r = E(q); } catch (e){ return bad.push(q + ': ' + e.message); } if (!(Math.abs(r - w) < 1e-9 * (1 + Math.abs(w)))) bad.push(q + ' = ' + r + ', not ' + w); };
@@ -870,7 +881,7 @@ def sheets(browser, base):
     # every example of the formula calculators, on every screen
     bad = pg.evaluate("""() => { const bad = []; for (const [n, S] of Object.entries(EC.sheets)){ EC.go(n); const v = document.querySelector('#v-' + n); for (const [t, T] of Object.entries(S.P)) for (const i of T.items) i.ex.forEach((e, k) => { const x = S.solveWith(t, i.id, {...e[1]}), h = v.querySelector('.eout').textContent; if (v.querySelector('.msum .err') || !h || /NaN|undefined/.test(x + h)) bad.push(n + '/' + i.id + '/' + k + ': ' + x.slice(0, 80)); const m = v.querySelector('.mout'); if (m.scrollWidth > m.clientWidth + 1) bad.push('too wide ' + n + '/' + i.id); }); } return bad; }""")
     check('calculators: every example solves and fits', not bad, str(bad)[:400])
-    go(pg, 'ecalc'); pg.click('#ectabs [data-t="dc"]'); pg.click('#ecitems [data-i="ohm"]'); [pg.fill(f'#ecform [data-k="{k}"]', '') for k in 'VIRPt']; pg.fill('#ecform [data-k="R"]', '4.7k'); pg.fill('#ecform [data-k="I"]', '2m'); pg.wait_for_timeout(250)
+    go(pg, 'ecalc'); pg.evaluate('EC.sheets.ecalc.calc()'); pg.click('#ectabs [data-t="dc"]'); pg.click('#ecitems [data-i="ohm"]'); [pg.fill(f'#ecform [data-k="{k}"]', '') for k in 'VIRPt']; pg.fill('#ecform [data-k="R"]', '4.7k'); pg.fill('#ecform [data-k="I"]', '2m'); pg.wait_for_timeout(250)
     check('electrical: prefixes are read', '9.4' in pg.inner_text('#ecsum') and 'mW' in pg.inner_text('#ecsum'), pg.inner_text('#ecsum'))
     pg.fill('#ecform [data-k="I"]', ''); pg.wait_for_timeout(250); check('electrical: missing value explained', 'exactly two' in pg.inner_text('#ecsum'), pg.inner_text('#ecsum'))
     go(pg, 'mech'); pg.evaluate("() => { const S = EC.sheets.mech, t = Object.keys(S.P).find(k => S.P[k].items.some(i => i.draw === 'group')), i = S.P[t].items.find(q => q.draw === 'group'); S.solveWith(t, i.id, {...i.ex[0][1]}); }")
@@ -890,11 +901,11 @@ def sheets(browser, base):
     # machine design: learn, types that move, quiz, cards, exam, one step at a time
     pg.evaluate("() => EC.mech.learn('spring')"); pg.wait_for_timeout(300); g = "document.querySelector('.mlearn .mvg').innerHTML"; f0 = pg.evaluate(g); pg.wait_for_timeout(500); check('learn: the drawing moves', pg.evaluate(g) != f0)
     pg.click('[data-l=play]'); pg.wait_for_timeout(120); f0 = pg.evaluate(g); pg.wait_for_timeout(300); check('learn: pause stops it', pg.evaluate(g) == f0)
-    pg.evaluate("() => { const i = document.querySelector('.mlearn input[data-c=n]'); i.value = 3; i.dispatchEvent(new Event('input', {bubbles: true})); }"); pg.wait_for_timeout(200); check('learn: a slider changes numbers and drawing', pg.evaluate(g) != f0 and '34.56' in pg.inner_text('.mlearn .mout2'), pg.inner_text('.mlearn .mout2')[:120]); check('learn: the task is ticked', pg.locator('.mtasks li.ok').count() == 1)
+    pg.evaluate("() => { const i = document.querySelector('.mlearn input[data-c=n]'); i.value = 3; i.dispatchEvent(new Event('input', {bubbles: true})); }"); pg.wait_for_timeout(200); check('learn: a slider changes numbers and drawing', pg.evaluate(g) != f0 and '34.56' in pg.inner_text('.mlearn .mout2'), pg.inner_text('.mlearn .mout2')[:120]); check('learn: the task is ticked', pg.locator('#v-mech .mtasks li.ok').count() == 1)
     check('learn: fractions stacked', pg.locator('.mwork .frc').count() >= 6 and pg.locator('.midea .frc').count() >= 1)
     for t in ['screw', 'fits', 'rough', 'rivet', 'bolt', 'weld', 'stress', 'coupling', 'std']:
         pg.evaluate("t => EC.mech.learn(t)", t); pg.wait_for_timeout(60)
-        for i in range(pg.locator('.labs [data-lab]').count()): pg.locator('.labs [data-lab]').nth(i).click()
+        for i in range(pg.locator('#v-mech .labs [data-lab]').count()): pg.locator('#v-mech .labs [data-lab]').nth(i).click()
         if not pg.locator('.mlearn .mvg').count(): check('learn: ' + t, False)
     pg.evaluate("() => EC.mech.types('spring')"); pg.wait_for_timeout(200); check('types: small drawings move', pg.locator('.mvbox:not([hidden])').count() >= 8)
     pg.evaluate("() => EC.mech.learn('weld')"); pg.click('[data-mt=quiz]'); r = pg.evaluate("EC.mech.quiz().right"); pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.indexOf(EC.mech.quiz().right)")).click(); check('quiz: right answer', 'BRAVO JOJOO!!' in pg.inner_text('.mfb'), r); pg.click('[data-nq]')

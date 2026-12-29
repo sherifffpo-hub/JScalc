@@ -169,6 +169,8 @@ With diodes only, Nodal/Mesh run on the equivalent linear circuit. With transist
 
 Drawing: press a part in the bar and drag it straight onto the grid (it follows your finger or mouse at once; let go to place it). Or tap a part, then tap the grid (double-tap a tool to place several). The Logic screen's gates work the same way. Drop a part on a wire to insert it there. Pins snap to nearby wires. Wire by dragging from a pin, or tap a pin and then tap where the wire goes (it keeps going from empty grid points). Open terminals are marked red, and a floating bar next to the selection rotates or deletes it. The answer card above the steps (node voltages, each element's voltage and current, V<sub>th</sub>/R<sub>th</sub>, R<sub>eq</sub>) updates live while you draw.
 
+**Moving charge** (`js/elecflow.js`, `js/elecanim.js`): the drawing carries electrons that move with the solved current in every line, faster where more flows, and stay still where none does. Tap a switch to open or close it: capacitors charge (+ and − on their plates), lamps and LEDs light, motors turn, in slowed time with a clock. “Electrons / Current” changes what is shown, “Stop flow” hides it. In Transient and Time simulation a tap changes only the picture, elsewhere it changes the drawing.
+
 **Time simulation** (`js/elecsim.js`): any drawing stepped through time (TR-BDF2 with Newton iterations): any number of C and L, sine / square / pulse / triangle / step sources, diodes, Zeners, BJTs (Ebers–Moll), MOSFETs, op-amps with supply rails, GBW and slew rate, repeating switches (converters) and fuses that blow. It shows the waveforms with a cursor and measures max, min, mean, RMS, ripple and frequency. A **transformer** part (ideal, or coupled coils with L₁ and k) works in the AC and time tabs. The AC tab also takes diodes and transistors: DC operating point, g_m, r_π, r_o, then the phasor solution and the gain at every node. Source transformation finishes bridges of plain resistors with Δ–Y, and Series/Parallel finds the equivalent of op-amp networks with a test current. Checked against closed forms, phasors and ngspice.
 
 Also in the circuit solver: Δ–Y steps inside Series/Parallel (bridges reduce too), a Source transformation tab, second-order RLC transients (α, ω₀, ζ, the three damping cases) with an optional second switching instant, an AC tab (phasors, impedance and admittance, nodal and mesh, power factor, frequency response), “Check my equations” for nodal and mesh, op-amp supply rails, non-ideal meters, an exponential diode, transistor load line, sensor sweeps and a typed netlist. Code: `js/elecmore.js`, tests: `tests/elecmore.test.js, tests/elecsim.test.js`.
@@ -223,8 +225,6 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 
 Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` (drawings), `js/mechlab.js` (experiments), `js/mechstudy.js` (lessons, questions, exam builder), `js/exam.js` (exam screen, also used by Practice for all subjects), `js/mechui.js` and `js/mech.js` (screen).
 
-A right answer in Machine Design (quiz, exam, tasks, practice) is cheered with “BRAVO JOJOO!!” (`EC.bravo` in `js/exam.js`).
-
 ## Materials, Electrical and Mechatronics calculators
 
 Three screens built from the same worksheet (`js/sheet.js`): pick a problem, load an example, change any number, and read the worked steps, the plot and the results. **Copy as text** and **Print / PDF** are above every solution. Electrical fields accept prefixes such as `4.7k`, `20m` and `10u`.
@@ -234,6 +234,11 @@ Three screens built from the same worksheet (`js/sheet.js`): pick a problem, loa
 - **Mechatronics** (`js/calc-mecha.js`): sensor scaling and linearity, Wheatstone and strain-gauge bridges, op-amp circuits, RC filters, RMS and dB; ADC codes and aliasing; first- and second-order response, mass–spring–damper, block diagrams with poles and step response; DC motor, gears, stepper, PWM, servo, differential drive, H-bridge, relay driver; timers, baud rate, Arduino pins.
 
 - **From the course sheets** (`js/calc-course.js`): beams with any loads (reactions, V and M diagrams, stress, deflection, largest load allowed), compound sections, shafts (power, torque, hollow against solid, twist), a finite-element plate with a hole or notches, a phase-diagram reader (Cu–Ni, Pb–Sn, Cu–Ag, Mg–Pb, Fe–C) with compositions, fractions, masses and cooling path, Miller indices of planes and directions; cylinders, pumps and orifices, position from three beacons, braking distance, 555 timer, DAC, Ziegler–Nichols tuning.
+
+## Experiments in every calculator screen
+Electrical, Mechatronics, Materials, Calculus and Linear Algebra open with **Experiments**: a moving drawing, sliders, a sentence that says what is happening, tasks to reach, and the worked steps. Content: `js/livelab.js` (electrical, mechatronics) and `js/livelab2.js` (materials, calculus, linear algebra); screen: `js/labview.js`. Every experiment drives a real calculator (`use`, `vals`), so its numbers and steps are the calculator's own; “Open these values in the calculator” goes there and “See it move” comes back. On the Graph screen **Run** rolls a ball along each curve with its tangent, slope and the area from 0.
+
+A right answer in Machine Design (quiz, exam, tasks, practice) is cheered with “BRAVO JOJOO!!” (`EC.bravo` in `js/exam.js`).
 
 ## Search
 
@@ -369,6 +374,8 @@ node tests/eqsteps.test.js # equations with steps: exact roots, refused roots, 3
 node tests/textbook.test.js # 302 answers from course sheets and textbooks
 node tests/course.test.js # beams, shafts, phase diagrams, Miller indices, fluid power, navigation
 node tests/newton.test.js     # Newton's steps and the integrals with roots of tan, 1 ± cos, 1 ± sin and quotients
+node tests/elecflow.test.js  # moving charge: lines, currents, switches, charge kept on capacitors
+node tests/livelab.test.js   # experiments of the other screens at random slider positions
 node tests/mechlearn.test.js # experiments against the calculators, lessons, questions, exam builder
 node tests/mechfig.test.js # machine-design drawings and their symbol tables
 node tests/ineq.test.js   # inequalities and general trigonometric solutions

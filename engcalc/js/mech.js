@@ -145,16 +145,16 @@ function placing(api, host){
     const d = q => { const vx = q[2] - q[0], vy = q[3] - q[1], t = Math.max(0, Math.min(1, ((p.rx - q[0]) * vx + (p.ry - q[1]) * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(q[0] + t * vx - p.rx, q[1] + t * vy - p.ry); }, i = L.findIndex(q => d(q) * p.k < 12); if (i >= 0){ if (L.length < 2) return EC.toast('Keep at least one weld line.'); set(L.filter((_, j) => j !== i)); } });
 }
 EC.mech = EC.sheets.mech = EC.sheet({app: 'mech', pre: 'm', P, title: 'Machine Design', exName: 'Lecture example', engine: M, draw, explain: shown, expr: '500*9.81', hint: 'Units: N, mm, MPa (N/mm²), N·mm.', after: (a, h) => { placing(a, h); EC.mechui(a, h); }});
-EC.sheets.materials = EC.sheet({app: 'materials', pre: 'mt', P: EC.materials.P, title: 'Materials', hint: 'Units: N, mm, MPa (N/mm²), GPa.'});
-EC.sheets.mecha = EC.sheet({app: 'mecha', pre: 'mk', P: EC.mecha.P, title: 'Mechatronics'});
-EC.sheets.ecalc = EC.sheet({app: 'ecalc', pre: 'ec', P: EC.electric.P, title: 'Electrical calculators', after: () => {
+EC.sheets.materials = EC.sheet({app: 'materials', pre: 'mt', P: EC.materials.P, title: 'Materials', hint: 'Units: N, mm, MPa (N/mm²), GPa.', after: EC.labview('materials')});
+EC.sheets.mecha = EC.sheet({app: 'mecha', pre: 'mk', P: EC.mecha.P, title: 'Mechatronics', after: EC.labview('mecha')});
+EC.sheets.ecalc = EC.sheet({app: 'ecalc', pre: 'ec', P: EC.electric.P, title: 'Electrical calculators', after: EC.labview('ecalc', () => {
   // the drawing solver's own AC tab, one step away from the formulas here
   const bar = document.querySelector('#ecbar .shbar'); if (!bar) return;
   const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'AC in the circuit solver →';
   b.title = 'Phasors, AC nodal and mesh, AC power and frequency response: the drawing solver';
   b.addEventListener('click', () => { EC.go('elec'); const t = document.querySelector('#etabs button[data-m=ac]'); if (t) t.click(); });
   bar.append(b);
-}});
-EC.sheets.calculus = EC.sheet({app: 'calculus', pre: 'cu', P: EC.calcmore.P, title: 'Calculus', exName: 'Example', note: 'Write functions as in the calculator: <span class="mono">x^2*sin(x)</span>, <span class="mono">e^(-x)</span>, <span class="mono">sqrt(x)</span>, <span class="mono">2pi</span>. For one antiderivative with its steps use Solve → Calculus.'});
-EC.sheets.linalg = EC.sheet({app: 'linalg', pre: 'la', P: EC.linalg.P, title: 'Linear algebra', note: 'Grids go up to 20 × 20; type the size or paste from a spreadsheet. Cells accept <span class="mono">1/2</span>, <span class="mono">0.25</span> or <span class="mono">sqrt(2)</span>; an empty cell is 0. Move with the arrow keys, or paste a whole matrix from a spreadsheet. Rational entries are kept as exact fractions.'});
+})});
+EC.sheets.calculus = EC.sheet({app: 'calculus', pre: 'cu', P: EC.calcmore.P, title: 'Calculus', after: EC.labview('calculus'), exName: 'Example', note: 'Write functions as in the calculator: <span class="mono">x^2*sin(x)</span>, <span class="mono">e^(-x)</span>, <span class="mono">sqrt(x)</span>, <span class="mono">2pi</span>. For one antiderivative with its steps use Solve → Calculus.'});
+EC.sheets.linalg = EC.sheet({app: 'linalg', pre: 'la', P: EC.linalg.P, title: 'Linear algebra', after: EC.labview('linalg'), note: 'Grids go up to 20 × 20; type the size or paste from a spreadsheet. Cells accept <span class="mono">1/2</span>, <span class="mono">0.25</span> or <span class="mono">sqrt(2)</span>; an empty cell is 0. Move with the arrow keys, or paste a whole matrix from a spreadsheet. Rational entries are kept as exact fractions.'});
 })();
