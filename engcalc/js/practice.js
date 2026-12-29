@@ -41,7 +41,7 @@ function tran(g = q){ const P = g.c.parts, X = EC.esolve, u = X.unit, s = P.find
 function answer(txt){
   if (!q || state === 'right') return; const m = G.mark(q, txt, it), fb = $('#prfb'); if (m.ok == null){ fb.className = 'prno'; fb.textContent = m.msg; return; }
   if (state === 'ask') count(m.ok); fb.className = m.ok ? 'pryes' : 'prno';
-  if (m.ok){ state = 'right'; fb.innerHTML = `<b>Correct.</b> ${st.run > 2 ? st.run + ' in a row. ' : ''}`; const n = $('#prnew'); n.classList.add('pri'); n.focus(); EC.fx && EC.fx.sound && EC.fx.sound('ok'); }
+  if (m.ok){ state = 'right'; fb.innerHTML = `<b>${st.app === 'mech' ? 'BRAVO JOJOO!!' : 'Correct.'}</b> ${st.run > 2 ? st.run + ' in a row. ' : ''}`; const n = $('#prnew'); n.classList.add('pri'); n.focus(); if (st.app === 'mech') EC.bravo(); else EC.fx && EC.fx.sound && EC.fx.sound('ok'); }
   else { if (state === 'ask') state = 'wrong'; fb.innerHTML = `<b>Not right.</b> ${esc(m.msg || '')} Try again, or open the steps.`; } }
 function score(){
   const by = KEYS.map(a => { const L = Object.entries(st.score).filter(([k]) => k.startsWith(a + '/')), n = L.reduce((s, x) => s + x[1].n, 0), ok = L.reduce((s, x) => s + x[1].ok, 0); return {a, n, ok, L}; }).filter(x => x.n), nm = (a, id) => a === 'elec' ? (G.CIRC[id] || [id])[0] : (Object.values(SH[a].P).flatMap(t => t.items).find(i => i.id === id) || {name: id}).name;

@@ -719,6 +719,10 @@ def screens(browser, base):
     pg.click('#efab [data-a=sw]'); pg.wait_for_timeout(500); check('circuits: open again, the charge stays', fl()['n'] == 0 and '+' in pg.evaluate("[...document.querySelectorAll('#eglow .plate')].map(e => e.textContent).join('')")); pg.click('#efldir'); check('circuits: electrons or current', pg.inner_text('#efldir') == 'Current'); pg.click('#efldir')
     pg.click('#eflon'); check('circuits: flow can be stopped', pg.locator('#eflow').is_hidden()); pg.click('#eflon')
     pg.click('#eundo'); pg.click('#eundo'); check('circuits: a switch can be undone', pg.evaluate("EC.elec.get().parts.find(q => q.lab === 'S1').closed") is False)
+    # machine design: the cheer
+    go(pg, 'mech'); pg.evaluate("EC.sheets.mech.learn(); "); pg.click('#v-mech [data-mv=test]'); pg.click('#v-mech [data-mode=quiz]'); pg.wait_for_timeout(100)
+    pg.evaluate("() => { const q = EC.sheets.mech.quiz(); [...document.querySelectorAll('#v-mech .exopt')].find(b => b.dataset.o === q.right).click(); }"); check('mech: BRAVO JOJOO!! on a right answer', pg.locator('.bravo b').inner_text() == 'BRAVO JOJOO!!' and 'BRAVO JOJOO!!' in pg.inner_text('#v-mech .mfb'))
+    pg.click('#v-mech [data-nq]'); pg.evaluate("() => { document.querySelectorAll('.bravo').forEach(e => e.remove()); const q = EC.sheets.mech.quiz(); [...document.querySelectorAll('#v-mech .exopt')].find(b => b.dataset.o !== q.right).click(); }"); check('mech: no cheer on a wrong one', pg.locator('.bravo').count() == 0)
     # machine design: an example fills results
     go(pg, 'mech'); pg.click('[data-mv=solve]')
     opts = pg.eval_on_selector_all('#mex option', 'o => o.map(x => x.value).filter(Boolean)')
@@ -893,7 +897,7 @@ def sheets(browser, base):
         for i in range(pg.locator('.labs [data-lab]').count()): pg.locator('.labs [data-lab]').nth(i).click()
         if not pg.locator('.mlearn .mvg').count(): check('learn: ' + t, False)
     pg.evaluate("() => EC.mech.types('spring')"); pg.wait_for_timeout(200); check('types: small drawings move', pg.locator('.mvbox:not([hidden])').count() >= 8)
-    pg.evaluate("() => EC.mech.learn('weld')"); pg.click('[data-mt=quiz]'); r = pg.evaluate("EC.mech.quiz().right"); pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.indexOf(EC.mech.quiz().right)")).click(); check('quiz: right answer', 'Right.' in pg.inner_text('.mfb'), r); pg.click('[data-nq]')
+    pg.evaluate("() => EC.mech.learn('weld')"); pg.click('[data-mt=quiz]'); r = pg.evaluate("EC.mech.quiz().right"); pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.indexOf(EC.mech.quiz().right)")).click(); check('quiz: right answer', 'BRAVO JOJOO!!' in pg.inner_text('.mfb'), r); pg.click('[data-nq]')
     pg.locator('.mtb .exopt').nth(pg.evaluate("EC.mech.quiz().opts.findIndex(x => x !== EC.mech.quiz().right)")).click(); check('quiz: wrong answer shows the right one', 'Not right.' in pg.inner_text('.mfb') and pg.locator('.exopt.yes').count() == 1)
     pg.click('[data-mode=cards]'); pg.click('[data-flip]'); check('cards: answer shown', len(pg.inner_text('.mback')) > 8); pg.click('[data-k="1"]'); check('cards: next one', pg.locator('[data-flip]').count() == 1)
     pg.click('[data-mode=exam]'); pg.click('[data-ex=n] [data-id="5"]'); pg.click('[data-ex=min] [data-id="10"]'); pg.click('[data-ex=go]'); pg.wait_for_timeout(100); check('exam: five questions and a clock', pg.locator('.exdot').count() == 5 and pg.inner_text('.exclock').startswith(('10:', '9:')), pg.inner_text('.exclock'))

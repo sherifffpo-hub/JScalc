@@ -223,6 +223,8 @@ The MSE241 machine-element topics, each with the lecture's worked examples as pr
 
 Code: `js/mechcalc.js` and `js/calc-machine.js` (engines, no DOM, run in Node), `js/mechfig.js` (drawings), `js/mechlab.js` (experiments), `js/mechstudy.js` (lessons, questions, exam builder), `js/exam.js` (exam screen, also used by Practice for all subjects), `js/mechui.js` and `js/mech.js` (screen).
 
+A right answer in Machine Design (quiz, exam, tasks, practice) is cheered with “BRAVO JOJOO!!” (`EC.bravo` in `js/exam.js`).
+
 ## Materials, Electrical and Mechatronics calculators
 
 Three screens built from the same worksheet (`js/sheet.js`): pick a problem, load an example, change any number, and read the worked steps, the plot and the results. **Copy as text** and **Print / PDF** are above every solution. Electrical fields accept prefixes such as `4.7k`, `20m` and `10u`.
