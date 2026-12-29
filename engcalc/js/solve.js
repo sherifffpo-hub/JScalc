@@ -335,4 +335,6 @@ v.querySelector('.tabs').addEventListener('click', e => {
   views[b.dataset.tab](); shareBar();
 });
 views.eq(); shareBar();
+// open a problem here from elsewhere: {eq} or {sys} or {f, x0, tn, tx} or {mat: [A, B]}
+EC.solveView = {load(o){ if (o.mat) S.mats = o.mat.map((x, i) => ({n: 'AB'[i], v: x})); else Object.entries(o).forEach(([k, x]) => { S[k] = String(x); }); if (o.tn) S.tn = o.tn; save(); v.querySelector(`.tabs [data-tab="${o.mat ? 'mat' : o.eq ? 'eq' : o.sys ? 'sys' : 'calc'}"]`).click(); }};
 })();

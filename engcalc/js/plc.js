@@ -296,5 +296,5 @@ $('#ptabs').addEventListener('click', e => { const b = e.target.closest('[data-t
 $('#psrc').value = st.src || PRESETS[0][1];
 $('#pspd').value = String(st.speed || 1);
 compile(); pidForm(); calcPage(); tab(st.tab || 'lad');
-EC.plc = {show: () => { if (st.tab === 'lad') drawLadder(); }, run, load: src => { $('#psrc').value = src; inputs.fill(0); compile(); }, input: setIn, get: a => P.get(m, a), tick: (dt = 0.1, n = 1) => { for (let k = 0; k < n; k++) hot = P.scan(prog, m, dt, inputs); refreshIO(); drawLadder(); drawInfo(); }, PRESETS, tab, prog: () => prog};
+EC.plc = {show: () => { if (st.tab === 'lad') drawLadder(); }, run, load: src => { $('#psrc').value = src; inputs.fill(0); compile(); }, input: setIn, get: a => P.get(m, a), tick: (dt = 0.1, n = 1) => { for (let k = 0; k < n; k++) hot = P.scan(prog, m, dt, inputs); refreshIO(); drawLadder(); drawInfo(); }, PRESETS, tab, pid: x => { pv = x; pidForm(); }, prog: () => prog};
 })();
