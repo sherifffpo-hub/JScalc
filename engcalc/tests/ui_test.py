@@ -710,6 +710,15 @@ def logic(browser, base):
 def screens(browser, base):
     """Mech, robots, PLC, tools and solver additions, theme, accessibility."""
     c, pg, errs, bad = open_page(browser, base, viewport={'width': 1366, 'height': 768})
+    # circuits: moving charge, switches that open and close
+    go(pg, 'elec'); pg.evaluate("() => { EC.elec.load('nodal'); document.querySelector('#etabs [data-m=nodal]').click(); }"); pg.wait_for_timeout(400)
+    fl = lambda: pg.evaluate("() => { const s = EC.elec.flow(); return {on: s.on, n: s.L.filter(l => l.was === 'mv').length, all: s.L.length, off: [...document.querySelectorAll('#eflow .d')].map(e => e.getAttribute('stroke-dashoffset')).join()}; }")
+    a = fl(); pg.wait_for_timeout(250); b = fl(); check('circuits: charges move on every line', a['n'] == a['all'] > 4 and a['off'] != b['off'], str(a)[:200])
+    pg.evaluate("() => { EC.elec.load('rcc'); document.querySelector('#etabs [data-m=nodal]').click(); }"); pg.wait_for_timeout(400); check('circuits: open switch, nothing moves', fl()['n'] == 0 and 'rotate(-47' in (pg.get_attribute('#esvg .blade', 'transform') or ''))
+    x, y = pg.evaluate("() => { const p = EC.elec.get().parts.find(q => q.lab === 'S1'); return EC.elec.toScreen(p.x, p.y); }"); pg.mouse.click(x, y); pg.wait_for_timeout(600); check('circuits: tap closes the switch and the capacitor charges', fl()['n'] == 2 and pg.evaluate("EC.elec.get().parts.find(q => q.lab === 'S1').closed") is True and pg.inner_text('#eflt').startswith('t ='), str(fl()))
+    pg.click('#efab [data-a=sw]'); pg.wait_for_timeout(500); check('circuits: open again, the charge stays', fl()['n'] == 0 and '+' in pg.evaluate("[...document.querySelectorAll('#eglow .plate')].map(e => e.textContent).join('')")); pg.click('#efldir'); check('circuits: electrons or current', pg.inner_text('#efldir') == 'Current'); pg.click('#efldir')
+    pg.click('#eflon'); check('circuits: flow can be stopped', pg.locator('#eflow').is_hidden()); pg.click('#eflon')
+    pg.click('#eundo'); pg.click('#eundo'); check('circuits: a switch can be undone', pg.evaluate("EC.elec.get().parts.find(q => q.lab === 'S1').closed") is False)
     # machine design: an example fills results
     go(pg, 'mech'); pg.click('[data-mv=solve]')
     opts = pg.eval_on_selector_all('#mex option', 'o => o.map(x => x.value).filter(Boolean)')

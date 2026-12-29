@@ -39,8 +39,8 @@ v.innerHTML = `<div class="cbar"><div class="ctool">${PAL.map(([t, n, s]) => `<b
   <option value="sp">Series/Parallel + division</option><option value="nodal">Nodal: 3.1 A / −1.4 A</option><option value="supernode">Supernode (10 V between two nodes)</option><option value="mesh">Mesh: 42 V / 10 V</option><option value="smesh">Supermesh: shared 7 A source</option><option value="thev">Thévenin with a dependent source (vx/4)</option><option value="bridge">Wheatstone bridge</option><option value="lab">Lab circuit (9 V + 3.7 V)</option><option value="dclc">DC steady state: L short, C open (energy)</option><option value="rc">RC: switch opens, C discharges</option><option value="rcc">RC: switch closes, C charges</option><option value="rl">RL: switch closes, current builds up</option><option value="rlc">Series RLC: switch closes (underdamped)</option><option value="acrlc">AC: series RLC, 230 V 50 Hz</option><option value="srct">Source transformation: 12 V + 3 A</option><option value="opsat">Op-amp that saturates (±12 V supply)</option><option value="opinv">Op-amp: inverting amplifier</option><option value="opnon">Op-amp: non-inverting amplifier</option><option value="capeq">Capacitors in series/parallel (Ceq)</option><option value="diode">Diode + resistor</option><option value="zener">Zener regulator (5.1 V)</option><option value="led">LED with series resistor</option><option value="bjt">NPN common emitter (β = 100)</option><option value="nmos">NMOS with drain resistor</option><option value="ntc">Thermistor (NTC) divider + voltmeter</option><option value="pot">Potentiometer divider</option><option value="meters">Ammeter, voltmeter &amp; fuse</option><option value="xfmr">Transformer: 230 V to 12 V (AC)</option><option value="supply">Transformer, bridge and capacitor (time)</option><option value="ceamp">Common-emitter amplifier: small signal</option><option value="schmitt">Op-amp square-wave oscillator (time)</option><option value="buck">Buck converter 12 V to 6 V (time)</option><option value="slew">Slew rate of a real op-amp (time)</option></select>
 </div></div>
 <div class="ewrap"><div class="ecv"><svg id="esvg" class="full"><defs><pattern id="egrid" width="${S}" height="${S}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="0" r="1.3" style="fill:var(--grid2)"/><circle cx="0" cy="${S}" r="1.3" style="fill:var(--grid2)"/><circle cx="${S}" cy="${S}" r="1.3" style="fill:var(--grid2)"/></pattern>
-  <marker id="earr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--g2)"/></marker></defs>
-  <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#egrid)"/><g id="ew"></g><g id="ep"></g><g id="eann"></g><g id="eghost" style="opacity:.5;pointer-events:none"></g><g class="fxlayer"></g><path id="etmp" class="ew" style="stroke-dasharray:6 5;stroke:var(--sel)" d=""/></svg>
+  <marker id="earr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--g2)"/></marker><radialGradient id="eglw"><stop offset="0" stop-color="#ffd75e"/><stop offset=".35" stop-color="#ffc93d" stop-opacity=".55"/><stop offset="1" stop-color="#ffc93d" stop-opacity="0"/></radialGradient></defs>
+  <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#egrid)"/><g id="ew"></g><g id="eglow" style="pointer-events:none"></g><g id="ep"></g><g id="eflow" style="pointer-events:none"></g><g id="eann"></g><g id="eghost" style="opacity:.5;pointer-events:none"></g><g class="fxlayer"></g><path id="etmp" class="ew" style="stroke-dasharray:6 5;stroke:var(--sel)" d=""/></svg>
   <div class="ehint" id="ehint"></div><div class="efab row" id="efab" hidden></div></div>
  <aside class="esd"><div id="eprop" class="eprop"></div>
   <label class="emsel phonly">Method <select class="inp" id="emsel" aria-label="Method">${METHODS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
@@ -70,6 +70,7 @@ const TWO = X.TWO;
 // ---------- drawing ----------
 const ZIG = 'M0 -40V-24L8 -20L-8 -12L8 -4L-8 4L8 12L-8 20L0 24V40';
 const ARROW = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = (d) => `${(x2 - 6 * Math.cos(a + d)).toFixed(1)} ${(y2 - 6 * Math.sin(a + d)).toFixed(1)}`; return `M${x1} ${y1}L${x2} ${y2}M${h(0.5)}L${x2} ${y2}L${h(-0.5)}`; };
+let FL = null; const shut = p => FL ? FL.closed(p) : !!p.closed; // the switch as it stands now
 function body(p){
   const t = p.t, dep = X.DEP[t], vt = X.VT[t], lk = p.look || '';
   const eb = (d, c = '') => `<path class="eb${c}" d="${d}"/>`;
@@ -117,7 +118,7 @@ function body(p){
     if (lk === 'jfet') return eb('M-40 0H-12M-12 -18V18M-12 -12H0V-40M-12 12H0V40') + `<path class="eb thin" style="fill:var(--ink)" d="${pc ? 'M-26 0L-19 -4L-19 4Z' : 'M-13 0L-20 -4L-20 4Z'}"/>`;
     return eb('M-40 0H-18M-18 -16V16M-12 -18V-10M-12 -4V4M-12 10V18M-12 -14H0V-40M-12 14H0V40M-12 0H0V14') + `<path class="eb thin" style="fill:var(--ink)" d="${pc ? 'M-1 0L-8 -4L-8 4Z' : 'M-11 0L-4 -4L-4 4Z'}"/>`;
   }
-  if (t === 'SW') return `<path class="eb" d="M0 -40V-20M0 20V40${p.closed ? 'M0 16L6 -19' : 'M0 16L-20 -10'}"/><circle class="eb thin" cy="-16" r="4.5"/><circle class="eb thin" cy="16" r="4.5"/>` +
+  if (t === 'SW') return `<path class="eb" d="M0 -40V-20M0 20V40"/><path class="eb blade" d="M0 16L6 -19"${shut(p) ? '' : ' transform="rotate(-47 0 16)"'}/><circle class="eb thin" cy="-16" r="4.5"/><circle class="eb thin" cy="16" r="4.5"/>` +
     (p.tog ? `<path class="eb thin" d="${p.closed ? 'M-4 -6A14 14 0 0 0 -15 2M-15 2l1-6M-15 2l5-2' : 'M-20 -4A18 18 0 0 1 -6 -14M-6 -14l-6 0M-6 -14l-2 5'}"/>` : '');
   if (t === 'XF') return eb('M-40 -40H-16V-30a7 7.5 0 0 1 0 15a7 7.5 0 0 1 0 15a7 7.5 0 0 1 0 15a7 7.5 0 0 1 0 15V40H-40M40 -40H16V-30a7 7.5 0 0 0 0 15a7 7.5 0 0 0 0 15a7 7.5 0 0 0 0 15a7 7.5 0 0 0 0 15V40H40M-3 -32V32M3 -32V32') + `<circle cx="-25" cy="-28" r="3.2" style="fill:var(--ink)"/><circle cx="25" cy="${p.rev ? 28 : -28}" r="3.2" style="fill:var(--ink)"/>`;
   if (t === 'OA'){ const f = p.flip ? -1 : 1; return `<path class="eb" d="M-50 -60L-50 60L50 0ZM-80 ${-40 * f}H-50M-80 ${40 * f}H-50M50 0H80"/>`; }
@@ -236,7 +237,7 @@ function annotate(res){
   // meter readings beside ammeters / voltmeters, devices' state tag
   (last && last.st || []).forEach(q => { if (q.s.t !== 'AM' && q.s.t !== 'VM') return; const p = part(q.s.id); if (!p) return;
     const x = q.s.t === 'VM' ? q.v : q.i; if (!isFinite(x)) return; const hz = (p.rot || 0) % 2;
-    s += `<text class="emtr" x="${p.x + (hz ? 0 : 24)}" y="${p.y + (hz ? -42 : 13)}" text-anchor="${hz ? 'middle' : 'start'}">${X.unit(x, q.s.t === 'VM' ? 'V' : 'A')}</text>`; });
+    s += `<text class="emtr" data-m="${p.id}" data-u="${q.s.t === 'VM' ? 'V' : 'A'}" x="${p.x + (hz ? 0 : 24)}" y="${p.y + (hz ? -42 : 13)}" text-anchor="${hz ? 'middle' : 'start'}">${X.unit(x, q.s.t === 'VM' ? 'V' : 'A')}</text>`; });
   ga.innerHTML = s;
 }
 // ---------- solving ----------
@@ -277,7 +278,7 @@ function solve(){
   if ((meth === 'ac' || meth === 'sim') && res.N) N = res.N; // C and L stay parts here, so the nodes are numbered differently
   if (meth !== 'mesh' && meth !== 'ac' && meth !== 'sim' && !res.nm && N.el.length){ const r0 = X.pickRef(N), nn = X.nodeNames(N, r0.ref); res.nm = nn.nm; res.ref = r0.ref; if (!res.R) res.R = last.dc && last.dc.R; if (meth === 'thevenin') res.R = null; }
   if (res.ac) annotate(Object.assign({}, res, {R: null})); else annotate(res);
-  hint();
+  hint(); FL.update();
 }
 // live answer card on top of the worked solution: the numbers first, the method's steps below
 function answers(res){
@@ -405,6 +406,7 @@ function hint(){
   else if (arm) t = `Tap the grid to place a ${PNAME[arm]}${sticky ? ' (locked: tap the tool again to stop)' : ''}. Drop it on a wire to insert it there; pins snap to nearby wires.`;
   else if (!C.parts.length) t = 'Press a part above and drag it into space — or tap it, then tap the grid. Double-tap a tool to place several.';
   else if (openN) t = `${openN} open terminal${openN > 1 ? 's' : ''} (red) — drag from a pin to another pin, or tap a pin then tap where the wire goes.`;
+  else if (!sel && C.parts.some(p => p.t === 'SW')) t = 'Tap a switch to open or close it.';
   h.textContent = t; h.hidden = !t;
 }
 // ---------- properties panel ----------
@@ -601,7 +603,7 @@ svg.addEventListener('pointerdown', e => {
     const p = part(+gpart.dataset.p); sel = {k: 'p', id: p.id};
     if ((meth === 'thevenin' || meth === 'sourceTransform') && p.t === 'R') C.load = p.id;
     if (meth === 'superposition' && TWO[p.t]) C.target = p.id;
-    const now = Date.now(); if (lastTap.id === p.id && now - lastTap.t < 350 && TW3(p.t)){ rotate(); lastTap = {id: 0, t: 0}; return; } lastTap = {id: p.id, t: now};
+    const now = Date.now(); if (lastTap.id === p.id && now - lastTap.t < 350 && TW3(p.t) && p.t !== 'SW'){ rotate(); lastTap = {id: 0, t: 0}; return; } lastTap = {id: p.id, t: now};
     const pins = X.pinsOf(p), att = [];
     C.wires.forEach(w => ['a', 'b'].forEach(k => { if (pins.some(q => q.x === w[k].x && q.y === w[k].y)) att.push({w, k, x: w[k].x, y: w[k].y}); }));
     drag = {k: 'move', p, ox: pt.x - p.x, oy: pt.y - p.y, px: p.x, py: p.y, sx: e.clientX, sy: e.clientY, moved: false, att};
@@ -650,6 +652,7 @@ const up = e => {
   if (!drag) return;
   const pt = world(e), d = drag; drag = null;
   if (d.k === 'move' && d.moved){ save(); render(); }
+  if (d.k === 'move' && !d.moved && d.p.t === 'SW' && e.type === 'pointerup') flick(d.p);
   if (d.k === 'place'){ const gh = ghostAt(pt); ghost = null; drawGhost(); place(gh); }
   if (d.k === 'tapwire' && pend) finishPend(pt);
   if (d.k === 'wire'){
@@ -691,10 +694,16 @@ function placeFab(){
   const r = svg.getBoundingClientRect(), q = p ? {x: p.x, y: p.y} : {x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2};
   const sx = (q.x - cam.x) * cam.z, sy = (q.y - cam.y) * cam.z;
   fab.hidden = false;
-  fab.innerHTML = (p && TW3(p.t) ? '<button class="btn sm" data-a="rot" title="Rotate (R)" aria-label="Rotate">⟳</button>' : '') + '<button class="btn sm" data-a="del" title="Delete" aria-label="Delete">✕</button>';
+  fab.innerHTML = (p && p.t === 'SW' ? `<button class="btn sm" data-a="sw">${shut(p) ? 'Open' : 'Close'}</button>` : '') + (p && TW3(p.t) ? '<button class="btn sm" data-a="rot" title="Rotate (R)" aria-label="Rotate">⟳</button>' : '') + '<button class="btn sm" data-a="del" title="Delete" aria-label="Delete">✕</button>';
   fab.style.left = Math.min(Math.max(sx + 30, 4), r.width - 90) + 'px'; fab.style.top = Math.min(Math.max(sy - 62, 4), r.height - 44) + 'px';
 }
-fab.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'del') del(); if (b.dataset.a === 'rot') rotate(); });
+fab.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; if (b.dataset.a === 'sw') flick(part(sel.id)); if (b.dataset.a === 'del') del(); if (b.dataset.a === 'rot') rotate(); });
+// open or close a switch: the lever turns, and the charges follow
+function flick(p){
+  const c = FL.toggle(p); if (meth !== 'transient' && meth !== 'sim'){ delete $('#eprop').dataset.pid; save(); } render();
+  const b = gp.querySelector(`[data-p="${p.id}"] .blade`); if (b && b.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){ const T = a => `rotate(${a}deg)`; b.removeAttribute('transform'); b.style.transformOrigin = '0px 16px'; b.style.transform = T(c ? 0 : -47); b.animate([{transform: T(c ? -47 : 0)}, {transform: T(c ? 0 : -47)}], {duration: 220, easing: 'ease-in'}); }
+  EC.fx.ignite(null, {key: 'e' + p.id, sound: true});
+}
 function rotate(){
   const p = sel && sel.k === 'p' ? part(sel.id) : null; if (!p || !TW3(p.t)) return;
   snap();
@@ -743,6 +752,7 @@ $('#emsel').addEventListener('change', e => setMeth(e.target.value)); $('#emsel'
 EC.fx.allParts && EC.fx.allParts(v);
 $('#esym').checked = sym;
 $('#esym').addEventListener('change', e => { sym = e.target.checked; EC.store.set('elec.sym', sym); schedule(); });
+FL = EC.elecAnim({svg, box: v.querySelector('.ecv'), layer: $('#eflow'), over: $('#eglow'), active: () => v.classList.contains('act'), get: () => C, mode: () => ({m: meth === 'transient' || meth === 'sim' ? meth : '', waves: meth === 'sim', ac: meth === 'ac', f: X.parseVal(freq) > 0 ? X.parseVal(freq) : 50, rms})});
 let rh = 0; const ro = new ResizeObserver(() => { const h = svg.getBoundingClientRect().height, big = rh && h && Math.abs(h - rh) > 90; if (h) rh = h; if (big && innerWidth < 900) fit(); else view(); }); ro.observe(svg);
 
 // ---------- presets (circuits from the lectures + the lab) ----------
@@ -808,6 +818,6 @@ $('#elib').addEventListener('click', () => EC.lib && EC.lib.open());
 // a still picture of any circuit, for the Practice screen
 function picture(q){ const keep = C; C = q; let g, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; try { g = q.wires.map(w => `<path class="ew" d="${wpath(w)}"/>`).join('') + junctions() + q.parts.map(p => `<g class="epart">${TW3(p.t) ? `<g transform="translate(${p.x} ${p.y}) rotate(${(p.rot || 0) * 90})${p.flip && p.t !== 'OA' ? ' scale(-1 1)' : ''}">${body(p)}</g>` : ''}${upright(p)}</g>`).join(''); } finally { C = keep; }
   q.parts.forEach(p => { x0 = Math.min(x0, p.x - 60); x1 = Math.max(x1, p.x + 95); y0 = Math.min(y0, p.y - 62); y1 = Math.max(y1, p.y + 58); }); return `<svg class="epic" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" style="max-width:${Math.round((x1 - x0) * 1.3)}px" role="img" aria-label="Circuit">${g}</svg>`; }
-EC.elec = {example: k => preset(k, true), picture, open: (q, m) => { C = {parts: q.parts.map(p => ({...p})), wires: q.wires.map(w => ({...w})), load: null, target: null}; reId(); sel = null; if (m) meth = m; save(); EC.go('elec'); setMeth(meth); fit(); }, arm(t, name, props){ setArm(t, false); lib = {name, props}; hint(); }, show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } setMeth(meth); }, get: () => C, toScreen: (x, y) => { const r = svg.getBoundingClientRect(); return [r.left + (x - cam.x) * cam.z, r.top + (y - cam.y) * cam.z]; }, load: k => { C = preset(k); reId(); sel = null; save(); setMeth(meth); fit(); }};
+EC.elec = {example: k => preset(k, true), picture, open: (q, m) => { C = {parts: q.parts.map(p => ({...p})), wires: q.wires.map(w => ({...w})), load: null, target: null}; reId(); sel = null; if (m) meth = m; save(); EC.go('elec'); setMeth(meth); fit(); }, arm(t, name, props){ setArm(t, false); lib = {name, props}; hint(); }, show(){ view(); if (!this.fitted){ this.fitted = true; fit(); } setMeth(meth); }, get: () => C, flow: () => FL.state(), toScreen: (x, y) => { const r = svg.getBoundingClientRect(); return [r.left + (x - cam.x) * cam.z, r.top + (y - cam.y) * cam.z]; }, load: k => { C = preset(k); reId(); sel = null; save(); setMeth(meth); fit(); }};
 $('#etabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.m === meth));
 })();

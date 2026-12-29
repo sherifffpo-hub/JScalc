@@ -381,7 +381,7 @@ function waveSvg(){
 }
 function render(){
   const r = run(null, true); val = r.V; VO = r.O; VI = r.I;
-  gw.innerHTML = C.wires.map(w => `<path class="wire ${(VO[w.a] || [])[w.o | 0] ? 'on' : ''} ${sel && sel.k === 'w' && sel.id === w.id ? 'sel' : ''}" data-w="${w.id}" d="${wpath(w)}"/><path class="hit" data-w="${w.id}" d="${wpath(w)}" style="stroke:transparent;stroke-width:16;fill:none"/>`).join('');
+  gw.innerHTML = C.wires.map(w => `<path class="wire ${(VO[w.a] || [])[w.o | 0] ? 'on' : ''} ${sel && sel.k === 'w' && sel.id === w.id ? 'sel' : ''}" data-w="${w.id}" d="${wpath(w)}"/><path class="hit" data-w="${w.id}" d="${wpath(w)}" style="stroke:transparent;stroke-width:16;fill:none"/>`).join('') + C.wires.filter(w => (VO[w.a] || [])[w.o | 0]).map(w => `<path class="pls" d="${wpath(w)}" style="animation-delay:-${Math.round(performance.now() % 1000)}ms"/>`).join('');
   gp.innerHTML = C.parts.map(shape).join('');
   const sp = sel && sel.k === 'p' ? part(sel.id) : null;
   $('#clab').hidden = !(sp && (sp.t === 'IN' || sp.t === 'OUT' || sp.t === 'CLK'));
