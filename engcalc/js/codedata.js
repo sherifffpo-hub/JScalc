@@ -9,6 +9,61 @@ print("Hello,", name)
 for i in range(1, 6):
     print(i, "squared is", i ** 2)
 `}],
+['Game: tic-tac-toe (XO)', {'main.py': `import os
+import random
+
+LINES = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)]
+board = list("123456789")
+
+
+def draw():
+    os.system("cls")
+    print("You are X\\n")
+    for r in range(0, 9, 3):
+        print(" ", " | ".join(board[r:r + 3]))
+        if r < 6:
+            print(" ---+---+---")
+    print()
+
+
+def wins(p):
+    return any(all(board[i] == p for i in line) for line in LINES)
+
+
+def free():
+    return [i for i in range(9) if board[i] not in "XO"]
+
+
+def computer():
+    # win if it can, stop you if it must, else choose any place
+    for p in "OX":
+        for i in free():
+            old, board[i] = board[i], p
+            good = wins(p)
+            board[i] = old
+            if good:
+                return i
+    return random.choice(free())
+
+
+while True:
+    draw()
+    move = input("Your place: ")
+    if move not in board or move in "XO":
+        continue
+    board[int(move) - 1] = "X"
+    if wins("X"):
+        end = "You win!"
+    elif not free():
+        end = "A draw."
+    else:
+        board[computer()] = "O"
+        end = "The computer wins." if wins("O") else ""
+    if end:
+        draw()
+        print(end)
+        break
+`}],
 ['Lists and functions', {'main.py': `def average(marks):
     return sum(marks) / len(marks)
 
@@ -338,6 +393,25 @@ int main(void) {
   return 0;
 }
 `}],
+['Game: guess the number', {'main.c': `#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+int main(void) {
+  srand(time(NULL));
+  int secret = rand() % 100 + 1, guess = 0, tries = 0;
+
+  while (guess != secret) {
+    printf("Guess from 1 to 100: ");
+    if (scanf("%d", &guess) != 1) return 0;
+    tries++;
+    if (guess < secret) printf("Higher\\n");
+    else if (guess > secret) printf("Lower\\n");
+  }
+  printf("Right, after %d tries\\n", tries);
+  return 0;
+}
+`}],
 ['Read two numbers', {'main.c': `#include <stdio.h>
 
 int main(void) {
@@ -420,6 +494,142 @@ int main() {
     cout << i << " squared is " << i * i << endl;
   }
   return 0;
+}
+`}],
+['Game: tic-tac-toe (XO)', {'main.cpp': `#include <iostream>
+#include <cstdlib>
+using namespace std;
+
+char board[9] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+
+void draw() {
+  system("cls");
+  cout << "Tic-tac-toe" << endl << endl;
+  for (int i = 0; i < 9; i += 3) {
+    cout << "  " << board[i] << " | " << board[i + 1] << " | " << board[i + 2] << endl;
+    if (i < 6) cout << " ---+---+---" << endl;
+  }
+  cout << endl;
+}
+
+bool wins(char p) {
+  int lines[8][3] = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}};
+  for (auto &l : lines)
+    if (board[l[0]] == p && board[l[1]] == p && board[l[2]] == p) return true;
+  return false;
+}
+
+int main() {
+  char player = 'X';
+  int moves = 0;
+
+  while (moves < 9) {
+    draw();
+    int place;
+    cout << "Player " << player << ", choose a place: ";
+    if (!(cin >> place)) {
+      if (cin.eof()) return 0;
+      cin.clear();
+      cin.ignore(1000, '\\n');
+      continue;
+    }
+    if (place < 1 || place > 9 || board[place - 1] == 'X' || board[place - 1] == 'O') continue;
+
+    board[place - 1] = player;
+    moves++;
+    if (wins(player)) {
+      draw();
+      cout << player << " wins!" << endl;
+      return 0;
+    }
+    player = player == 'X' ? 'O' : 'X';
+  }
+  draw();
+  cout << "A draw." << endl;
+}
+`}],
+['Game: snake (arrow keys)', {'main.cpp': `#include <iostream>
+#include <vector>
+#include <cstdlib>
+#include <ctime>
+#include <conio.h>
+#include <windows.h>
+using namespace std;
+
+const int W = 30, H = 15;
+struct Point {
+  int x, y;
+};
+
+void put(int x, int y, char c, int color) {
+  COORD at = {(SHORT)x, (SHORT)y};
+  HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+  SetConsoleCursorPosition(h, at);
+  SetConsoleTextAttribute(h, color);
+  cout << c;
+}
+
+int main() {
+  srand(time(0));
+  system("cls");
+  for (int x = 0; x < W; x++) {
+    put(x, 0, '#', 8);
+    put(x, H - 1, '#', 8);
+  }
+  for (int y = 0; y < H; y++) {
+    put(0, y, '#', 8);
+    put(W - 1, y, '#', 8);
+  }
+
+  vector<Point> snake = {{8, 7}, {7, 7}, {6, 7}};
+  Point food = {20, 7};
+  int dx = 1, dy = 0, score = 0;
+  bool alive = true;
+
+  while (alive) {
+    if (_kbhit()) {
+      int k = _getch();
+      if (k == 0 || k == 224) k = _getch();   // an arrow key comes in two parts
+      if ((k == 72 || k == 'w') && dy == 0) {
+        dx = 0;
+        dy = -1;
+      }
+      else if ((k == 80 || k == 's') && dy == 0) {
+        dx = 0;
+        dy = 1;
+      }
+      else if ((k == 75 || k == 'a') && dx == 0) {
+        dx = -1;
+        dy = 0;
+      }
+      else if ((k == 77 || k == 'd') && dx == 0) {
+        dx = 1;
+        dy = 0;
+      }
+      else if (k == 27) break;
+    }
+
+    Point head = {snake[0].x + dx, snake[0].y + dy};
+    if (head.x == 0 || head.x == W - 1 || head.y == 0 || head.y == H - 1) alive = false;
+    for (Point p : snake) if (p.x == head.x && p.y == head.y) alive = false;
+    if (!alive) break;
+
+    snake.insert(snake.begin(), head);
+    if (head.x == food.x && head.y == food.y) {
+      score++;
+      food = {1 + rand() % (W - 2), 1 + rand() % (H - 2)};
+    } else {
+      put(snake.back().x, snake.back().y, ' ', 7);
+      snake.pop_back();
+    }
+    put(food.x, food.y, '*', 12);
+    put(head.x, head.y, 'O', 10);
+    put(0, H, ' ', 7);
+    cout << "Score " << score << "   (arrows to move, Esc to leave)";
+    Sleep(dy ? 170 : 110);
+  }
+  put(0, H + 1, ' ', 7);
+  cout << "Game over. Score: " << score << endl;
 }
 `}],
 ['Read two numbers', {'main.cpp': `#include <iostream>
@@ -521,6 +731,26 @@ java: [
     for (int i = 1; i <= 5; i++) {
       System.out.println(i + " squared is " + i * i);
     }
+  }
+}
+`}],
+['Game: guess the number', {'Main.java': `import java.util.Random;
+import java.util.Scanner;
+
+public class Main {
+  public static void main(String[] args) {
+    Scanner in = new Scanner(System.in);
+    int secret = new Random().nextInt(20) + 1, tries = 0;
+
+    while (true) {
+      System.out.print("Guess from 1 to 20: ");
+      int guess = in.nextInt();
+      tries++;
+      if (guess < secret) System.out.println("Higher");
+      else if (guess > secret) System.out.println("Lower");
+      else break;
+    }
+    System.out.println("Right, after " + tries + " tries");
   }
 }
 `}],

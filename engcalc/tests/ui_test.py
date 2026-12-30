@@ -12,10 +12,12 @@ Exit code is 0 when every check passes, 1 otherwise.
 """
 import functools
 import http.server
+import json
 import os
 import re
 import socketserver
 import sys
+import tempfile
 import threading
 from urllib.parse import urlparse
 
@@ -84,7 +86,14 @@ def serve():
     return f'http://127.0.0.1:{httpd.server_address[1]}/', httpd
 
 
+CXX = os.environ.get('EC_CXX') or os.path.join(tempfile.gettempdir(), 'ec-cxx')
+
+
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        n = path.split('?')[0]
+        return os.path.join(CXX, os.path.basename(n)) if n.startswith('/__cxx/') else super().translate_path(path)
+
     def log_message(self, *a):
         pass
 
@@ -1569,10 +1578,11 @@ def coding(browser, base):
     pg.click('#cdrun'); pg.wait_for_function(idle); pg.wait_for_timeout(150); a = pg.is_hidden('#cdold'); pg.evaluate(TYPE, 'console.log(3);'); check('coding: output of the last run is marked after a change', a and pg.is_visible('#cdold'))
     pg.evaluate("EC.coding.open('js', 'loop2', {'main.js': 'while (true) {}'})"); pg.click('#cdrun'); pg.wait_for_function("document.querySelector('#cdstat [data-run]').textContent === 'Running…'"); check('coding: the bar under the editor says it is running', True); pg.click('#cdstop'); pg.wait_for_function(idle)
     # compiler service: asks once, warns about keys, limits, shows places
+    pg.evaluate("EC.coding.state.cc = 'cloud'")
     CPP = {'main.cpp': '#include <iostream>\nint main() { std::cout << 1; }\n'}
     pg.evaluate("f => EC.coding.open('cpp', 'c', f)", CPP); pg.click('#cdrun'); pg.wait_for_selector('.cdsure'); check('coding: asks before a program leaves the device', not sent and 'godbolt.org' in pg.inner_text('.cdsure')); pg.click('.cdsure [data-n]'); pg.wait_for_timeout(150); check('coding: Cancel sends nothing', not sent); check('coding: the consent does not empty the output, and says what it waits for', 'Press Run' in out() and 'Waiting for your agreement' in out() and 'Not run' in out(), out())
     pg.click('#cdrun'); pg.click('.cdsure [data-y]'); pg.wait_for_function("/done/.test(document.querySelector('#cdo').textContent)"); h = sent[0].headers; check('coding: sent once, without cookies or an account', len(sent) == 1 and not any(k in h for k in ('cookie', 'authorization', 'referer', 'apikey')), str(h)); check('coding: the answer is text too', not pg.evaluate("window.PWN || document.querySelectorAll('#cdo img').length"))
-    pg.click('#cdrun'); pg.wait_for_timeout(150); check('coding: a pause between runs', 'Wait' in out() and len(sent) == 1, out()); pg.evaluate("EC.coderun.LIMIT.gap = 0")
+    pg.click('#cdrun'); pg.wait_for_timeout(150); check('coding: a pause between runs', 'Waiting' in pg.inner_text('#cdst') and len(sent) == 1, pg.inner_text('#cdst')); pg.click('#cdstop'); pg.wait_for_function(idle); pg.evaluate("EC.coderun.LIMIT.gap = 0")
     pg.evaluate("EC.coding.open('cpp', 'k', {'main.cpp': 'const char* password = \"hunter2hunter2\";\\nint main() {}'})"); pg.click('#cdrun'); pg.wait_for_selector('.cdsure'); check('coding: warns about a password', 'main.cpp:1' in pg.inner_text('.cdsure')); pg.keyboard.press('Escape'); check('coding: the password was not sent', len(sent) == 1)
     r = run('cpp', {'main.cpp': 'int main() { // broken\n  return y;\n}\n'}); check('coding: compiler errors are placed', 'main.cpp:2:10' in r and 'did not compile' in r and '1 error' in pg.inner_text('#cdstat'), r)
     # projects and files
@@ -1589,6 +1599,44 @@ def coding(browser, base):
     c, pg, errs, bad = open_page(browser, base, **{k: v for k, v in PHONE.items()}); go(pg, 'code'); pg.click('#cdt [data-l="js"]'); check('coding phone: fits', pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); pg.wait_for_timeout(200); r = pg.evaluate("(() => { const q = s => document.querySelector(s).getBoundingClientRect(); return [q('#cdt').bottom <= q('.cdbar').top + 1, q('.cdbar').bottom <= q('#cdfs').top + 1, [...document.querySelectorAll('#cdt button, .cdbar .btn, .cdbar .inp')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; })]; })()"); check('coding phone: every language and button is in sight, and the file tabs start under them', all(r), str(r)); c.close()
 
 
+def terminal(browser, base):
+    """The terminal of the Coding screen: C++ is compiled here and talks with the person. The compiler (about 22 MB) comes from the internet, or from the folder in EC_CXX"""
+    import subprocess, urllib.request, zipfile
+    # the browser takes the compiler from this folder through the test server: handing 100 MB over the wire of the test driver takes minutes on a busy machine
+    C = 'cpp'; os.makedirs(CXX, exist_ok=True); spec = json.loads(subprocess.run(['node', '-e', "const c = require('./js/codecc.js'); console.log(JSON.stringify([c.URL0, Object.keys(c.ASSETS)]))"], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    for n in spec[1]:
+        if not os.path.exists(os.path.join(CXX, n)):
+            with urllib.request.urlopen(urllib.request.Request(spec[0] + n, headers={'User-Agent': 'test'})) as q: open(os.path.join(CXX, n), 'wb').write(q.read())
+    here = "(() => { const f = window.fetch, U = %s; window.CXX = 0; window.fetch = (u, o) => { if (String(u).startsWith(U)){ window.CXX++; u = '__cxx/' + String(u).slice(U.length); } return f(u, o); }; })()" % json.dumps(spec[0]); cdn = lambda r: r.abort()
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1280, 'height': 820}); pg.route('https://cdn.jsdelivr.net/**', cdn); pg.evaluate(here); sent = []; pg.route('https://godbolt.org/**', lambda r: (sent.append(1), r.abort()))
+    go(pg, 'code'); out = lambda: pg.evaluate("document.querySelector('#cdo').textContent"); idle = "!document.querySelector('#cdrun').disabled"; asks = "!document.querySelector('#cdask').hidden"; T = 60000
+    has = lambda s: pg.wait_for_function("s => document.querySelector('#cdo').textContent.includes(s)", arg=s, timeout=T)
+    def start(lang, files): pg.evaluate("([l, f]) => EC.coding.open(l, 't', f)", [lang, files]); pg.click('#cdrun')
+    def say(*L):
+        for a in L: pg.wait_for_function(asks, timeout=T); pg.fill('#cdans', a); pg.keyboard.press('Enter')
+    def end(): pg.wait_for_function(idle, timeout=T); pg.wait_for_timeout(120); return out()
+    game = lambda lang, n: pg.evaluate("([l, n]) => EC.codedata[l].find(q => q[0].startsWith('Game') && q[0].includes(n))[1]", [lang, n])
+    start(C, game(C, 'XO')); say('1', '4', '1', 'x', '2', '5'); r = out(); say('3'); r = end(); check('terminal: a C++ game of XO is played to its end', '  X | X | X\n' in r and 'X wins!' in r and r.count('Tic-tac-toe') == 1, r); check('terminal: nothing went to the compiler service', not sent)
+    n = pg.evaluate('CXX'); start(C, game(C, 'snake')); has('Score 0'); pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(300); check('terminal: the compiler is not fetched twice', n > 0 and pg.evaluate('CXX') == n); check('terminal: keys go to the program', pg.evaluate("document.activeElement.id") == 'cdo'); pg.keyboard.press('Escape'); r = end(); L = [i for i, l in enumerate(r.split('\n')) if l.startswith('#') and 'O' in l]; check('terminal: the snake turned with the arrow', len(L) > 1 and 'Game over' in r, r); check('terminal: colours', pg.evaluate("!!document.querySelector('#cdo .tf10')"))
+    start(C, {'main.cpp': '#include <bits/stdc++.h>\n#include "part.h"\nusing namespace std;\nint main() {\n  try { vector<int> v(3); v.at(5) = 1; } catch (const out_of_range&) { cout << "caught\\n"; }\n  ifstream f("in.txt"); int a, s = 0; while (f >> a) s += a; ofstream("out.txt") << twice(s);\n  string l; while (getline(cin, l)) cout << "[" << l << "]\\n"; cout << "end\\n"; return 2;\n}\n', 'part.h': 'int twice(int);\n', 'part.cpp': 'int twice(int a) { return 2 * a; }\n', 'in.txt': '1 2 3'}); say('a b', ''); pg.wait_for_function(asks); pg.keyboard.press('Control+d'); r = end()
+    check('terminal: exceptions, files, two parts, end of input', 'caught\na b\n[a b]\n\n[]\nend' in r and 'code 2' in r and pg.evaluate("EC.coding.project.files['out.txt']") == '12', r)
+    start(C, {'main.cpp': 'int main() {\n  int x = y;\n}\n'}); r = end(); check('terminal: a mistake is placed', 'main.cpp:2:11' in r and 'did not compile' in r and '1 error' in pg.inner_text('#cdstat'), r)
+    start(C, {'main.cpp': 'int main() { int* p = (int*)0x7ffffff0; *p = 3; }\n'}); r = end(); check('terminal: a wrong pointer is explained', 'segmentation fault' in r and 'main()' in r, r)
+    start(C, {'a.cpp': 'int f() { return 1; }\n', 'main.cpp': '// main\n'}); r = end(); check('terminal: no main', 'no main()' in r, r)
+    start(C, {'main.cpp': '#include <SFML/Graphics.hpp>\nint main() {}\n'}); r = end(); check('terminal: a window library says why', 'no window here' in r, r)
+    start('c', {'main.c': '#include <stdio.h>\n#include <conio.h>\nvoid gotoxy(int x, int y) { printf("<%d,%d>", x, y); }\nvoid main() { int a; char s[9]; printf("in: "); scanf("%d %8s", &a, s); gotoxy(a, 1); printf("%s, key: ", s); a = getch(); printf("%d\\n", a); while (1); }\n'}); pg.wait_for_function(asks, timeout=T); pg.evaluate("(() => { const d = new DataTransfer(); d.setData('text', '7\\nabc\\n'); document.querySelector('#cdans').dispatchEvent(new ClipboardEvent('paste', {clipboardData: d, bubbles: true, cancelable: true})); })()"); has('key: '); pg.wait_for_function("document.activeElement.id === 'cdo'"); pg.keyboard.press('k'); has('107'); check('terminal: C, two lines pasted, one key, own gotoxy', '<7,1>abc, key: 107' in out(), out()); pg.keyboard.press('Control+c'); r = end(); check('terminal: Ctrl+C stops the program', 'Stopped.' in r, r)
+    pg.evaluate("EC.codebox.replay = true"); start(C, {'main.cpp': '#include <iostream>\n#include <cstdlib>\n#include <ctime>\nint main() { srand(time(0)); int k = rand(), a, b; std::cout << "a? "; std::cin >> a; int q = k; std::cout << "b? "; std::cin >> b; std::cout << a + b << (q == k) << "\\n"; }\n'}); say('3', '4'); r = end(); pg.evaluate("EC.codebox.replay = false"); check('terminal: a browser that cannot wait still asks', r.startswith('a? 3\nb? 4\n71\nFinished'), r)
+    # a project from outside: a .zip with folders, its own name for the file with main, old Arabic letters, and things that do not belong
+    d = tempfile.mkdtemp(); z = os.path.join(d, 'My_Game.zip')
+    with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as q:
+        q.writestr('My_Game/src/game.cpp', '#include "../include/board.h"\n#include <iostream>\nint main() { std::cout << "\u0645\u0631\u062d\u0628\u0627 " << score() << "\\n"; }\n'.encode('cp1256')); q.writestr('My_Game/src/board.cc', '#include "board.h"\nint score() { return 42; }\n'); q.writestr('My_Game/include/board.h', '#pragma once\nint score();\n'); q.writestr('My_Game/Debug/game.exe', b'MZ\0\0'); q.writestr('My_Game/My_Game.sln', 'x')
+    pg.set_input_files('#cdfile', z); pg.wait_for_function("EC.coding.project.name === 'My Game'"); check('terminal: a .zip opens as a project', sorted(pg.evaluate("Object.keys(EC.coding.project.files)")) == ['board.cpp', 'board.h', 'main.cpp']); pg.click('#cdrun'); has('42'); r = end(); check('terminal: and it runs', '\u0645\u0631\u062d\u0628\u0627 42' in r, r)
+    pg.click('#cdbig'); check('terminal: Expand hides the code', not pg.is_visible('.cded') and pg.is_visible('#cdo')); pg.click('#cdbig'); check('terminal: and brings it back', pg.is_visible('.cded'))
+    e2 = [e for e in errs if 'ERR_FAILED' not in e]; check('terminal: no page errors', not e2, str(e2[:3])); c.close()
+    c, pg, errs, bad = open_page(browser, base, **{k: v for k, v in PHONE.items()}); pg.route('https://cdn.jsdelivr.net/**', cdn); pg.evaluate(here); go(pg, 'code'); start(C, game(C, 'snake')); has('Score 0'); pg.tap('#cdkeys [data-k=ArrowDown]'); pg.wait_for_timeout(200); f = pg.evaluate("document.documentElement.scrollWidth <= innerWidth"); pg.tap('#cdkeys [data-k=Escape]'); r = end(); check('terminal phone: keys on the screen', f and 'Game over' in r and pg.is_hidden('#cdkeys'), r)
+    start(C, game(C, 'XO')); say('1'); pg.wait_for_function(asks); check('terminal phone: the question is in view', pg.evaluate("(() => { const r = document.querySelector('#cdans').getBoundingClientRect(), w = document.querySelector('#cdw').getBoundingClientRect(); return r.top >= w.top && r.bottom <= w.bottom; })()")); c.close()
+
+
 def main():
     base = os.environ.get('BASE_URL')
     httpd = None
@@ -1597,9 +1645,9 @@ def main():
     base = base if base.endswith('/') else base + '/'
     print('Testing', base)
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
+        b = p.chromium.launch(headless=True, args=['--js-flags=--wasm-enforce-bounds-checks'])   # some containers lose the tab when WebAssembly reaches outside its memory
         PHONE.update(p.devices['iPhone 13'])
-        parts = {'coding': lambda: coding(b, base), 'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'paper': lambda: paper(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
+        parts = {'coding': lambda: coding(b, base), 'terminal': lambda: terminal(b, base), 'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'paper': lambda: paper(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
                  'phones': lambda: [phone(b, base, {'name': dev, 'ctx': dict(p.devices[dev])}) for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE', 'iPhone 13 landscape')]}
         for part in sys.argv[1:] or parts:   # a phone name runs that phone only, e.g.  ui_test.py 'Pixel 7'
             parts[part]() if part in parts else phone(b, base, {'name': part, 'ctx': dict(p.devices[part])})

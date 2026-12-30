@@ -330,9 +330,19 @@ Python, JavaScript, web pages, C, C++, Java and C#, with files, projects, exampl
 | Python (numpy, scipy, sympy, pandas, matplotlib) | on the device | Pyodide 0.29.4, fetched from jsDelivr the first time, nothing in the repo |
 | JavaScript | on the device | a worker |
 | Web (HTML, CSS, JS) | on the device | a sandboxed frame with its console |
-| C, C++, Java, C# | on godbolt.org | the public Compiler Explorer API; no server or key of ours |
+| C, C++ | on the device | clang (YoWASP) as WebAssembly, about 22 MB from jsDelivr the first time, checked by SHA-256 and kept in the browser; `js/codecc.js`. By choice (tap “on this device”) on godbolt.org |
+| Java, C# | on godbolt.org | the public Compiler Explorer API; no server or key of ours |
 
-`input()` and `prompt()` ask in the output. Where the browser cannot pause a program, it is run again up to that point with the same random numbers, without printing twice. C, C++, Java and C# read from the Input box. The service runs Linux, so for C and C++ the Windows headers `conio.h` and `windows.h` are ours (`OWN` in `js/coderun.js`): keys come from the Input box; screen, colour and `Sleep` calls do nothing. `void main()` is sent as `int main()`.
+**The terminal** (`js/codeterm.js`)
+
+- A program asks and the answer is typed at the end of its line. Several pasted lines answer several questions; Ctrl+D ends the input, Ctrl+C stops the program.
+- It knows colours, moving the cursor and clearing the screen, so games that redraw work: `system("cls")`, `gotoxy`, `SetConsoleTextAttribute`, `_kbhit`, `_getch`, `Sleep`, `Beep` in C and C++ (our own `conio.h` and `windows.h`), `os.system`, `msvcrt`, `colorama`, `termcolor` and `keyboard` in Python. Phones get keys on the screen.
+- Waiting needs JSPI (Chrome and Edge 137 or later). In other browsers the program is run again up to the question, with the same random numbers and without printing twice; games that watch the keyboard while they move cannot run there, and they say so.
+- Java and C# on godbolt.org cannot wait either: a small class goes along that ends the program when its input is used up; the answer is added and it is run again (`live` in `js/coderun.js`).
+- Files that a C or C++ program writes join the project. No threads, no network, no windows: SFML, SDL, raylib, pygame and tkinter need a real window.
+- `void main()` is compiled as `int main()`.
+
+**Open** takes files or a whole `.zip` (also dropped on the screen). The file with `main` becomes the main file of a new project; folders are flattened, build output is left out, and old Arabic encodings are read.
 
 **Working in it**
 
@@ -342,17 +352,17 @@ Python, JavaScript, web pages, C, C++, Java and C#, with files, projects, exampl
 
 **Safety**
 
-- Python and JavaScript run in a worker inside `<iframe sandbox="allow-scripts">`: no origin, so no storage, cookies, accounts or page. Its own rules (CSP) close the network, except the folder of the Python runtime.
+- Python, JavaScript, C and C++ run in a worker inside `<iframe sandbox="allow-scripts">`: no origin, so no storage, cookies, accounts or page. Its own rules (CSP) close the network, except the folder of the Python runtime.
 - Web pages run in a second frame like it, with no network, forms, pop-ups or way to move the page.
 - Output is always written as text. Messages from the frames are checked by source, type and length.
 - Stop ends any loop; a program also ends after 120 seconds or 200 000 characters.
-- A program goes to godbolt.org only after the user agreed once, without cookies, account or referrer. Lines that look like keys or passwords bring a warning first. There is a pause between runs and a limit of 12 a minute, and a limit on size both ways.
+- A program goes to godbolt.org only after the user agreed once, without cookies, account or referrer. Lines that look like keys or passwords bring a warning first. There is a pause between runs and a limit of 20 a minute, and a limit on size both ways.
 - File names, stored projects and backups are rebuilt field by field when they are read.
 - `index.html` sets a Content-Security-Policy for the whole site (from a script, so loading stays fast): scripts, connections and frames only from the places it uses. **A new outside service must be added there.**
 
 Known limit: a web page with an endless loop can hold up the tab in browsers that do not give sandboxed frames their own process. Work is saved before every run.
 
-Files: `js/coderun.js` (languages, requests, replies, limits; no DOM), `js/codebox.js` (the box), `js/codelang.js` (what the editor knows), `js/codefmt.js` (Format), `js/codedata.js` (examples), `js/code.js` (screen). Tests: `node tests/coding.test.js`, `python3 tests/ui_test.py coding`.
+Files: `js/coderun.js` (languages, requests, replies, limits; no DOM), `js/codebox.js` (the box), `js/codecc.js` (the C and C++ compiler, its headers and the machine that runs its programs), `js/codeterm.js` (the terminal), `vendor/cxx` (libc++ with exceptions), `js/codelang.js` (what the editor knows), `js/codefmt.js` (Format), `js/codedata.js` (examples), `js/code.js` (screen). Tests: `node tests/coding.test.js`, `node tests/codeterm.test.js`, `python3 tests/ui_test.py coding terminal`.
 
 ## Developer tools ("Dev" screen)
 

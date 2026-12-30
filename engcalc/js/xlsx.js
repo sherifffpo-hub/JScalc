@@ -21,6 +21,6 @@ function parts(sheets){
     ['xl/styles.xml', `${X}<styleSheet xmlns="${M}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
     ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, `${X}<worksheet xmlns="${M}"><cols><col min="1" max="${Math.max(1, s.rows[0].length)}" width="16" customWidth="1"/></cols><sheetData>${s.rows.map((r, k) => `<row r="${k + 1}">${r.map((v, c) => cell(v, k, c)).join('')}</row>`).join('')}</sheetData></worksheet>`])]; }
 const make = sheets => zip(parts(sheets));
-if (typeof module !== 'undefined' && module.exports) module.exports = {make};
+if (typeof module !== 'undefined' && module.exports) module.exports = {make, zip};
 else root.EC.zip = zip, root.EC.xlsx = sheets => new Blob(make(sheets), {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 })(typeof window !== 'undefined' ? window : globalThis);

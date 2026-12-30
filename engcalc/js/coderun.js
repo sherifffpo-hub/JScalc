@@ -1,6 +1,6 @@
 /* Coding: the languages, what may be stored and sent, and the talk with the compiler service. No DOM; also loads in Node.
-   Python, JavaScript and web pages run on the device, inside js/codebox.js. C, C++, Java and C# are compiled and run by
-   Compiler Explorer (godbolt.org), which keeps every program in its own closed container.
+   Python, JavaScript, web pages, C and C++ run on the device, inside js/codebox.js (C and C++ through js/codecc.js). Java and C# are compiled and run by
+   Compiler Explorer (godbolt.org), which keeps every program in its own closed container; C and C++ can be sent there too.
    EC.coderun = {LANGS, LIMIT, cleanState, cleanName, fresh, request, answer, places, secrets, gate, page, readsInput} */
 (function(root){
 'use strict';
@@ -8,13 +8,13 @@ const LANGS = {
   python: {name: 'Python', ed: 'py', main: 'main.py', ext: ['py'], data: ['txt', 'csv', 'json'], where: 'device', note: 'Python 3.13, with numpy, scipy, sympy, pandas and matplotlib'},
   js: {name: 'JavaScript', ed: 'js', main: 'main.js', ext: ['js'], data: ['txt', 'csv', 'json'], where: 'device', note: 'console.log, prompt, require("./file.js")'},
   web: {name: 'Web', ed: 'html', main: 'index.html', ext: ['html', 'css', 'js'], data: ['json', 'txt'], where: 'device', note: 'HTML, CSS and JavaScript, shown as a page'},
-  c: {name: 'C', ed: 'cpp', main: 'main.c', ext: ['c', 'h'], data: [], where: 'cloud', ids: ['cg152', 'cg162', 'cg142'], args: '-std=c17 -O1 -Wall -lm', note: 'C17, gcc'},
-  cpp: {name: 'C++', ed: 'cpp', main: 'main.cpp', ext: ['cpp', 'h', 'hpp'], data: [], where: 'cloud', ids: ['g152', 'g162', 'g142'], args: '-std=c++20 -O1 -Wall', note: 'C++20, g++'},
+  c: {name: 'C', ed: 'cpp', main: 'main.c', ext: ['c', 'h'], data: ['txt', 'csv', 'dat'], where: 'device', ids: ['cg152', 'cg162', 'cg142'], args: '-std=c17 -O1 -Wall -lm', note: 'C17'},
+  cpp: {name: 'C++', ed: 'cpp', main: 'main.cpp', ext: ['cpp', 'h', 'hpp', 'c'], data: ['txt', 'csv', 'dat'], where: 'device', ids: ['g152', 'g162', 'g142'], args: '-std=c++20 -O1 -Wall', note: 'C++20'},
   java: {name: 'Java', ed: 'java', main: 'Main.java', ext: ['java'], data: [], where: 'cloud', ids: ['java2502', 'java2102', 'java2700'], args: '', note: 'Java 25'},
   cs: {name: 'C#', ed: 'cs', main: 'Program.cs', ext: ['cs'], data: [], where: 'cloud', ids: ['dotnet100csharpcoreclr', 'dotnet90csharpcoreclr', 'dotnet80csharpcoreclr'], args: '', note: '.NET 10'}
 };
-const EDITOR = {py: 'py', js: 'js', html: 'html', css: 'css', c: 'cpp', h: 'cpp', hpp: 'cpp', cpp: 'cpp', java: 'java', cs: 'cs', txt: 'txt', csv: 'txt', json: 'js'};
-const LIMIT = {file: 200000, files: 20, projects: 60, send: 100000, input: 20000, output: 200000, reply: 3000000, gap: 1500, perMinute: 12, seconds: 120};
+const EDITOR = {py: 'py', js: 'js', html: 'html', css: 'css', c: 'cpp', h: 'cpp', hpp: 'cpp', cpp: 'cpp', java: 'java', cs: 'cs', txt: 'txt', csv: 'txt', dat: 'txt', json: 'js'};
+const LIMIT = {file: 200000, files: 40, projects: 60, send: 100000, input: 20000, output: 200000, reply: 3000000, gap: 1500, perMinute: 20, seconds: 120};
 const HOST = 'https://godbolt.org';
 const ext = n => (/\.([A-Za-z]+)$/.exec(n) || ['', ''])[1].toLowerCase();
 
@@ -34,9 +34,9 @@ function cleanProject(p){
   return {id: okId(p.id) ? p.id : newId(), lang: p.lang, name: plain(p.name || 'Untitled', 40) || 'Untitled', files, open: files[p.open] !== undefined ? p.open : main, stdin: typeof p.stdin === 'string' ? p.stdin.slice(0, LIMIT.input) : '', at: Number.isFinite(p.at) ? p.at : 0};
 }
 function cleanState(s){
-  const o = {lang: 'python', P: [], last: {}, cloud: false}; if (!s || typeof s !== 'object') return o; const seen = new Set();
+  const o = {lang: 'python', P: [], last: {}, cloud: false, cc: 'device'}; if (!s || typeof s !== 'object') return o; const seen = new Set();
   for (const p of Array.isArray(s.P) ? s.P.slice(0, LIMIT.projects) : []){ const c = cleanProject(p); if (c){ if (seen.has(c.id)) c.id = newId(); seen.add(c.id); o.P.push(c); } }
-  if (Object.prototype.hasOwnProperty.call(LANGS, s.lang)) o.lang = s.lang; for (const l in LANGS) if (s.last && seen.has(s.last[l]) && o.P.some(p => p.id === s.last[l] && p.lang === l)) o.last[l] = s.last[l]; o.cloud = s.cloud === true; return o;
+  if (Object.prototype.hasOwnProperty.call(LANGS, s.lang)) o.lang = s.lang; for (const l in LANGS) if (s.last && seen.has(s.last[l]) && o.P.some(p => p.id === s.last[l] && p.lang === l)) o.last[l] = s.last[l]; o.cloud = s.cloud === true; if (s.cc === 'cloud') o.cc = 'cloud'; if (s.hard > 0) o.hard = Math.min(9, Math.round(+s.hard)) || 0; return o;
 }
 const fresh = (lang, name, files, stdin) => ({id: newId(), lang, name: plain(name, 40) || 'Untitled', files: Object.assign({}, files), open: LANGS[lang].main, stdin: stdin || '', at: Date.now()});
 
@@ -172,14 +172,26 @@ function own(files){
   const out = {}; for (const t of Object.values(files)) for (const m of String(t).matchAll(/^[ \t]*#[ \t]*include[ \t]*[<"]([\w.]+)[>"]/gm)){ const k = m[1].toLowerCase(); if (Object.prototype.hasOwnProperty.call(OWN, k) && files[m[1]] === undefined) out[m[1]] = OWN[k]; }
   return out;
 }
-function request(p, stdin){
-  const L = LANGS[p.lang]; if (!L || L.where !== 'cloud') throw new Error('This language runs on the device'); const F = p.files; let source, map, shift = 0, files = [], args = L.args;
+/* Java and C# there cannot wait for an answer. A small class goes along that stands between the program and its input: when there is no more, the program
+   ends with a mark, the person is asked, and it is run again with one answer more. The random numbers are the same each time. */
+const ASK = '\u0001ASK\u0001', KEY = '\u0001KEY\u0001';
+const LIVE = {
+  java: S => `class ECIn extends java.io.InputStream { static final long S = ${S}L; static final java.util.Random R = new java.util.Random(S); static boolean end = false; final java.io.InputStream in; ECIn(java.io.InputStream i) { in = i; } static void on() { System.setIn(new ECIn(System.in)); } static void ask() { System.out.flush(); System.err.flush(); System.out.print((char) 1 + "ASK" + (char) 1); System.out.flush(); Runtime.getRuntime().halt(0); } public int read() throws java.io.IOException { if (end) return -1; int c = in.read(); if (c == 4) { end = true; return -1; } if (c < 0) ask(); return c; } public int read(byte[] b, int o, int n) throws java.io.IOException { if (n == 0) return 0; int c = read(); if (c < 0) return -1; int k = 0; b[o + k++] = (byte) c; while (k < n && c != 10 && in.available() > 0) { c = read(); if (c < 0) break; b[o + k++] = (byte) c; } return k; } public int available() throws java.io.IOException { return in.available(); } }\n`,
+  cs: S => `#nullable disable\n#pragma warning disable\nclass ECIn : System.IO.TextReader { public const int S = ${S}; public static System.Random R = new System.Random(S); System.IO.TextReader i; static System.IO.TextReader I; bool end; ECIn(System.IO.TextReader x) { i = x; } public static void On() { I = System.Console.In; System.Console.SetIn(new ECIn(I)); } static void Ask(string k) { System.Console.Error.Flush(); System.Console.Out.Write("\\u0001" + k + "\\u0001"); System.Console.Out.Flush(); System.Environment.Exit(0); } public override int Peek() { int c = i.Peek(); if (c < 0 && !end) Ask("ASK"); return c == 4 ? -1 : c; } public override int Read() { if (end) return -1; int c = i.Read(); if (c == 4) { end = true; return -1; } if (c < 0) Ask("ASK"); return c; } public override string ReadLine() { if (end) return null; string s = i.ReadLine(); if (s == null) Ask("ASK"); if (s == "\\u0004") { end = true; return null; } return s; } public static System.ConsoleKeyInfo Key(bool hide = false) { string s = I.ReadLine(); if (s == null) Ask("KEY"); if (s.Length > 0 && s[0] == 2) s = s.Substring(1); char c = s.Length == 1 ? s[0] : (char) 0; int k = 0; if (s.Length == 1) k = char.IsLetterOrDigit(c) ? char.ToUpperInvariant(c) : c == ' ' ? 32 : 0; else switch (s) { case "": case "Enter": k = 13; c = (char) 13; break; case "Escape": k = 27; c = (char) 27; break; case "Backspace": k = 8; c = (char) 8; break; case "Tab": k = 9; c = (char) 9; break; case "ArrowLeft": k = 37; break; case "ArrowUp": k = 38; break; case "ArrowRight": k = 39; break; case "ArrowDown": k = 40; break; case "Delete": k = 46; break; } if (!hide && c >= ' ') System.Console.Write(c); return new System.ConsoleKeyInfo(c, (System.ConsoleKey) k, false, false, false); } public static void Clear() { System.Console.Write("\\u001b[H\\u001b[2J"); } public static void At(int x, int y) { System.Console.Write("\\u001b[" + (y + 1) + ";" + (x + 1) + "H"); } }\n`
+};
+function live(lang, s, seed){
+  if (lang === 'java'){ let k = 0; s = s.replace(/\bvoid\s+main\s*\([^)]*\)[^{};]*\{/, m => { k = 1; return m + ' ECIn.on();'; }); if (!k) return null; return s.replace(/\bnew\s+(?:java\.util\.)?Random\s*\(\s*\)/g, 'new java.util.Random(ECIn.S)').replace(/\bMath\.random\s*\(\s*\)/g, 'ECIn.R.nextDouble()') + LIVE.java(seed); }
+  let k = 0; s = s.replace(/\bstatic\s+(?:async\s+)?[\w.<>]+\s+Main\s*\([^)]*\)\s*\{/, m => { k = 1; return m + ' ECIn.On();'; }); if (!k){ if (/\bMain\s*\(/.test(s)) return null; const m = /^(?:\s|\/\/[^\n]*\n|(?:global\s+)?using\s+(?:static\s+)?[\w.=\s]+;)*/.exec(s)[0].replace(/\s+$/, ''); s = m + ' ECIn.On();' + s.slice(m.length); }
+  return s.replace(/\b(?:System\.)?Console\.ReadKey\s*\(/g, 'ECIn.Key(').replace(/\b(?:System\.)?Console\.Clear\s*\(/g, 'ECIn.Clear(').replace(/\b(?:System\.)?Console\.SetCursorPosition\s*\(/g, 'ECIn.At(').replace(/\bnew\s+(?:System\.)?Random\s*\(\s*\)/g, 'new System.Random(ECIn.S)').replace(/\bRandom\.Shared\b/g, 'ECIn.R') + LIVE.cs(seed);
+}
+function request(p, stdin, seed){
+  const L = LANGS[p.lang]; if (!L || !L.ids) throw new Error('This language runs on the device'); const F = p.files; let source, map, shift = 0, files = [], args = L.args;
   if (p.lang === 'c' || p.lang === 'cpp'){
     source = F[L.main].replace(/\r\n?/g, '\n'); if (!/\n$/.test(source)) source += '\n'; map = [{file: L.main, from: 1}];
     /* void main(), which Visual C++ takes: "int " is as long, so places stay; -fpermissive lets it end with return; */
     source = source.replace(/^([ \t]*)void(?=\s+main\s*\()/m, (m, a) => { args += p.lang === 'cpp' ? ' -fpermissive' : ' -fpermissive -Wno-return-type'; return a + 'int '; }); const more = Object.keys(F).filter(n => n !== L.main).sort();
     files = more.map(n => ({filename: n, contents: F[n]})); more.filter(n => ext(n) === p.lang).forEach(n => { source += `#include "${n}"\n`; });
-  } else ({source, map, shift} = join(p.lang, F, L.main));
+  } else { ({source, map, shift} = join(p.lang, F, L.main)); if (seed){ const s = live(p.lang, source, seed); if (s) source = s; } }
   const size = source.length + files.reduce((s, f) => s + f.contents.length, 0); if (size > LIMIT.send) throw new Error(`The program is too long to send: ${Math.round(size / 1000)} KB. The limit is ${LIMIT.send / 1000} KB`);
   const inp = String(stdin || ''); if (inp.length > LIMIT.input) throw new Error(`The input is too long. The limit is ${LIMIT.input / 1000} KB`);
   if (L.ed === 'cpp'){ const add = Object.entries(own(F)); if (add.length){ files = files.concat(add.map(([filename, contents]) => ({filename, contents}))); args += ' -I.'; } }
@@ -205,7 +217,7 @@ function answer(j, q){
   if (q.shift) list.forEach(e => { if (e.file === q.map[0].file && e.line === 1 && e.col > q.shift) e.col -= q.shift; });
   let err = ran ? rename(text(j.stderr), q) : ''; const timed = j.timedOut === true || /Killed - (?:execution timed out|processing time exceeded)/.test(err); if (timed) err = err.replace(/^.*(?:Killed - |Program terminated with signal).*$/gm, '');
   err = err.replace(/^Program terminated with signal:? ?(SIG\w+)?.*$/gm, (m, s) => s === 'SIGSEGV' ? 'The program crashed: it used memory that is not its own (segmentation fault).' : s === 'SIGFPE' ? 'The program crashed: a whole number was divided by zero.' : s === 'SIGABRT' ? 'The program stopped itself (abort).' : 'The program was stopped by the service.');
-  return {built: ran || b.code === 0, ran, build: ran && !list.length ? '' : build.replace(/\/app\//g, '').trim().slice(0, 8000), list, out: ran ? text(j.stdout) : '', err: err.trim(), code: ran ? j.code : null, timed, cut: j.truncated === true, ms: ran ? +(j.processExecutionResultTime || j.execTime) || 0 : 0};
+  return {built: ran || b.code === 0, ran, build: ran && !list.length ? '' : build.replace(/\/app\//g, '').trim().slice(0, 8000), list, out: ran ? (Array.isArray(j.stdout) ? j.stdout : []).map(x => String(x && x.text !== undefined ? x.text : '')).join('\n') : '', err: err.trim(), code: ran ? j.code : null, timed, cut: j.truncated === true, ms: ran ? +(j.processExecutionResultTime || j.execTime) || 0 : 0};
 }
 
 /* ---------- before sending ---------- */
@@ -217,6 +229,26 @@ function gate(times, now){ const T = times.filter(t => now - t < 60000 && t <= n
 const READS = {c: /\b(?:scanf|getchar|fgets|gets|getline)\s*\(|[=(]\s*_?getche?\s*\(/, cpp: /\bcin\b|[=(]\s*_?getche?\s*\(|\b(?:scanf|getchar|fgets)\s*\(/, java: /System\.in\b/, cs: /Console\.Read/};
 const readsInput = p => !!READS[p.lang] && Object.values(p.files).some(t => READS[p.lang].test(t.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')));
 
+/* ---------- files that are brought in ---------- */
+/* the file in which the program starts, or null */
+const MAIN = {c: /\b(?:int|void|auto|signed)\s+main\s*\(/, cpp: /\b(?:int|void|auto|signed)\s+main\s*\(/, java: /\bvoid\s+main\s*\(/, cs: /\bMain\s*\(/, python: /^if\s+__name__\s*==/m};
+function entry(files, lang){
+  const N = Object.keys(files).filter(n => LANGS[lang].ext.includes(ext(n)) && !/^h/.test(ext(n))), bare = t => t.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''); if (N.includes(LANGS[lang].main)) return LANGS[lang].main; if (lang === 'web') return N.find(n => ext(n) === 'html') || null;
+  const m = MAIN[lang] && N.find(n => MAIN[lang].test(lang === 'python' ? files[n] : bare(files[n]))); if (m) return m; if (N.length === 1) return N[0]; if (lang !== 'python' && lang !== 'js') return null; const all = Object.values(files).join('\n'); return N.find(n => { const b = n.replace(/\.\w+$/, ''); return !new RegExp(lang === 'js' ? `require\\(["'](?:\\./)?${b}(?:\\.js)?["']` : `^\\s*(?:import|from)\\s+${b}\\b`, 'm').test(all); }) || N[0];
+}
+/* a name from another computer in the form used here: "my game.cc" → "my_game.cpp" */
+const tidyName = n => { let b = String(n).split(/[\\/]/).pop().trim().replace(/\.(?:cc|cxx|c\+\+)$/i, '.cpp').replace(/\.(?:hh|hxx)$/i, '.hpp').replace(/\.htm$/i, '.html').replace(/\.log$/i, '.txt'); const e = ext(b); b = b.slice(0, b.length - e.length - 1).replace(/[^\w-]+/g, '_').slice(0, 40); if (!/^[A-Za-z_]/.test(b)) b = '_' + b.slice(0, 39); return `${b}.${e}`; };
+const langOf = names => { const E = names.map(ext), has = (...x) => E.some(e => x.includes(e)); return has('cpp', 'hpp') ? 'cpp' : has('c') ? 'c' : has('java') ? 'java' : has('cs') ? 'cs' : has('py') ? 'python' : has('html') ? 'web' : has('js') ? 'js' : has('h') ? 'cpp' : null; };
+function decode(u){ if (u[0] === 0xFF && u[1] === 0xFE) return new TextDecoder('utf-16le').decode(u); if (u[0] === 0xFE && u[1] === 0xFF) return new TextDecoder('utf-16be').decode(u); try { return new TextDecoder('utf-8', {fatal: true}).decode(u); } catch (e){ return u.includes(0) ? null : new TextDecoder('windows-1256').decode(u); } }
+/* the files of a .zip: [{name, data}] */
+async function unzip(u){
+  const v = new DataView(u.buffer, u.byteOffset, u.byteLength), out = []; let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('This .zip cannot be read'); let p = v.getUint32(e + 16, true), n = v.getUint16(e + 10, true), sum = 0;
+  for (let i = 0; i < n && i < 2000 && p + 46 <= u.length && v.getUint32(p, true) === 0x02014b50; i++){ const how = v.getUint16(p + 10, true), flag = v.getUint16(p + 8, true), cs = v.getUint32(p + 20, true), us = v.getUint32(p + 24, true), a = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + a)); p += 46 + a + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    if (/\/$|(?:^|\/)(?:__MACOSX|\.|node_modules|cmake-build|x64|Debug|Release|bin|obj)[^/]*\//.test(name) || /(?:^|\/)\./.test(name) || !/\.\w+$/.test(name)) continue; if (us > LIMIT.file || (sum += us) > 5e6){ out.push({name, big: true}); continue; } if (flag & 1) throw new Error('This .zip has a password'); if (at + 30 > u.length) continue; const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), d = u.subarray(s, s + cs);
+    if (how === 0) out.push({name, data: d}); else if (how === 8){ const R = new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), L = []; let k = 0; for (;;){ const {done, value} = await R.read(); if (done) break; k += value.length; if (k > LIMIT.file){ R.cancel(); break; } L.push(value); } if (k > LIMIT.file) out.push({name, big: true}); else out.push({name, data: new Uint8Array(await new Blob(L).arrayBuffer())}); } }
+  return out;
+}
+
 /* ---------- a web project as one page ---------- */
 /* Style and script files are put inside the page. The rules in front close the network and forms; the page also sits in a sandboxed frame. */
 const RULES = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
@@ -227,6 +259,6 @@ function page(files, hook){
     .replace(/<script\b([^>]*)>\s*<\/script\s*>/gi, (t, a) => { const src = attr(' ' + a, 'src'), s = src === null ? null : at(src); return s === null ? t : `<script${/\btype\s*=\s*["']?module/i.test(a) ? ' type="module"' : ''}>\n${shut(s, 'script')}\n//# sourceURL=${src.replace(/^\.\//, '')}\n</script>`; });
   const dt = /^\s*<!doctype[^>]*>/i.exec(body); return `${dt ? dt[0] : ''}<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${RULES}"><script>${hook || ''}</script>${dt ? body.slice(dt[0].length) : body}`;
 }
-const X = {LANGS, EDITOR, LIMIT, HOST, RULES, ext, cleanName, cleanProject, cleanState, fresh, newId, request, answer, places, bare, rename, secrets, gate, readsInput, page};
+const X = {LANGS, EDITOR, LIMIT, HOST, RULES, ext, cleanName, cleanProject, cleanState, fresh, newId, ASK, KEY, live, entry, tidyName, langOf, decode, unzip, request, answer, places, bare, rename, secrets, gate, readsInput, page};
 if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.EC.coderun = X;
 })(typeof window !== 'undefined' ? window : globalThis);
