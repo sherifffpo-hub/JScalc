@@ -43,6 +43,9 @@ const ov = {};
 ['asin','acos','atan','asec','acsc','acot'].forEach(f => { ov[f] = x => { const r = R[f](x); return typeof r === 'number' ? r / K : r; }; });
 ov.atan2 = (y, x) => { const r = R.atan2(y, x); return typeof r === 'number' ? r / K : r; };
 D.import(ov, {override: true});
+/* units the converter has and math.js does not */
+const UNITS = {mph: '0.44704 m/s', kph: '1000 m/hour', knot: '1852 m/hour', slug: '14.593902937206364 kg', ksi: '1000 psi', cal: '4.184 J', kcal: '4184 J', Ah: '3600 C', mAh: '3.6 C', rpm: '0.10471975511965977 rad/s'};
+for (const M of [R, D]) for (const u in UNITS) M.createUnit(u, {definition: UNITS[u], ...(u === 'knot' ? {aliases: ['knots']} : u === 'slug' ? {aliases: ['slugs']} : {})});
 EC.R = R; EC.D = D;
 EC.M = () => EC.angle === 'deg' ? D : R;
 EC.scope = new Map();
@@ -58,11 +61,13 @@ N.fn = (src, v = 'x', inst) => {
 };
 // "lhs = rhs" -> lhs - rhs
 // ln( is left alone: log is base 10 here (see makeFns) and ln is the natural log, so the two are not interchangeable.
+/* digits of an Arabic or Persian keyboard, with their decimal and thousands marks; °C and °F */
+const latin = EC.latin = s => String(s).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6F0).replace(/(\d)٫(?=\d)/g, '$1.').replace(/(\d)٬(?=\d)/g, '$1').replace(/،/g, ',').replace(/٪/g, '%');
 function prep(s){
   // lim(1/x, x, 0+): the sign after the point is the side
   if (/\blim\s*\(/.test(s)) s = s.replace(/([\w.)])\s*[⁺+]\s*\)/g, '$1, right)').replace(/([\w.)])\s*(?:⁻|[-−])\s*\)/g, '$1, left)').replace(/∞/g, 'inf');
-  s = String(s).replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'pi').replace(/√/g,'sqrt')
-    .replace(/\bnCr\s*\(/g, 'combinations(').replace(/\bnPr\s*\(/g, 'permutations(')
+  s = latin(s).replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'pi').replace(/√/g,'sqrt')
+    .replace(/\s*°\s*([CF])\b/g, ' deg$1').replace(/\bnCr\s*\(/g, 'combinations(').replace(/\bnPr\s*\(/g, 'permutations(')
     .replace(/(\d*\.?\d+)\s*%\s*of\b/gi, '($1/100)*');   // "10% of 250" = 25
   return s;
 }
@@ -269,16 +274,20 @@ function makeFns(){
   /* the area under f from a to b: {v} or {diverges}. An infinite limit, or a point where f has no value, goes to the improper integrals */
   EC.area = (node, v, f, a, b) => {
     const C = EC.calcmore, odd = C && (!isFinite(a) || !isFinite(b) || a !== b && (![a, b].every(x => isFinite(f(x))) || C.breaks(f, Math.min(a, b), Math.max(a, b)).length));
-    if (odd && !(EC.angle === 'deg' && /\b(sin|cos|tan|sec|csc|cot|asin|acos|atan)\(/.test(node.toString()))){ const t = x => isFinite(x) ? String(x) : x > 0 ? 'inf' : '-inf', src = v === 'x' ? node : node.transform(q => q.isSymbolNode && q.name === v ? new R.SymbolNode('x') : q); let o = null; try { o = C.definite({F: src.toString(), a: t(a), b: t(b)}).ans; } catch (e){} if (o){ if (o.conv === false) return {diverges: true}; if (isFinite(o.I)) return {v: N.clean(o.I)}; } }
+    if (odd){ const t = x => isFinite(x) ? String(x) : x > 0 ? 'inf' : '-inf', src = v === 'x' ? node : node.transform(q => q.isSymbolNode && q.name === v ? new R.SymbolNode('x') : q); let o = null; try { o = C.definite({F: src.toString(), a: t(a), b: t(b)}).ans; } catch (e){} if (o){ if (o.conv === false) return {diverges: true}; if (isFinite(o.I)) return {v: N.clean(o.I)}; } }
     const y = N.clean(N.integrate(f, a, b)); if (!isFinite(y)) throw new Error('f(x) has no real value on part of this interval, so the program cannot find this area.'); return {v: y};
   };
+  /* derivatives, integrals and limits are worked in radians, also while the calculator is in degrees: (sin x)′ = cos x is true only there */
+  const rad = args => EC.angle === 'deg' ? args.map(n => R.parse(n.toString())) : args;
   function deriv(args, M, scope){
+    args = rad(args);
     const v = args[1] ? args[1].name : 'x';
     const d = EC.derivative(args[0], v);
     if (args[2]){ const x0 = val(args[2], scope); return d.compile().evaluate(subScope(scope, v, x0)); }
     return d.toString();
   }
   function integ(args, M, scope){
+    args = rad(args);
     const v = args[1] ? args[1].name : 'x';
     // no limits: an antiderivative, worked out by the calculus engine (see js/calcint.js)
     if (args.length < 4){
@@ -290,7 +299,7 @@ function makeFns(){
       EC.lastIntegral = r;
       return r.text;
     }
-    const c = args[0].compile(), a = END(args[2]) ?? val(args[2], scope), b = END(args[3]) ?? val(args[3], scope);
+    const c = (EC.angle === 'deg' ? inlined(args[0]) : args[0]).compile(), a = END(args[2]) ?? val(args[2], scope), b = END(args[3]) ?? val(args[3], scope);
     const f = x => { const y = c.evaluate(subScope(scope, v, x)); return typeof y === 'number' ? y : NaN; };
     const r = EC.area(inlined(args[0]), v, f, a, b); if (r.diverges) throw new Error('This integral diverges: the area has no finite value.'); return r.v;
   }
@@ -322,9 +331,10 @@ function makeFns(){
     return R.matrix(rs);
   }
   function lim(args, M, scope){
+    args = rad(args);
     const L = EC.limits; if (!L) throw new Error('lim(f, x, a): the limits engine is not loaded.');
     if (args.length < 3) throw new Error('lim(f, x, a): give the function, the variable and the point: a number, inf or -inf. For one side write 0+ or 0-.');
-    const v = args[1].name || 'x', e = END(args[2]), S = args[3] ? String(args[3].value || args[3].name || '') : '', sd = /^(right|\+)$/i.test(S) ? 1 : /^(left|-)$/i.test(S) ? -1 : 0, r = L.at(L.read(inlined(args[0]).toString(), v), v, e ?? val(args[2], scope), sd, {deg: EC.angle === 'deg', scope: EC.scope, other: (q, A) => { const g = EC.scope.get(q.fn.name) || EC.calcint.special[q.fn.name] || EC.M()[q.fn.name]; try { return g(...A); } catch (e){ return NaN; } }});
+    const v = args[1].name || 'x', e = END(args[2]), S = args[3] ? String(args[3].value || args[3].name || '') : '', sd = /^(right|\+)$/i.test(S) ? 1 : /^(left|-)$/i.test(S) ? -1 : 0, r = L.at(L.read(inlined(args[0]).toString(), v), v, e ?? val(args[2], scope), sd, {scope: EC.scope, other: (q, A) => { const g = EC.scope.get(q.fn.name) || EC.calcint.special[q.fn.name] || R[q.fn.name]; try { return g(...A); } catch (e){ return NaN; } }});
     EC.lastLimit = {r, say: L.valT(r), f: inlined(args[0]).transform(q => q.isSymbolNode && q.name === v && v !== 'x' ? new R.SymbolNode('x') : q).toString(), a: args[2].toString(), sd};
     if (r.k === 'num') return N.clean(r.v); if (r.k === 'inf') return r.s * Infinity; EC.lastLimit = null;
     if (r.k === 'two') throw new Error(`The limit does not exist: from the left ${L.valT(r.left)}, from the right ${L.valT(r.right)}`);
@@ -406,6 +416,14 @@ function makeFns(){
 makeFns();
 
 /* evaluate a user line with the current angle instance */
+/* why an answer is infinite: {zero: a division by zero} | {log} | {big: 'the number, worked out with more room'} | {} */
+EC.infinite = src => {
+  let n; try { n = R.parse(prep(src)); } catch (e){ return {}; } const M = EC.M(), at = q => { try { return M.parse(q.toString()).compile().evaluate(new Map(EC.scope)); } catch (e){ return NaN; } }; let o = null, wide = false;
+  n.traverse(q => { if (o) return; if (q.type === 'OperatorNode' && q.fn === 'divide' && at(q.args[1]) === 0 || q.type === 'OperatorNode' && q.fn === 'pow' && at(q.args[0]) === 0 && at(q.args[1]) < 0) o = {zero: true}; else if (q.type === 'FunctionNode' && /^(log|ln|log10|log2|db)$/.test(q.fn.name) && at(q.args[0]) === 0) o = {log: q.fn.name}; else if (q.type === 'OperatorNode' && q.fn === 'factorial' || q.type === 'FunctionNode' && /^(factorial|gamma|combinations|permutations)$/.test(q.fn.name)){ if (!(Math.abs(at(q.args[0])) < 3000)) wide = true; } });
+  if (o) return o; if (wide) return {over: true};
+  try { const B = EC.bigM || (EC.bigM = math.create(math.all)); B.config({number: 'BigNumber', precision: 40}); const s = new Map([...EC.scope].filter(([, x]) => typeof x === 'number').map(([k, x]) => [k, B.bignumber(String(x))])), r = B.parse(n.toString().replace(/\bln\(/g, 'log(')).compile().evaluate(s); if (r && r.isFinite && r.isFinite() && Math.abs(r.e) > 307 && r.e < 1e9 && !/\blog\(/.test(n.toString())){ const m = r.toSD(12).toExponential().split('e'); return {big: `${m[0].replace('-', '−').replace(/\.?0+$/, '')} × 10^${+m[1]}`}; } } catch (e){}
+  return {over: true};
+};
 EC.evaluate = src => {
   let s = prep(src).trim();
   if (!s) return undefined;

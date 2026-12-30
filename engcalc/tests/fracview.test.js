@@ -18,6 +18,9 @@ eq('sin(x)/x', '[sin(x) | x]');
 eq('e^(x)/x', '[e^(x) | x]');
 eq('x*(ln(x) - 1)/ln(10)', 'x*[ln(x) - 1 | ln(10)]');
 eq('1/cos(x)^2 + 1', '[1 | cos(x)^2] + 1');
+eq('1/(x−1)²', '[1 | (x−1)²]');          // the power stays with the bracket under the line
+eq('a/(b+1)²·c', '[a | (b+1)²]·c');
+{ n++; const h = F.stepHTML('y = (x + 1)/(x − 1)<sup>2</sup>'); if (!/<sup>2<\/sup><\/span><\/span>/.test(h)){ fail++; console.log('FAIL power outside the fraction', h); } }
 eq('2^x/ln(2)', '[2^x | ln(2)]');
 eq('1/2(x+1)', '[1 | 2](x+1)');
 eq('1/2 + 3/2i', '[1 | 2] + [3 | 2]i');

@@ -103,18 +103,18 @@ function table(){
 }
 
 /* ---- units ---- */
-const UNITS = {'Length': ['m','cm','mm','km','inch','ft','yard','mile','um','nm'], 'Area': ['m^2','cm^2','mm^2','ft^2','inch^2','hectare','acre'], 'Volume': ['m^3','liter','ml','cm^3','gallon','ft^3'], 'Mass': ['kg','g','mg','tonne','lb','oz'], 'Force': ['N','kN','lbf','kgf'], 'Pressure': ['Pa','kPa','MPa','bar','atm','psi','mmHg'], 'Energy': ['J','kJ','Wh','kWh','cal','kcal','eV','BTU'], 'Power': ['W','kW','MW','hp','BTU/h'], 'Temperature': ['degC','degF','K'], 'Speed': ['m/s','km/h','mph','knot'], 'Voltage': ['V','mV','uV','kV','MV'], 'Current': ['A','mA','uA','nA','kA'], 'Resistance': ['ohm','mohm','kohm','Mohm'], 'Conductance': ['S','mS','uS'], 'Capacitance': ['F','mF','uF','nF','pF'], 'Inductance': ['H','mH','uH','nH'], 'Charge': ['C','mC','uC','nC','mAh','Ah'], 'Frequency': ['Hz','kHz','MHz','GHz'], 'Angle': ['rad','deg','grad','rotation'], 'Time': ['s','ms','us','min','hour','day']};
+const UNITS = {'Length': ['m','cm','mm','km','inch','ft','yard','mile','um','nm'], 'Area': ['m^2','cm^2','mm^2','ft^2','inch^2','hectare','acre'], 'Volume': ['m^3','liter','ml','cm^3','gallon','ft^3'], 'Mass': ['kg','g','mg','tonne','lb','oz','slug'], 'Force': ['N','kN','lbf','kgf'], 'Pressure': ['Pa','kPa','MPa','bar','atm','psi','ksi','mmHg'], 'Energy': ['J','kJ','Wh','kWh','cal','kcal','eV','BTU'], 'Power': ['W','kW','MW','hp','BTU/h'], 'Temperature': ['degC','degF','K'], 'Speed': ['m/s','km/h','mph','knot'], 'Voltage': ['V','mV','uV','kV','MV'], 'Current': ['A','mA','uA','nA','kA'], 'Resistance': ['ohm','mohm','kohm','Mohm'], 'Conductance': ['S','mS','uS'], 'Capacitance': ['F','mF','uF','nF','pF'], 'Inductance': ['H','mH','uH','nH'], 'Charge': ['C','mC','uC','nC','mAh','Ah'], 'Frequency': ['Hz','kHz','MHz','GHz'], 'Angle': ['rad','deg','grad','rotation'], 'Time': ['s','ms','us','min','hour','day']};
 // How big each unit is against the first unit of its category (m, m², m³, kg, N, Pa, J, W, m/s, …).
-// The conversion is done with this table and not with mathjs, which has no cal, kcal, mph, knot, mAh, Ah or rotation.
+// The conversion is done with this table and not with mathjs, and the calculator knows the same units (js/core.js, UNITS).
 // Every number here is mathjs's own conversion factor, so a conversion that worked before gives exactly the same
 // answer to the last digit; only the seven units mathjs did not know carry a textbook factor.
 const UF = {
   "Length": {"m": 1, "cm": 0.01, "mm": 0.001, "km": 1000, "inch": 0.0254, "ft": 0.3048, "yard": 0.9144, "mile": 1609.344, "um": 0.000001, "nm": 1e-9},
   "Area": {"m^2": 1, "cm^2": 0.0001, "mm^2": 0.000001, "ft^2": 0.09290304, "inch^2": 0.00064516, "hectare": 10000, "acre": 4046.86},
   "Volume": {"m^3": 1, "liter": 0.001, "ml": 0.000001, "cm^3": 0.0000010000000000000002, "gallon": 0.003785411784, "ft^3": 0.028316846592000004},
-  "Mass": {"kg": 1, "g": 0.001, "mg": 0.000001, "tonne": 1000, "lb": 0.45359237, "oz": 0.028349523125},
+  "Mass": {"kg": 1, "g": 0.001, "mg": 0.000001, "tonne": 1000, "lb": 0.45359237, "oz": 0.028349523125, "slug": 14.593902937206364},
   "Force": {"N": 1, "kN": 1000, "lbf": 4.4482216152605, "kgf": 9.80665},
-  "Pressure": {"Pa": 1, "kPa": 1000, "MPa": 1000000, "bar": 100000, "atm": 101325, "psi": 6894.75729276459, "mmHg": 133.322},
+  "Pressure": {"Pa": 1, "kPa": 1000, "MPa": 1000000, "bar": 100000, "atm": 101325, "psi": 6894.75729276459, "ksi": 6894757.29276459, "mmHg": 133.322},
   "Energy": {"J": 1, "kJ": 1000, "Wh": 3600, "kWh": 3600000, "cal": 4.184, "kcal": 4184, "eV": 1.602176565e-19, "BTU": 1055.05585262},
   "Power": {"W": 1, "kW": 1000, "MW": 1000000, "hp": 745.6998715386, "BTU/h": 0.2930710701722222},
   "Speed": {"m/s": 1, "km/h": 0.2777777777777778, "mph": 0.44704, "knot": 0.5144444444444445},

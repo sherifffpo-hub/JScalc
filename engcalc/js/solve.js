@@ -26,6 +26,7 @@ eq(){
     S.eq = $('#seq').value; S.a = $('#sa').value; S.b = $('#sb').value; save();
     const out = $('#sout');
     try{
+      if (!S.eq.trim() || /^[=<>≤≥\s]+$/.test(S.eq)){ out.innerHTML = '<span class="err">Write an equation first, for example x^2 - 5x + 6 = 0.</span>'; return; }
       const steps = L => `<ol class="stl">${L.map(q => `<li>${q}</li>`).join('')}</ol>`, IQ = EC.ineq, joke = `<p class="noway">${EC.NOWAY}</p>`;
       if (IQ.is(S.eq)){ // an inequality: a sign table, not a list of roots
         const r = IQ.solve(S.eq.split(/(<=|>=|<|>|≤|≥|≠|!=|\bor\b|\band\b|[;,](?![^()]*\)))/i).map((q, i) => i % 2 || !q.trim() ? ` ${q} ` : IQ.nat(q)).join(''), IQ.opts());
@@ -84,7 +85,7 @@ calc(){
   <div class="row" style="margin-top:8px"><label class="field" style="flex:1">Point x₀ ${inp('sx0', S.x0)}</label><label class="field" style="flex:1">Integrate from a ${inp('sia', S.ia)}</label><label class="field" style="flex:1">to b ${inp('sib', S.ib)}</label></div>
   <div class="row" style="margin-top:8px"><label class="field" style="flex:1">Taylor order <select class="inp" id="stn">${[1, 2, 3, 4, 5, 6, 7, 8].map(k => `<option ${k === (+S.tn || 3) ? 'selected' : ''}>${k}</option>`).join('')}</select></label><label class="field" style="flex:1">Check the series at x ${inp('stx', S.tx ?? '', 'x₀ + 0.5')}</label></div>
   <div class="row" style="margin-top:10px"><button class="btn pri" id="sgo">Compute</button><button class="btn" id="splot">Plot f and f′</button></div></div>
-  <div class="card"><h3>Result</h3><div class="res" id="sout">—</div></div>
+  <div class="card"><h3>Result</h3><div class="res" id="sout">—</div><div class="eout" id="sdst"></div></div>
   <div class="card"><h3>Antiderivative</h3>
   <label class="field">f(x) ${inp('sif', S.if || 'x*e^x', 'x^2 * sin(x)')}</label>
   <div class="row" style="margin-top:10px"><button class="btn pri" id="sigo">Find the antiderivative</button></div>
@@ -101,10 +102,12 @@ calc(){
     S.f = $('#sf').value; S.x0 = $('#sx0').value; S.ia = $('#sia').value; S.ib = $('#sib').value; S.tn = +$('#stn').value; S.tx = $('#stx').value; save();
     const o = [];
     try{
+      if (!S.f.trim()) throw new Error('Write a function of x first, for example x^2*sin(x).');
       const node = R.parse(EC.prep(S.f)), d1 = EC.derivative(node), d2 = EC.derivative(d1);
       const x0 = +EC.evaluate(S.x0), at = (n, x) => n.compile().evaluate(new Map([...EC.scope, ['x', x]])), val = n => { const y = at(n, x0); return typeof y === 'number' && !isFinite(y) ? 'has no value here' : C(y); };
-      o.push(`f′(x)  = <b>${esc(d1.toString())}</b>`);
-      o.push(`f″(x)  = ${esc(d2.toString())}`);
+      const DS = EC.diffsteps, wr = n => { try { return DS.line(DS.tidy(EC.calcint.kit.parse(n.toString(), 'x'), 'x')); } catch (e){ return esc(n.toString()); } }; let work = null; try { work = DS(node.toString(), 'x'); } catch (e){}
+      o.push(`f′(x)  = <b>${work ? work.html : wr(d1)}</b>`);
+      o.push(`f″(x)  = ${wr(d2)}`);
       o.push(`f(${C(x0)}) = ${val(node)}`);
       o.push(`f′(${C(x0)}) = ${val(d1)}`);
       o.push(`f″(${C(x0)}) = ${val(d2)}`);
@@ -113,19 +116,20 @@ calc(){
       try {
       let dn = node, fk = 1, sum = 0; const terms = [];
       for (let k = 0; k <= nT; k++){ const c = at(dn, x0) / fk; if (!isFinite(c)) throw new Error('f or one of its derivatives has no value at x₀, so there is no Taylor series there.'); sum += c * (xT - x0) ** k; if (Math.abs(c) > 1e-12) terms.push(`${k && Math.abs(Math.abs(c) - 1) < 1e-12 ? (c < 0 ? '−' : '') : C(c)}${k ? bx + (k > 1 ? up(k) : '') : ''}`); dn = EC.derivative(dn); fk *= k + 1; }
-      const ds = dn.toString(), fx = at(node, xT), zero = /^-?0$/.test(ds);
+      const ds = wr(dn), fx = at(node, xT), zero = /^[-−]?0$/.test(ds);
       o.push(`\n<b>Taylor about x₀ = ${C(x0)}</b>, order ${nT}, ${terms.length} non-zero term${terms.length === 1 ? '' : 's'}:`, `P${sub(nT)}(x) = ${terms.join(' + ').replace(/\+ [−-]/g, '− ') || '0'}`,
-        zero ? 'Remainder: 0, because the series is exact.' : `Remainder R${sub(nT)}(x) = f⁽${up(nT + 1)}⁾(ξ)/${nT + 1}! · ${bx}${up(nT + 1)},  ξ between x₀ and x`, ...(zero || ds.length > 160 ? [] : [`f⁽${up(nT + 1)}⁾(x) = ${esc(ds)}`]),
+        zero ? 'Remainder: 0, because the series is exact.' : `Remainder R${sub(nT)}(x) = f⁽${up(nT + 1)}⁾(ξ)/${nT + 1}! · ${bx}${up(nT + 1)},  ξ between x₀ and x`, ...(zero || ds.length > 160 ? [] : [`f⁽${up(nT + 1)}⁾(x) = ${ds}`]),
         ...(isFinite(fx) ? [`At x = ${C(xT)}: P = ${C(sum)}, f = ${C(fx)}, so R = ${fmt.num(+(fx - sum).toPrecision(3))}`] : []), '');
       } catch (e){ o.push(`\n<b>Taylor about x₀ = ${C(x0)}</b>: ${esc(e.message)}`, ''); }
-      const end = s => { const w = EC.limits.where(s).a; return typeof w === 'number' && !isFinite(w) ? w : +EC.evaluate(s); }, T = x => isFinite(x) ? C(x) : x > 0 ? '∞' : '−∞', a = end(S.ia), b = end(S.ib), f = N.fn(node, 'x', EC.M());
+      const end = s => { const w = EC.limits.where(s).a; return typeof w === 'number' && !isFinite(w) ? w : +EC.evaluate(s); }, T = x => isFinite(x) ? C(x) : x > 0 ? '∞' : '−∞', a = end(S.ia), b = end(S.ib), f = N.fn(node, 'x', R);
       let I; try { const r = EC.area(node, 'x', f, a, b); I = r.diverges ? 'diverges: the area has no finite value' : C(r.v); } catch (e){ I = esc(e.message); }
       o.push(`∫ from ${T(a)} to ${T(b)} = <b>${I}</b>`);
-      const L = EC.limits, l = L.at(L.read(node.toString(), 'x'), 'x', x0, 0, {deg: EC.angle === 'deg', scope: EC.scope});
+      const L = EC.limits, l = L.at(L.read(node.toString(), 'x'), 'x', x0, 0, {scope: EC.scope});
       if (l.left && (l.k === 'two' || l.k === 'osc' || l.only)) o.push(`lim x→${C(x0)}⁻ : ${L.say(l.left)}`, `lim x→${C(x0)}⁺ : ${L.say(l.right)}`); if (!l.only) o.push(`lim x→${C(x0)} : ${l.k === 'two' ? 'does not exist, because the two sides do not agree' : l.k === 'osc' ? 'does not exist' : l.k === '?' ? esc(L.LIMIT) : L.say(l)}`);
-      $('#sout').innerHTML = o.join('\n');
+      if (EC.angle === 'deg' && /\b(a?(sin|cos|tan)|sec|csc|cot)\(/.test(node.toString())) o.push('\n<span class="mut">x is in radians here: calculus uses radians, also when the calculator is in DEG.</span>');
+      $('#sout').innerHTML = o.join('\n'); $('#sdst').innerHTML = work && work.steps.length ? `<h3>Derivative, step by step</h3>${EC.sheet.steps(work)}` : '';
       const lb = document.createElement('button'); lb.className = 'btn sm'; lb.id = 'slim'; lb.style.cssText = 'display:block;margin-top:10px'; lb.textContent = 'The limit with its steps'; lb.addEventListener('click', () => { EC.sheets.calculus.solveWith('lim', 'lim', {F: S.f, a: S.x0, side: 'both sides'}); EC.go('calculus'); }); $('#sout').append(lb);
-    }catch(e){ $('#sout').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+    }catch(e){ $('#sout').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('#sdst').innerHTML = ''; }
   };
   $('#sgo').addEventListener('click', go);
   $('#splot').addEventListener('click', () => { const f = $('#sf').value; EC.graph.plot(f); try{ EC.graph.plot(EC.derivative(R.parse(EC.prep(f))).toString()); }catch(e){} EC.go('graph'); });

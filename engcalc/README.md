@@ -272,6 +272,8 @@ Every step is on its own line and every fraction is stacked (`js/fracview.js`). 
 
 Tests: `node tests/limits.test.js`.
 
+Calculus is always in radians, also when the calculator is in DEG, and the answer says so. `js/diffsteps.js` writes the working of a derivative (sum, product, quotient, chain, logarithmic) and picks the shortest form of the result that has the same values (`node tests/diffsteps.test.js`).
+
 ## Linear algebra and Practice
 
 - **Calculus** screen (`js/calcmore.js`): first-order differential equations with steps (separable, linear with an integrating factor, Bernoulli, homogeneous, exact and nearly exact), second order with constant coefficients (undetermined coefficients with resonance, variation of parameters), starting values, Euler / Heun / midpoint / RK4 tables with the error; definite and improper integrals (infinite limits, unbounded points at the ends or inside, divergence, principal value); double and triple integrals in x-y-z, polar, cylindrical and spherical coordinates. Each closed answer is checked against the equation or a numerical value; when there is no closed form it says so and gives the number.

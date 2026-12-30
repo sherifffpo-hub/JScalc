@@ -10,7 +10,7 @@ const plainNum = x => { let v; try { v = Number(window.math ? math.evaluate(x.re
 const si = x => { const v = X.parseVal(x); return isFinite(v) && /^[−+-]?[\d.]+(e[+-]?\d+)?\s*[a-zµμΩ]*$/i.test(x.trim()) ? v : plainNum(x); };
 const trimNum = x => { const a = Math.abs(x); if (!a || (a >= 1 && a < 1000)) return String(+x.toPrecision(12)); const p = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'u'], [1e-9, 'n'], [1e-12, 'p']].find(q => a >= q[0] * .99999999); return p ? +(x / p[0]).toPrecision(12) + p[1] : String(x); };
 function parse(type, s){
-  s = String(s ?? '').trim();
+  s = EC.latin(s ?? '').trim();
   if (type === 't' || (type && type.startsWith('s:'))) return s;
   if (s === '') return undefined;
   if (type === 'e') return si(s);

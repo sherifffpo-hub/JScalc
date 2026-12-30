@@ -100,6 +100,8 @@ function fracHTML(src, map, unitOnly){
       if (TRIG.test(exp(t)) && /^[ \u00a0]+[0-9A-Za-zͰ-Ͽ\uE000-\uF8FF]/.test(s.slice(i))){ let q = i; while (/[ \u00a0]/.test(s[q])) q++; i = q; while (q < s.length && OP.test(s[q])) q++; const u = s.slice(i, q); i = q; x = {k: 'atom', h: x.h + ' ' + esc(u), t: t + ' ' + u}; }
       // a function under the line keeps its brackets: 1/ln(10), 1/log10(x), 1/f(x)
       if (s[i] === '(' && (/^(?:[A-Za-z]{2,}\d*|[fgh])$/.test(exp(t)) || /[√∛^]$/.test(t))){ i++; const inner = seq(')'), closed = s[i] === ')'; if (closed) i++; x = {k: 'atom', h: x.h + '(' + join(inner) + (closed ? ')' : ''), t: t + '(' + text(inner) + (closed ? ')' : '')}; } }
+    // the power of a bracket stays with the bracket: 1/(x − 1)² is 1 over (x − 1)², not (1 over x − 1)²
+    while (i < s.length && (/[²³⁴⁵⁶⁷⁸⁹⁰¹⁻ⁿ]/.test(s[i]) || map && s[i] >= '\uE000' && s[i] <= '\uF8FF' && /^<sup/.test(map[s.charCodeAt(i) - 0xE000].h))){ x = {k: 'atom', h: x.h + s[i], t: x.t + s[i]}; i++; }
     // a power written after it belongs to it: 1/x^2 is 1 over x², not (1/x)²
     for (;;){ let j = i; while (s[j] === ' ') j++;
       if (s[j] !== '^') break;

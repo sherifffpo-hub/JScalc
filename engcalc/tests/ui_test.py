@@ -717,6 +717,16 @@ def screens(browser, base):
     for q, w in W.items(): check(f'calculator: {q}', w in R[q], R[q])
     go(pg, 'solve'); pg.click('#v-solve .tabs [data-tab=calc]'); pg.fill('#sf', '1/sqrt(x)'); pg.fill('#sia', '0'); pg.fill('#sib', '1'); pg.click('#sgo'); pg.wait_for_timeout(300); check('solve: ∫ 1/√x from 0 to 1 is 2', 'from 0 to 1 = 2' in pg.inner_text('#sout'), pg.inner_text('#sout')[:300])
     pg.fill('#sf', '(x-sin(x))/x^3'); pg.fill('#sx0', '0'); pg.click('#sgo'); pg.click('#slim'); pg.wait_for_timeout(500); check('limits: the steps open in Calculus', 'pital' in pg.inner_text('#v-calculus') and '0.166667' in pg.inner_text('#v-calculus'))
+    # the notes of the outside testers: units, digits, overflow, one angle system for calculus
+    go(pg, 'calc')
+    for q, w in {'60 mph to km/h': '96.56064', '1 knot to m/s': '0.5144444', '1 slug to kg': '14.5939', '1450 rpm to rad/s': '151.8436', '\u0661\u0662\u0663+\u0661': '124', '\u0663\u066b\u0665*\u0662': '= 7', '100 °C to °F': '212', '1e308*10': '10^309', 'factorial(171)': '1.2410180', 'exp(1000)': '10^434', '-10^400': '−1 × 10^400',
+                 'log(0)': 'the logarithm goes to −∞', '1/0': 'Division by zero', '1/sin(0)': 'Division by zero', '1,5+1': '1.5.', '5,000*2': 'without a mark: 5000', '100 C to F': '°C to °F', '1 furlong to m': 'not a unit', 'par(1000,2200)': '687.5'}.items(): r = calc(q); check(f'calculator: {q}', w in r, r)
+    pg.click('#angle')
+    for q, w in {'sin(30)': '0.5', 'lim(sin(x)/x,x,0)': '= 1', 'integ(sin(x),x,0,pi)': '= 2', 'deriv(sin(x),x,pi)': '−1'}.items(): r = calc(q); check(f'calculator in DEG: {q}', w in r and (q[0] == 's' or 'radians' in r), r)
+    go(pg, 'solve'); pg.click('#v-solve .tabs [data-tab=calc]'); pg.fill('#sf', 'x^2*sin(x)'); pg.fill('#sx0', '1'); pg.click('#sgo'); pg.wait_for_timeout(400); r = pg.inner_text('#sout')
+    check('solve in DEG: one angle system', 'f(1) = 0.84147' in r and ': 0.841471' in r and 'radians' in r, r); check('solve: the fourth derivative is short', '− 12) − 8·x·cos(x)' in r, r); check('solve: derivative steps', 'product rule' in pg.inner_text('#sdst').lower(), pg.inner_text('#sdst'))
+    pg.click('#angle'); pg.click('#v-solve .tabs button >> nth=0'); pg.fill('#seq', ''); pg.click('#sgo'); check('solve: an empty box asks for an equation', 'Write an equation' in pg.inner_text('#sout'))
+    check('dock: every name fits', pg.evaluate("[...document.querySelectorAll('#dock button')].every(b => { const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), d = document.querySelector('#dock').getBoundingClientRect(); return !r.width || r.right <= d.right - 3; })"))
     # circuits: moving charge, switches that open and close
     go(pg, 'elec'); pg.evaluate("() => { EC.elec.load('nodal'); document.querySelector('#etabs [data-m=nodal]').click(); }"); pg.wait_for_timeout(400)
     fl = lambda: pg.evaluate("() => { const s = EC.elec.flow(); return {on: s.on, n: s.L.filter(l => l.was === 'mv').length, all: s.L.length, off: [...document.querySelectorAll('#eflow .d')].map(e => e.getAttribute('stroke-dashoffset')).join()}; }")
