@@ -112,5 +112,7 @@ no('x^2', 0, 1, 4, 'foo', 'an unknown kind of sum'); no('x^2', 0, 1, 2.5, 'trap'
 near(T('sin(x)/x', 0, 1, 4, 'trap').total, 0.94451352, 'the hole of sin(x)/x takes its limit', 1e-6); near(T('x*ln(x)', 0, 1, 4, 'simpson').fx[0], 0, 'x ln x tends to 0', 1e-9);
 { const r = T('1/sqrt(x)', 0, 1, 4, 'trap'); ok(r.method === 'mid' && /infinity at the end/.test(JSON.stringify(r.steps)), 'infinite end: the midpoint sum instead'); } ok(T('1/(1-x)', 0, 1, 4, 'left').method === 'left', 'a left sum does not need the last point'); near(T('(x^2-1)/(x-1)', 0, 2, 4, 'simpson').total, 4, 'a hole inside the interval', 1e-9);
 
+// special functions far out: a value at once, no endless sum
+{ const S = CI.special, t = Date.now(); for (const k in S) for (const x of [1e3, 1e200, -1e200, Infinity]) S[k](x); ok(Date.now() - t < 500, 'special functions at 1e200 answer at once'); for (const [k, x] of [['Si', 40], ['Ci', 40], ['FresnelS', 7], ['FresnelC', 7]]) near(S[k](x + 1e-9), S[k](x - 1e-9), `${k} is smooth at ${x}`, 1e-8); near(S.Ei(50) / 1.0585636897131691e20, 1, 'Ei(50)', 1e-9); }
 console.log(`calcint: ${n - bad}/${n} checks passed`);
 process.exit(bad ? 1 : 0);

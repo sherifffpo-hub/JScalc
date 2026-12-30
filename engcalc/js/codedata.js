@@ -330,17 +330,26 @@ c: [
 ['Hello', {'main.c': `#include <stdio.h>
 
 int main(void) {
-  char name[40];
-  printf("Your name: ");
-  scanf("%39s", name);
-  printf("\\nHello, %s\\n", name);
+  printf("Hello\\n\\n");
 
   for (int i = 1; i <= 5; i++) {
     printf("%d squared is %d\\n", i, i * i);
   }
   return 0;
 }
-`}, 'Omar\n'],
+`}],
+['Read two numbers', {'main.c': `#include <stdio.h>
+
+int main(void) {
+  double a, b;
+  if (scanf("%lf %lf", &a, &b) != 2) {
+    printf("Write two numbers in the Input box\\n");
+    return 1;
+  }
+  printf("Sum = %g\\nProduct = %g\\n", a + b, a * b);
+  return 0;
+}
+`}, '12 5\n'],
 ['Arrays and pointers', {'main.c': `#include <stdio.h>
 
 void swap(int *a, int *b) {
@@ -402,21 +411,31 @@ double length(Vec v) {
 ],
 cpp: [
 ['Hello', {'main.cpp': `#include <iostream>
-#include <string>
 using namespace std;
 
 int main() {
-  string name;
-  cout << "Your name: ";
-  cin >> name;
-  cout << "\\nHello, " << name << endl;
+  cout << "Hello" << endl << endl;
 
   for (int i = 1; i <= 5; i++) {
     cout << i << " squared is " << i * i << endl;
   }
   return 0;
 }
-`}, 'Omar\n'],
+`}],
+['Read two numbers', {'main.cpp': `#include <iostream>
+using namespace std;
+
+int main() {
+  double a, b;
+  if (!(cin >> a >> b)) {
+    cout << "Write two numbers in the Input box" << endl;
+    return 1;
+  }
+  cout << "Sum = " << a + b << endl;
+  cout << "Product = " << a * b << endl;
+  return 0;
+}
+`}, '12 5\n'],
 ['Vectors and sort', {'main.cpp': `#include <algorithm>
 #include <iomanip>
 #include <iostream>
@@ -495,21 +514,32 @@ int main() {
 `}, '7.5 1450 20 50\n']
 ],
 java: [
-['Hello', {'Main.java': `import java.util.Scanner;
-
-public class Main {
+['Hello', {'Main.java': `public class Main {
   public static void main(String[] args) {
-    Scanner in = new Scanner(System.in);
-    System.out.print("Your name: ");
-    String name = in.nextLine();
-    System.out.println("\\nHello, " + name);
+    System.out.println("Hello\\n");
 
     for (int i = 1; i <= 5; i++) {
       System.out.println(i + " squared is " + i * i);
     }
   }
 }
-`}, 'Omar\n'],
+`}],
+['Read two numbers', {'Main.java': `import java.util.Scanner;
+
+public class Main {
+  public static void main(String[] args) {
+    Scanner in = new Scanner(System.in);
+    if (!in.hasNextDouble()) {
+      System.out.println("Write two numbers in the Input box");
+      return;
+    }
+    double a = in.nextDouble();
+    double b = in.nextDouble();
+    System.out.println("Sum = " + (a + b));
+    System.out.println("Product = " + a * b);
+  }
+}
+`}, '12 5\n'],
 ['Classes in two files', {'Main.java': `import java.util.ArrayList;
 import java.util.List;
 
@@ -571,16 +601,30 @@ cs: [
 
 class Program {
   static void Main() {
-    Console.Write("Your name: ");
-    string name = Console.ReadLine() ?? "";
-    Console.WriteLine($"\\nHello, {name}");
+    Console.WriteLine("Hello\\n");
 
     for (int i = 1; i <= 5; i++) {
       Console.WriteLine($"{i} squared is {i * i}");
     }
   }
 }
-`}, 'Omar\n'],
+`}],
+['Read two numbers', {'Program.cs': `using System;
+
+class Program {
+  static void Main() {
+    string[] p = (Console.ReadLine() ?? "").Split(' ');
+    if (p.Length < 2) {
+      Console.WriteLine("Write two numbers in the Input box");
+      return;
+    }
+    double a = double.Parse(p[0]);
+    double b = double.Parse(p[1]);
+    Console.WriteLine($"Sum = {a + b}");
+    Console.WriteLine($"Product = {a * b}");
+  }
+}
+`}, '12 5\n'],
 ['Lists and LINQ', {'Program.cs': `using System;
 using System.Collections.Generic;
 using System.Linq;

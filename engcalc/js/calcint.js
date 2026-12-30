@@ -91,13 +91,13 @@ const EG = 0.5772156649015329;
 const ein = z => { let s = 0, t = 1; for (let k = 1; k < 200; k++){ t *= z / k; s += t / k; if (Math.abs(t / k) < 1e-17 * Math.abs(s)) break; } return s; };   // ∫₀ᶻ (e^t − 1)/t dt
 const gaussL = (f, a, b, n = 40) => { let s = 0; const h = (b - a) / n, G = [[-0.9061798459386640, 0.2369268850561891], [-0.5384693101056831, 0.4786286704993665], [0, 0.5688888888888889], [0.5384693101056831, 0.4786286704993665], [0.9061798459386640, 0.2369268850561891]]; for (let i = 0; i < n; i++) for (const [x, w] of G) s += w * f(a + h * (i + (x + 1) / 2)); return s * h / 2; };
 const SPEC = {
-  Si: x => gaussL(t => t ? Math.sin(t) / t : 1, 0, x, 20 + Math.ceil(Math.abs(x))),
-  Ci: x => { x = Math.abs(x); return x ? EG + Math.log(x) + gaussL(t => t ? (Math.cos(t) - 1) / t : 0, 0, x, 20 + Math.ceil(x)) : -Infinity; },
-  Ei: x => x === 0 ? -Infinity : x > -30 && x < 40 ? EG + Math.log(Math.abs(x)) + (x > -5 ? ein(x) : gaussL(t => t ? Math.expm1(t) / t : 1, 0, x, 60)) : (() => { let s = 1, t = 1; for (let k = 1; k < Math.abs(x); k++){ const u = t * k / x; if (Math.abs(u) > Math.abs(t)) break; t = u; s += t; } return Math.exp(x) / x * s; })(),
+  Si: x => { if (Math.abs(x) > 40){ if (!isFinite(x)) return Math.sign(x) * Math.PI / 2; const u = x * x, F = (1 - 2 / u + 24 / u ** 2 - 720 / u ** 3) / x, G = (1 - 6 / u + 120 / u ** 2 - 5040 / u ** 3) / u; return Math.sign(x) * Math.PI / 2 - F * Math.cos(x) - G * Math.sin(x); } return gaussL(t => t ? Math.sin(t) / t : 1, 0, x, 20 + Math.ceil(Math.abs(x))); },
+  Ci: x => { if (Math.abs(x) > 40){ if (!isFinite(x)) return 0; x = Math.abs(x); const u = x * x, F = (1 - 2 / u + 24 / u ** 2 - 720 / u ** 3) / x, G = (1 - 6 / u + 120 / u ** 2 - 5040 / u ** 3) / u; return F * Math.sin(x) - G * Math.cos(x); } x = Math.abs(x); return x ? EG + Math.log(x) + gaussL(t => t ? (Math.cos(t) - 1) / t : 0, 0, x, 20 + Math.ceil(x)) : -Infinity; },
+  Ei: x => x === Infinity ? Infinity : x < -745 ? 0 : x > 709 ? Infinity : x === 0 ? -Infinity : x > -30 && x < 40 ? EG + Math.log(Math.abs(x)) + (x > -5 ? ein(x) : gaussL(t => t ? Math.expm1(t) / t : 1, 0, x, 60)) : (() => { let s = 1, t = 1; for (let k = 1; k < Math.min(200, Math.abs(x)); k++){ const u = t * k / x; if (Math.abs(u) > Math.abs(t)) break; t = u; s += t; } return Math.exp(x) / x * s; })(),
   li: x => x > 0 && x !== 1 ? SPEC.Ei(Math.log(x)) : x === 0 ? 0 : NaN,
-  FresnelS: x => gaussL(t => Math.sin(Math.PI * t * t / 2), 0, x, 20 + Math.ceil(2 * x * x)),
-  FresnelC: x => gaussL(t => Math.cos(Math.PI * t * t / 2), 0, x, 20 + Math.ceil(2 * x * x)),
-  erfi: x => 2 / Math.sqrt(Math.PI) * gaussL(t => Math.exp(t * t), 0, x, 30 + Math.ceil(4 * Math.abs(x)))
+  FresnelS: x => { if (Math.abs(x) > 7){ if (Math.abs(x) > 1e60) return Math.sign(x) / 2; const w = Math.PI * x * x, a = w / 2, F = (1 - 3 / w ** 2 + 105 / w ** 4) / (Math.PI * x), G = (1 - 15 / w ** 2 + 945 / w ** 4) / (Math.PI * x * w); return Math.sign(x) / 2 - F * Math.cos(a) - G * Math.sin(a); } return gaussL(t => Math.sin(Math.PI * t * t / 2), 0, x, 20 + Math.ceil(2 * x * x)); },
+  FresnelC: x => { if (Math.abs(x) > 7){ if (Math.abs(x) > 1e60) return Math.sign(x) / 2; const w = Math.PI * x * x, a = w / 2, F = (1 - 3 / w ** 2 + 105 / w ** 4) / (Math.PI * x), G = (1 - 15 / w ** 2 + 945 / w ** 4) / (Math.PI * x * w); return Math.sign(x) / 2 + F * Math.sin(a) - G * Math.cos(a); } return gaussL(t => Math.cos(Math.PI * t * t / 2), 0, x, 20 + Math.ceil(2 * x * x)); },
+  erfi: x => Math.abs(x) > 27 ? Math.sign(x) * Infinity : 2 / Math.sqrt(Math.PI) * gaussL(t => Math.exp(t * t), 0, x, 30 + Math.ceil(4 * Math.abs(x)))
 };
 CI.special = SPEC;
 const SPN = Object.keys(SPEC), CODE = new WeakMap(), BASE = SPN.map(k => [k, SPEC[k]]);

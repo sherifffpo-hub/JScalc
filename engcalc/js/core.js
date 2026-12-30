@@ -46,6 +46,7 @@ D.import(ov, {override: true});
 EC.R = R; EC.D = D;
 EC.M = () => EC.angle === 'deg' ? D : R;
 EC.scope = new Map();
+const DEFS = new WeakMap();   // what a function typed in the calculator was written as
 
 /* ---------- numeric methods ---------- */
 const N = EC.num = {};
@@ -58,6 +59,8 @@ N.fn = (src, v = 'x', inst) => {
 // "lhs = rhs" -> lhs - rhs
 // ln( is left alone: log is base 10 here (see makeFns) and ln is the natural log, so the two are not interchangeable.
 function prep(s){
+  // lim(1/x, x, 0+): the sign after the point is the side
+  if (/\blim\s*\(/.test(s)) s = s.replace(/([\w.)])\s*[⁺+]\s*\)/g, '$1, right)').replace(/([\w.)])\s*(?:⁻|[-−])\s*\)/g, '$1, left)').replace(/∞/g, 'inf');
   s = String(s).replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/π/g,'pi').replace(/√/g,'sqrt')
     .replace(/\bnCr\s*\(/g, 'combinations(').replace(/\bnPr\s*\(/g, 'permutations(')
     .replace(/(\d*\.?\d+)\s*%\s*of\b/gi, '($1/100)*');   // "10% of 250" = 25
@@ -259,6 +262,16 @@ function makeFns(){
   const val = (node, scope) => node.compile().evaluate(scope);
   const subScope = (scope, v, x) => { const s = new Map(EC.scope); try{ if (scope && scope.forEach) scope.forEach((val, key) => s.set(key, val)); }catch(e){} s.set(v, x); return s; };
   const exprOf = n => (n.type === 'OperatorNode' && n.fn === 'equal') ? new R.OperatorNode('-', 'subtract', [n.args[0], n.args[1]]) : n;
+  // inf, -inf, oo typed as a limit
+  const END = n => { const s = n.toString().replace(/[\s()]/g, ''), m = /^(-?)(inf|infinity|oo)$/i.exec(s); return m ? (m[1] ? -Infinity : Infinity) : null; };
+  // f(x) defined in the calculator, written out: lim(f(x)/x, x, 0)
+  const inlined = (n, d = 0) => n.transform(q => { const g = q.type === 'FunctionNode' && q.fn && EC.scope.get(q.fn.name); if (typeof g !== 'function' || d > 8) return q; const m = DEFS.get(g); if (!m) return q; const {P, src} = m; return new R.ParenthesisNode(inlined(R.parse(src), d + 1).transform(z => z.isSymbolNode && P.includes(z.name) ? new R.ParenthesisNode(q.args[P.indexOf(z.name)]) : z)); });
+  /* the area under f from a to b: {v} or {diverges}. An infinite limit, or a point where f has no value, goes to the improper integrals */
+  EC.area = (node, v, f, a, b) => {
+    const C = EC.calcmore, odd = C && (!isFinite(a) || !isFinite(b) || a !== b && (![a, b].every(x => isFinite(f(x))) || C.breaks(f, Math.min(a, b), Math.max(a, b)).length));
+    if (odd && !(EC.angle === 'deg' && /\b(sin|cos|tan|sec|csc|cot|asin|acos|atan)\(/.test(node.toString()))){ const t = x => isFinite(x) ? String(x) : x > 0 ? 'inf' : '-inf', src = v === 'x' ? node : node.transform(q => q.isSymbolNode && q.name === v ? new R.SymbolNode('x') : q); let o = null; try { o = C.definite({F: src.toString(), a: t(a), b: t(b)}).ans; } catch (e){} if (o){ if (o.conv === false) return {diverges: true}; if (isFinite(o.I)) return {v: N.clean(o.I)}; } }
+    const y = N.clean(N.integrate(f, a, b)); if (!isFinite(y)) throw new Error('f(x) has no real value on part of this interval, so the program cannot find this area.'); return {v: y};
+  };
   function deriv(args, M, scope){
     const v = args[1] ? args[1].name : 'x';
     const d = EC.derivative(args[0], v);
@@ -277,9 +290,9 @@ function makeFns(){
       EC.lastIntegral = r;
       return r.text;
     }
-    const c = args[0].compile(), a = val(args[2], scope), b = val(args[3], scope);
+    const c = args[0].compile(), a = END(args[2]) ?? val(args[2], scope), b = END(args[3]) ?? val(args[3], scope);
     const f = x => { const y = c.evaluate(subScope(scope, v, x)); return typeof y === 'number' ? y : NaN; };
-    return N.clean(N.integrate(f, a, b));
+    const r = EC.area(inlined(args[0]), v, f, a, b); if (r.diverges) throw new Error('This integral diverges: the area has no finite value.'); return r.v;
   }
   function solve(args, M, scope){
     // a system is a list of equations: say where it is solved instead of returning an empty list
@@ -309,11 +322,15 @@ function makeFns(){
     return R.matrix(rs);
   }
   function lim(args, M, scope){
-    const v = args[1] ? args[1].name : 'x', a = val(args[2], scope), c = args[0].compile();
-    const f = x => { const y = c.evaluate(subScope(scope, v, x)); return typeof y === 'number' ? y : NaN; };
-    const {left, right} = N.limit(f, a);
-    if (Math.abs(left - right) < 1e-5 * Math.max(1, Math.abs(left))) return N.clean(isFinite(left) ? N.limVal(f, a, {left, right}) : left);
-    throw new Error(`The limit does not exist: from the left ${F.num(left)}, from the right ${F.num(right)}`);
+    const L = EC.limits; if (!L) throw new Error('lim(f, x, a): the limits engine is not loaded.');
+    if (args.length < 3) throw new Error('lim(f, x, a): give the function, the variable and the point: a number, inf or -inf. For one side write 0+ or 0-.');
+    const v = args[1].name || 'x', e = END(args[2]), S = args[3] ? String(args[3].value || args[3].name || '') : '', sd = /^(right|\+)$/i.test(S) ? 1 : /^(left|-)$/i.test(S) ? -1 : 0, r = L.at(L.read(inlined(args[0]).toString(), v), v, e ?? val(args[2], scope), sd, {deg: EC.angle === 'deg', scope: EC.scope, other: (q, A) => { const g = EC.scope.get(q.fn.name) || EC.calcint.special[q.fn.name] || EC.M()[q.fn.name]; try { return g(...A); } catch (e){ return NaN; } }});
+    EC.lastLimit = {r, say: L.valT(r), f: inlined(args[0]).transform(q => q.isSymbolNode && q.name === v && v !== 'x' ? new R.SymbolNode('x') : q).toString(), a: args[2].toString(), sd};
+    if (r.k === 'num') return N.clean(r.v); if (r.k === 'inf') return r.s * Infinity; EC.lastLimit = null;
+    if (r.k === 'two') throw new Error(`The limit does not exist: from the left ${L.valT(r.left)}, from the right ${L.valT(r.right)}`);
+    if (r.k === 'osc') throw new Error(`The limit does not exist: ${r.big ? 'the function swings wider and wider' : `the function keeps moving between ${F.num(r.lo)} and ${F.num(r.hi)}`}`);
+    if (r.k === 'none') throw new Error('The function has no real values near this point, so there is no limit.');
+    throw new Error(L.LIMIT);
   }
   // numerical integration: the same sums the Calculus panel shows, for typing straight in
   function sumArgs(args, M, scope, fname){
@@ -372,12 +389,18 @@ function makeFns(){
     }
     return UNITOF(...a);
   }
+  // reduced row echelon form and rank; a pivot is compared with the size of its own column, so rounding is not taken for one
+  function rref(A){ const M = rows(A), n = M.length, m = M[0].length, tol = 1e-10 * Math.max(1e-300, ...M.flat().map(Math.abs)); let r = 0;
+    for (let c = 0; c < m && r < n; c++){ let p = r; for (let i = r + 1; i < n; i++) if (Math.abs(M[i][c]) > Math.abs(M[p][c])) p = i; if (Math.abs(M[p][c]) <= tol) continue; [M[r], M[p]] = [M[p], M[r]]; const d = M[r][c]; M[r] = M[r].map(x => x / d); for (let i = 0; i < n; i++) if (i !== r){ const k = M[i][c]; if (k) M[i] = M[i].map((x, j) => j === c ? 0 : Math.abs(x - k * M[r][j]) < 1e-13 * Math.max(Math.abs(x), Math.abs(k * M[r][j])) ? 0 : x - k * M[r][j]); } r++; }
+    const o = R.matrix(M.map(q => q.map(x => N.clean(x)))); o.rk = r; return o; }
+  function rows(A){ let a = A && A.toArray ? A.toArray() : A; if (Array.isArray(a) && !Array.isArray(a[0])) a = [a]; if (!Array.isArray(a) || !a.length || a.flat().some(x => typeof x !== 'number')) throw new Error('Write a matrix of real numbers, for example rank([1, 2; 3, 4]).'); return a.map(q => q.slice()); }
+  function rank(A){ return rref(A).rk; }
   // the names people type that mathjs spells differently
   function stdev(...a){ return R.std(...a); }
   function fact(x){ return R.factorial(x); }
   function avg(...a){ return R.mean(...a); }
   [deriv, integ, solve, lim, riemann, trapz, simpson].forEach(f => f.rawArgs = true);
-  const fns = {deriv, integ, solve, lim, riemann, trapz, simpson, par, db, log, ln, pow, inv, unit, stdev, fact, avg};
+  const fns = {deriv, integ, solve, lim, riemann, trapz, simpson, par, db, log, ln, pow, inv, unit, stdev, fact, avg, rank, rref};
   R.import(fns, {override: true}); D.import(fns, {override: true});
 }
 makeFns();
@@ -390,7 +413,7 @@ EC.evaluate = src => {
   const isAssign = /^\s*[A-Za-z_]\w*\s*(\([^()]*\))?\s*=(?!=)/.test(s)
     && !(/^\s*(\w+)\s*\(/.test(s) && typeof R[/^\s*(\w+)/.exec(s)[1]] === 'function'); // log(x) = 2 is an equation, not a new meaning for log
   if (!isAssign) s = s.replace(/(?<![=<>!])=(?!=)/g, '==');
-  const res = EC.M().evaluate(s, EC.scope);
+  const res = EC.M().evaluate(s, EC.scope), def = isAssign && /^(\w+)\s*\(([^()]*)\)\s*=([^]*)$/.exec(s); if (def && typeof EC.scope.get(def[1]) === 'function') DEFS.set(EC.scope.get(def[1]), {P: def[2].split(',').map(x => x.trim()), src: def[3]});
   if (res && res.entries && res.isResultSet) return res.entries[res.entries.length - 1];
   return res;
 };

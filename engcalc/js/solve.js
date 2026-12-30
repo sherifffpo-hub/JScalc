@@ -102,12 +102,12 @@ calc(){
     const o = [];
     try{
       const node = R.parse(EC.prep(S.f)), d1 = EC.derivative(node), d2 = EC.derivative(d1);
-      const x0 = +EC.evaluate(S.x0), at = (n, x) => n.compile().evaluate(new Map([...EC.scope, ['x', x]]));
+      const x0 = +EC.evaluate(S.x0), at = (n, x) => n.compile().evaluate(new Map([...EC.scope, ['x', x]])), val = n => { const y = at(n, x0); return typeof y === 'number' && !isFinite(y) ? 'has no value here' : C(y); };
       o.push(`f′(x)  = <b>${esc(d1.toString())}</b>`);
       o.push(`f″(x)  = ${esc(d2.toString())}`);
-      o.push(`f(${C(x0)}) = ${C(at(node, x0))}`);
-      o.push(`f′(${C(x0)}) = ${C(at(d1, x0))}`);
-      o.push(`f″(${C(x0)}) = ${C(at(d2, x0))}`);
+      o.push(`f(${C(x0)}) = ${val(node)}`);
+      o.push(`f′(${C(x0)}) = ${val(d1)}`);
+      o.push(`f″(${C(x0)}) = ${val(d2)}`);
       // Taylor of any order up to 8, with the Lagrange remainder
       const nT = S.tn, up = k => String(k).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]), bx = x0 === 0 ? 'x' : `(x ${x0 < 0 ? '+' : '−'} ${C(Math.abs(x0))})`, xT = S.tx.trim() ? +EC.evaluate(S.tx) : x0 + .5;
       try {
@@ -118,11 +118,13 @@ calc(){
         zero ? 'Remainder: 0, because the series is exact.' : `Remainder R${sub(nT)}(x) = f⁽${up(nT + 1)}⁾(ξ)/${nT + 1}! · ${bx}${up(nT + 1)},  ξ between x₀ and x`, ...(zero || ds.length > 160 ? [] : [`f⁽${up(nT + 1)}⁾(x) = ${esc(ds)}`]),
         ...(isFinite(fx) ? [`At x = ${C(xT)}: P = ${C(sum)}, f = ${C(fx)}, so R = ${fmt.num(+(fx - sum).toPrecision(3))}`] : []), '');
       } catch (e){ o.push(`\n<b>Taylor about x₀ = ${C(x0)}</b>: ${esc(e.message)}`, ''); }
-      const a = +EC.evaluate(S.ia), b = +EC.evaluate(S.ib), f = N.fn(node, 'x');
-      o.push(`∫ from ${C(a)} to ${C(b)} = <b>${C(N.integrate(f, a, b))}</b>`);
-      const L = N.limit(f, x0);
-      o.push(`lim x→${C(x0)} : ${Math.abs(L.left - L.right) < 1e-5 * Math.max(1, Math.abs(L.left)) ? C(isFinite(L.left) ? N.limVal(f, x0, L) : L.left) : `does not exist (left ${C(L.left)}, right ${C(L.right)})`}`);
+      const end = s => { const w = EC.limits.where(s).a; return typeof w === 'number' && !isFinite(w) ? w : +EC.evaluate(s); }, T = x => isFinite(x) ? C(x) : x > 0 ? '∞' : '−∞', a = end(S.ia), b = end(S.ib), f = N.fn(node, 'x', EC.M());
+      let I; try { const r = EC.area(node, 'x', f, a, b); I = r.diverges ? 'diverges: the area has no finite value' : C(r.v); } catch (e){ I = esc(e.message); }
+      o.push(`∫ from ${T(a)} to ${T(b)} = <b>${I}</b>`);
+      const L = EC.limits, l = L.at(L.read(node.toString(), 'x'), 'x', x0, 0, {deg: EC.angle === 'deg', scope: EC.scope});
+      if (l.left && (l.k === 'two' || l.k === 'osc' || l.only)) o.push(`lim x→${C(x0)}⁻ : ${L.say(l.left)}`, `lim x→${C(x0)}⁺ : ${L.say(l.right)}`); if (!l.only) o.push(`lim x→${C(x0)} : ${l.k === 'two' ? 'does not exist, because the two sides do not agree' : l.k === 'osc' ? 'does not exist' : l.k === '?' ? esc(L.LIMIT) : L.say(l)}`);
       $('#sout').innerHTML = o.join('\n');
+      const lb = document.createElement('button'); lb.className = 'btn sm'; lb.id = 'slim'; lb.style.cssText = 'display:block;margin-top:10px'; lb.textContent = 'The limit with its steps'; lb.addEventListener('click', () => { EC.sheets.calculus.solveWith('lim', 'lim', {F: S.f, a: S.x0, side: 'both sides'}); EC.go('calculus'); }); $('#sout').append(lb);
     }catch(e){ $('#sout').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
   $('#sgo').addEventListener('click', go);

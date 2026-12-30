@@ -262,6 +262,16 @@ Every step is on its own line and every fraction is stacked (`js/fracview.js`). 
 - **Tools:** signed and unsigned range and two's complement steps, 5-variable K-map (two linked maps), measured values against the calculated ones with the error, `.xlsx` export (`js/xlsx.js`), separate electrical quantities, 5-band resistors, thermal voltage at any temperature.
 - **Graph:** the value under the mouse pointer (tap on a phone) and a PNG export. **Logic** and **Solve** have the same Copy / Print bar as the calculators. The keyboard button, or `?`, lists every shortcut.
 
+## Limits
+
+`js/limits.js` (Calculus → Limits, `lim(f, x, a)` in the calculator, and Solve → Calculus) does not read a limit off a few ordinary numbers. The function is worked out to 100 digits, or 320 where that is not enough, at points that close in on the place, and every number carries its own error, so a point whose digits have cancelled is dropped. The result is a value with its exact name (`1/6`, `π/2`, `e^(−1/2)`), `±∞`, two sides that differ, a function that keeps moving, or a plain message that the program is at its limit.
+
+- The point can be a number, `pi/2`, `inf`, `-inf`, or one side: `0+`, `0-`.
+- The steps are built apart: put the point in, factor and cancel, L’Hôpital, fastest terms, conjugate, one fraction, logarithm for `1^∞`, squeeze.
+- `integ(f, x, a, b)` sends infinite limits and points without a value to the improper integrals. A tail that waves, such as `sin(x)/x`, is summed under a smooth cut-off that is moved outwards until the value settles; when it cannot be settled the program says that it is at its limit.
+
+Tests: `node tests/limits.test.js`.
+
 ## Linear algebra and Practice
 
 - **Calculus** screen (`js/calcmore.js`): first-order differential equations with steps (separable, linear with an integrating factor, Bernoulli, homogeneous, exact and nearly exact), second order with constant coefficients (undetermined coefficients with resonance, variation of parameters), starting values, Euler / Heun / midpoint / RK4 tables with the error; definite and improper integrals (infinite limits, unbounded points at the ends or inside, divergence, principal value); double and triple integrals in x-y-z, polar, cylindrical and spherical coordinates. Each closed answer is checked against the equation or a numerical value; when there is no closed form it says so and gives the number.
@@ -322,6 +332,12 @@ Python, JavaScript, web pages, C, C++, Java and C#, with files, projects, exampl
 
 `input()` and `prompt()` ask in the output. Where the browser cannot pause a program, it is run again up to that point with the same random numbers, without printing twice. C, C++, Java and C# read from the Input box. The service runs Linux, so for C and C++ the Windows headers `conio.h` and `windows.h` are ours (`OWN` in `js/coderun.js`): keys come from the Input box; screen, colour and `Sleep` calls do nothing. `void main()` is sent as `int main()`.
 
+**Working in it**
+
+- Examples open as a look only. An example becomes a project with its first change; **New** asks for a name.
+- **Format** (`js/codefmt.js`) sets spaces, one statement a line and the indentation. Before the text is replaced, its marks, words, strings and comments are compared with the old text; if one differs, nothing changes. When there is nothing to do, or a Python line has an indentation that fits nothing, it says so.
+- The bar under the editor and the one over the output both say what the program is doing. After a change, the output is marked “from the last run”.
+
 **Safety**
 
 - Python and JavaScript run in a worker inside `<iframe sandbox="allow-scripts">`: no origin, so no storage, cookies, accounts or page. Its own rules (CSP) close the network, except the folder of the Python runtime.
@@ -334,7 +350,7 @@ Python, JavaScript, web pages, C, C++, Java and C#, with files, projects, exampl
 
 Known limit: a web page with an endless loop can hold up the tab in browsers that do not give sandboxed frames their own process. Work is saved before every run.
 
-Files: `js/coderun.js` (languages, requests, replies, limits; no DOM), `js/codebox.js` (the box), `js/codelang.js` (what the editor knows), `js/codedata.js` (examples), `js/code.js` (screen). Tests: `node tests/coding.test.js`, `python3 tests/ui_test.py coding`.
+Files: `js/coderun.js` (languages, requests, replies, limits; no DOM), `js/codebox.js` (the box), `js/codelang.js` (what the editor knows), `js/codefmt.js` (Format), `js/codedata.js` (examples), `js/code.js` (screen). Tests: `node tests/coding.test.js`, `python3 tests/ui_test.py coding`.
 
 ## Developer tools ("Dev" screen)
 

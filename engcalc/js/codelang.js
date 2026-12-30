@@ -152,7 +152,7 @@ function make(D){
   if (D.py){
     X.newIndent = (L, after) => { let i = L.length - 1; while (i > 0 && !L[i].trim()) i--; const B = blankPy(L.join('\n')).split('\n'), st = []; let first = i; for (let k = 0; k <= i; k++) for (let c = 0; c < B[k].length; c++){ if ('([{'.includes(B[k][c])) st.push([k, c]); else if (')]}'.includes(B[k][c])){ const o = st.pop(); if (o && k === i) first = Math.min(first, o[0]); } }
       const own = k => /^\s*/.exec(L[k])[0].replace(/\t/g, '    ').length; if (st.length){ const [k, c] = st[st.length - 1]; return B[k].slice(c + 1).trim() ? c + 1 : /^[)\]}]/.test(after.trim()) ? own(k) : own(k) + 4; } let n = own(first); const t = B[i].trim(); if (/:$/.test(t)) n += 4; else if (/^(return|break|continue|pass|raise)\b/.test(t)) n = Math.max(0, n - 4); if (/^(else|elif|except|finally)\b/.test(after.trim()) && !/:$/.test(t)) n = Math.max(0, n - 4); return n; };
-    X.format = t => { const B = blankPy(t).split('\n'); return t.split('\n').map((l, i) => /\u0001$/.test(B[i]) && !/["']\s*$/.test(l) ? l : l.replace(/^[ \t]+/, m => /^\u0001/.test(B[i]) ? m : m.replace(/\t/g, '    ')).replace(/[ \t]+$/, '')).join('\n').replace(/\n{4,}/g, '\n\n\n'); };
+    X.format = t => formatPy(t); X.why = () => badLine() ? `The spaces at the start of line ${badLine()} match nothing above it. Fix that line, then press Format again` : '';
   } else {
     /* every line that opens brackets moves the next ones in by one step; null = the line goes on from the one above and keeps its own place */
     X.indents = L => { const B = D.blank(L.join('\n')).split('\n'), st = [], out = []; let one = 0;
@@ -163,10 +163,12 @@ function make(D){
         one = st.length <= d0 && (/^(\}\s*)?(else\s+)?(if|for|while|foreach)\b.*\)$/.test(t) || /^(\}\s*)?else$/.test(t)) && !/^\}\s*while/.test(t) ? one + 1 : 0; });
       return out; };
     X.newIndent = (L, after) => KS.newIndent(X, L, after);
-    X.format = t => { const L = t.split('\n'), I = X.indents(L), B = D.blank(t).split('\n'); let d = 0; return L.map((l, i) => { if (/^\u0001/.test(B[i]) && D.js && i && /\u0001$/.test(B[i - 1])) return l; const own = l.length - l.trimStart().length; if (I[i] === null) return l.trim() ? ' '.repeat(Math.max(0, own + d)) + l.trim() : ''; d = I[i] - own; return ' '.repeat(I[i]) + l.trim(); }).join('\n'); };
+    const indent = t => { const L = t.split('\n'), I = X.indents(L), B = D.blank(t).split('\n'); let d = 0; return L.map((l, i) => { if (/^\u0001/.test(B[i]) && D.js && i && /\u0001$/.test(B[i - 1])) return l; const own = l.length - l.trimStart().length; if (I[i] === null) return l.trim() ? ' '.repeat(Math.max(0, own + d)) + l.trim() : ''; d = I[i] - own; return ' '.repeat(I[i]) + l.trim(); }).join('\n'); };
+    X.format = t => formatC(D, X, indent)(t);
   }
   return X;
 }
+const {formatC, formatPy, badLine} = (typeof module === 'object' && module.exports ? require('./codefmt.js') : root.EC.codefmt)(blankPy);
 const py = make({py: 1, kw: PKW, ty: words('int float str bool list dict set tuple complex bytes object Exception ValueError TypeError KeyError IndexError ZeroDivisionError'), lit: PLIT, fn: PB, mod: PMOD, mem: PM, snip: PSN, blank: blankPy, names: namesPy, fresh: /^\s*(?:def|class|global|nonlocal)\s+$|\bas\s+$|^\s*for\s+$/});
 const js = make({js: 1, kw: JKW, ty: words('Array Object String Number Boolean Map Set Date Promise Error RegExp Symbol JSON Math console document window'), lit: JLIT, fn: JB, mod: JM, mem: JMM, snip: JSN, blank: blankJs, names: b => namesC(b, true), fresh: /\b(?:const|let|var|function|class)\s+$/});
 const cpp = make({include: 1, kw: CKW, ty: CTY, lit: CLIT, fn: CB, mod: {}, mem: CMM, snip: CSN, blank: KS.blankCpp, names: b => namesC(b), fresh: /\b(?:struct|class|enum|namespace)\s+$/});
