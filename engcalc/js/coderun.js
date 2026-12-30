@@ -90,8 +90,38 @@ EC_FN void textbackground(int c) { (void)c; }
 #else
 #define EC_WF static inline
 #endif
-typedef unsigned long DWORD; typedef unsigned short WORD; typedef int BOOL; typedef void *HANDLE; typedef unsigned int UINT;
-typedef struct { short X, Y; } COORD;
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+typedef unsigned int DWORD; typedef unsigned short WORD; typedef unsigned char BYTE; typedef int BOOL; typedef void *HANDLE; typedef void *HWND; typedef unsigned int UINT; typedef short SHORT; typedef int LONG; typedef char CHAR; typedef char TCHAR; typedef const char *LPCSTR; typedef const char *LPCTSTR; typedef DWORD *LPDWORD;
+typedef struct { SHORT X, Y; } COORD;
+typedef struct { SHORT Left, Top, Right, Bottom; } SMALL_RECT;
+typedef struct { LONG left, top, right, bottom; } RECT;
+typedef struct { DWORD dwSize; BOOL bVisible; } CONSOLE_CURSOR_INFO;
+typedef struct { COORD dwSize; COORD dwCursorPosition; WORD wAttributes; SMALL_RECT srWindow; COORD dwMaximumWindowSize; } CONSOLE_SCREEN_BUFFER_INFO;
+#define WINAPI
+#define TEXT(s) s
+#define INVALID_HANDLE_VALUE ((HANDLE)-1)
+#define ENABLE_ECHO_INPUT 4
+#define ENABLE_LINE_INPUT 2
+#define ENABLE_PROCESSED_INPUT 1
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 4
+#define SW_HIDE 0
+#define SW_SHOW 5
+#define SW_MAXIMIZE 3
+#define MB_OK 0
+#define VK_BACK 8
+#define VK_TAB 9
+#define VK_RETURN 13
+#define VK_SHIFT 16
+#define VK_CONTROL 17
+#define VK_ESCAPE 27
+#define VK_SPACE 32
+#define VK_LEFT 37
+#define VK_UP 38
+#define VK_RIGHT 39
+#define VK_DOWN 40
 #ifndef TRUE
 #define TRUE 1
 #define FALSE 0
@@ -111,10 +141,32 @@ EC_WF BOOL Beep(DWORD f, DWORD ms) { (void)f; (void)ms; return TRUE; }
 EC_WF HANDLE GetStdHandle(DWORD n) { (void)n; return (HANDLE)0; }
 EC_WF BOOL SetConsoleTextAttribute(HANDLE h, WORD a) { (void)h; (void)a; return TRUE; }
 EC_WF BOOL SetConsoleCursorPosition(HANDLE h, COORD c) { (void)h; (void)c; return TRUE; }
+EC_WF BOOL SetConsoleCursorInfo(HANDLE h, const CONSOLE_CURSOR_INFO *c) { (void)h; (void)c; return TRUE; }
+EC_WF BOOL GetConsoleCursorInfo(HANDLE h, CONSOLE_CURSOR_INFO *c) { (void)h; c->dwSize = 25; c->bVisible = TRUE; return TRUE; }
+EC_WF BOOL GetConsoleScreenBufferInfo(HANDLE h, CONSOLE_SCREEN_BUFFER_INFO *b) { (void)h; memset(b, 0, sizeof *b); b->dwSize.X = b->dwMaximumWindowSize.X = 80; b->dwSize.Y = b->dwMaximumWindowSize.Y = 25; b->wAttributes = 7; b->srWindow.Right = 79; b->srWindow.Bottom = 24; return TRUE; }
+EC_WF BOOL SetConsoleScreenBufferSize(HANDLE h, COORD c) { (void)h; (void)c; return TRUE; }
+EC_WF BOOL SetConsoleWindowInfo(HANDLE h, BOOL a, const SMALL_RECT *r) { (void)h; (void)a; (void)r; return TRUE; }
+EC_WF BOOL FillConsoleOutputCharacter(HANDLE h, char c, DWORD n, COORD p, DWORD *w) { (void)h; (void)c; (void)p; if (w) *w = n; return TRUE; }
+EC_WF BOOL FillConsoleOutputAttribute(HANDLE h, WORD a, DWORD n, COORD p, DWORD *w) { (void)h; (void)a; (void)p; if (w) *w = n; return TRUE; }
+EC_WF BOOL SetConsoleTitle(const char *s) { (void)s; return TRUE; }
+EC_WF BOOL GetConsoleMode(HANDLE h, DWORD *m) { (void)h; *m = 7; return TRUE; }
+EC_WF BOOL SetConsoleMode(HANDLE h, DWORD m) { (void)h; (void)m; return TRUE; }
+EC_WF HWND GetConsoleWindow(void) { return (HWND)0; }
+EC_WF BOOL ShowWindow(HWND w, int n) { (void)w; (void)n; return TRUE; }
+EC_WF BOOL GetWindowRect(HWND w, RECT *r) { (void)w; memset(r, 0, sizeof *r); return TRUE; }
+EC_WF BOOL MoveWindow(HWND w, int x, int y, int a, int b, BOOL c) { (void)w; (void)x; (void)y; (void)a; (void)b; (void)c; return TRUE; }
+EC_WF SHORT GetAsyncKeyState(int k) { (void)k; return 0; }
+EC_WF SHORT GetKeyState(int k) { (void)k; return 0; }
+EC_WF DWORD GetTickCount(void) { return (DWORD)(clock() * 1000.0 / CLOCKS_PER_SEC); }
+EC_WF int MessageBox(HWND w, const char *t, const char *c, UINT n) { (void)w; (void)n; printf("[%s] %s\\n", c ? c : "", t ? t : ""); return 1; }
+EC_WF void ExitProcess(UINT n) { exit((int)n); }
+#define FillConsoleOutputCharacterA FillConsoleOutputCharacter
+#define SetConsoleTitleA SetConsoleTitle
+#define MessageBoxA MessageBox
 EC_WF BOOL SetConsoleOutputCP(UINT n) { (void)n; return TRUE; }
 EC_WF BOOL SetConsoleCP(UINT n) { (void)n; return TRUE; }
 #endif
-`};
+`, 'stdafx.h': '#include <stdio.h>\n', 'pch.h': '#include <stdio.h>\n'};
 /* the headers of OWN a program includes, written as it writes them, without those it has a file for */
 function own(files){
   const out = {}; for (const t of Object.values(files)) for (const m of String(t).matchAll(/^[ \t]*#[ \t]*include[ \t]*[<"]([\w.]+)[>"]/gm)){ const k = m[1].toLowerCase(); if (Object.prototype.hasOwnProperty.call(OWN, k) && files[m[1]] === undefined) out[m[1]] = OWN[k]; }
@@ -123,13 +175,15 @@ function own(files){
 function request(p, stdin){
   const L = LANGS[p.lang]; if (!L || L.where !== 'cloud') throw new Error('This language runs on the device'); const F = p.files; let source, map, shift = 0, files = [], args = L.args;
   if (p.lang === 'c' || p.lang === 'cpp'){
-    source = F[L.main].replace(/\r\n?/g, '\n'); if (!/\n$/.test(source)) source += '\n'; map = [{file: L.main, from: 1}]; const more = Object.keys(F).filter(n => n !== L.main).sort();
+    source = F[L.main].replace(/\r\n?/g, '\n'); if (!/\n$/.test(source)) source += '\n'; map = [{file: L.main, from: 1}];
+    /* void main(), which Visual C++ takes: "int " is as long, so places stay; -fpermissive lets it end with return; */
+    source = source.replace(/^([ \t]*)void(?=\s+main\s*\()/m, (m, a) => { args += p.lang === 'cpp' ? ' -fpermissive' : ' -fpermissive -Wno-return-type'; return a + 'int '; }); const more = Object.keys(F).filter(n => n !== L.main).sort();
     files = more.map(n => ({filename: n, contents: F[n]})); more.filter(n => ext(n) === p.lang).forEach(n => { source += `#include "${n}"\n`; });
   } else ({source, map, shift} = join(p.lang, F, L.main));
   const size = source.length + files.reduce((s, f) => s + f.contents.length, 0); if (size > LIMIT.send) throw new Error(`The program is too long to send: ${Math.round(size / 1000)} KB. The limit is ${LIMIT.send / 1000} KB`);
   const inp = String(stdin || ''); if (inp.length > LIMIT.input) throw new Error(`The input is too long. The limit is ${LIMIT.input / 1000} KB`);
   if (L.ed === 'cpp'){ const add = Object.entries(own(F)); if (add.length){ files = files.concat(add.map(([filename, contents]) => ({filename, contents}))); args += ' -I.'; } }
-  return {map, shift, urls: L.ids.map(i => `${HOST}/api/compiler/${i}/compile`), body: {source, options: {userArguments: args, executeParameters: {args: [], stdin: inp && !/\n$/.test(inp) ? inp + '\n' : inp}, compilerOptions: {executorRequest: true, skipAsm: true}, filters: {execute: true}, tools: [], libraries: []}, files, allowStoreCodeDebug: false}};
+  return {map, shift, vmain: args.includes('-fpermissive'), urls: L.ids.map(i => `${HOST}/api/compiler/${i}/compile`), body: {source, options: {userArguments: args, executeParameters: {args: [], stdin: inp && !/\n$/.test(inp) ? inp + '\n' : inp}, compilerOptions: {executorRequest: true, skipAsm: true}, filters: {execute: true}, tools: [], libraries: []}, files, allowStoreCodeDebug: false}};
 }
 
 /* ---------- the reply ---------- */
@@ -147,7 +201,7 @@ function places(s){
   return out;
 }
 function answer(j, q){
-  if (!j || typeof j !== 'object') throw new Error('The compiler service sent an answer that cannot be read'); const b = j.buildResult || {}, build = rename([text(b.stderr), text(b.stdout)].filter(x => x.trim()).join('\n'), q), ran = j.didExecute === true, list = places(build);
+  if (!j || typeof j !== 'object') throw new Error('The compiler service sent an answer that cannot be read'); const b = j.buildResult || {}, build = rename([text(b.stderr), text(b.stdout)].filter(x => x.trim()).join('\n'), q), ran = j.didExecute === true, list = places(build).filter(e => !(q.vmain && e.warn && /return.*no value/.test(e.msg)));
   if (q.shift) list.forEach(e => { if (e.file === q.map[0].file && e.line === 1 && e.col > q.shift) e.col -= q.shift; });
   let err = ran ? rename(text(j.stderr), q) : ''; const timed = j.timedOut === true || /Killed - (?:execution timed out|processing time exceeded)/.test(err); if (timed) err = err.replace(/^.*(?:Killed - |Program terminated with signal).*$/gm, '');
   err = err.replace(/^Program terminated with signal:? ?(SIG\w+)?.*$/gm, (m, s) => s === 'SIGSEGV' ? 'The program crashed: it used memory that is not its own (segmentation fault).' : s === 'SIGFPE' ? 'The program crashed: a whole number was divided by zero.' : s === 'SIGABRT' ? 'The program stopped itself (abort).' : 'The program was stopped by the service.');
