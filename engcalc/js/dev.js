@@ -373,16 +373,16 @@ v.querySelector('.tabs').addEventListener('click', e => {
    ====================================================================== */
 const box = document.createElement('div');
 box.className = 'clib'; box.id = 'codebox'; box.hidden = true;
-box.innerHTML = `<div class="clw cvw" role="dialog" aria-modal="true" aria-labelledby="cvt"><div class="clh"><b id="cvt"></b><span class="mut" id="cvn"></span><span style="flex:1"></span><button class="btn sm" id="cvcopy">Copy</button><button class="btn sm" id="cvdl">Download</button><button class="btn sm" id="cvx" aria-label="Close">✕</button></div>
+box.innerHTML = `<div class="clw cvw" role="dialog" aria-modal="true" aria-labelledby="cvt"><div class="clh"><b id="cvt"></b><span class="mut" id="cvn"></span><span style="flex:1"></span><button class="btn sm" id="cvcopy">Copy</button><button class="btn sm" id="cvdl">Download</button><button class="btn sm" id="cvrun" hidden>Open in Coding</button><button class="btn sm" id="cvx" aria-label="Close">✕</button></div>
  <div class="tabs" id="cvtabs" role="tablist"></div><div class="row cvopt" id="cvopt"></div><pre class="code cvpre" id="cvpre" tabindex="0"></pre></div>`;
 document.body.appendChild(box);
-let spec = null, lang = null, opts = {}, opener = null;
+let spec = null, lang = null, opts = {}, opener = null; const RUNS = {python: ['python', 'main.py'], javascript: ['js', 'main.js']};
 function paint(){
   $('#cvtabs').innerHTML = spec.langs.map(l => `<button role="tab" data-l="${l.key}" aria-selected="${l.key === lang}">${esc(l.label)}</button>`).join('');
   $('#cvopt').innerHTML = (spec.options || []).map(o => `<span class="mut">${esc(o.label)}</span>${o.values.map(([k, l]) => `<button class="btn sm" data-o="${o.key}" data-v="${esc(k)}" aria-pressed="${String(opts[o.key]) === String(k)}">${esc(l)}</button>`).join('')}`).join('<span style="width:12px"></span>');
   $('#cvopt').hidden = !(spec.options || []).length;
   let text; try{ text = spec.render(lang, opts); }catch(e){ text = '// ' + e.message; }
-  $('#cvpre').textContent = text;
+  $('#cvpre').textContent = text; $('#cvrun').hidden = !RUNS[lang];
 }
 EC.codeView = s => {
   spec = s; opener = document.activeElement;
@@ -398,6 +398,7 @@ $('#cvtabs').addEventListener('click', e => { const b = e.target.closest('[data-
 $('#cvopt').addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (b){ opts[b.dataset.o] = b.dataset.v; remember(); paint(); } });
 $('#cvcopy').addEventListener('click', e => copy($('#cvpre').textContent, e.currentTarget));
 $('#cvdl').addEventListener('click', () => { const l = spec.langs.find(x => x.key === lang); download(l.file, $('#cvpre').textContent); });
+$('#cvrun').addEventListener('click', () => { const t = $('#cvpre').textContent, n = spec.title; opener = null; close(); EC.coding.open(RUNS[lang][0], n, {[RUNS[lang][1]]: t}); });
 $('#cvx').addEventListener('click', close);
 box.addEventListener('click', e => { if (e.target === box) close(); });
 document.addEventListener('keydown', e => {

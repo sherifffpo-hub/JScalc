@@ -24,7 +24,7 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAPS = ['hub', 'study']
 STUDY = ['home', 'tasks', 'courses', 'calendar', 'focus', 'stats', 'room', 'projects', 'me']
-ENG = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'practice', 'calculus', 'linalg', 'mech', 'materials', 'ecalc', 'mecha', 'tools', 'dev', 'lab', 'sim', 'robo', 'plc', 'db']
+ENG = ['calc', 'graph', 'solve', 'circuit', 'elec', 'notes', 'practice', 'calculus', 'linalg', 'mech', 'materials', 'ecalc', 'mecha', 'tools', 'dev', 'lab', 'sim', 'robo', 'plc', 'db', 'code']
 APPS = MAPS + STUDY + ENG
 TITLES = {'home': 'Home', 'tasks': 'Tasks', 'courses': 'Courses', 'focus': 'Focus', 'stats': 'Stats',
           'room': 'Study room', 'projects': 'Projects', 'hub': 'Calculator & tools', 'study': 'Study life', 'calendar': 'Calendar', 'me': 'Me',
@@ -32,7 +32,7 @@ TITLES = {'home': 'Home', 'tasks': 'Tasks', 'courses': 'Courses', 'focus': 'Focu
           'circuit': 'Logic Circuit Simulator', 'elec': 'Electric Circuit Solver',
           'notes': 'Notes', 'mech': 'Machine Design', 'practice': 'Practice', 'linalg': 'Linear Algebra', 'calculus': 'Calculus', 'materials': 'Engineering Materials', 'ecalc': 'Electrical Calculators', 'mecha': 'Mechatronics', 'tools': 'Engineering Tools',
           'dev': 'Developer Tools', 'lab': 'Lab (MATLAB-style)', 'sim': 'Arduino Simulator',
-          'robo': 'Mobile Robots', 'plc': 'PLC & Process Control', 'db': 'Database'}
+          'robo': 'Mobile Robots', 'plc': 'PLC & Process Control', 'db': 'Database', 'code': 'Coding'}
 
 passed, failed = 0, []
 PHONE = {}
@@ -1513,6 +1513,56 @@ def paper(browser, base):
     go(pg, 'me'); check('backup phone: fits', pg.evaluate("document.querySelector('#bkc').scrollWidth <= document.querySelector('#bkc').clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth")); c.close()
 
 
+def coding(browser, base):
+    """The Coding screen: programs run, stay in their box, and the compiler service is used as agreed (answered here by a stand-in)"""
+    c, pg, errs, bad = open_page(browser, base, viewport={'width': 1280, 'height': 820}); sent = []
+    pg.route('https://cdn.jsdelivr.net/**', lambda r: r.abort())
+    ok = '{"code":0,"didExecute":true,"timedOut":false,"truncated":false,"stdout":[{"text":"<img src=x onerror=window.PWN=1>"},{"text":"done"}],"stderr":[],"buildResult":{"code":0,"stdout":[],"stderr":[]}}'
+    no = '{"code":-1,"didExecute":false,"stdout":[],"stderr":[{"text":"Build failed"}],"buildResult":{"code":1,"stdout":[],"stderr":[{"text":"<source>:2:10: error: \'y\' was not declared in this scope"}]}}'
+    def god(r): sent.append(r.request); r.fulfill(status=200, content_type='application/json', headers={'access-control-allow-origin': '*'}, body=no if 'broken' in (r.request.post_data or '') else ok)
+    pg.route('https://godbolt.org/**', god)
+    go(pg, 'code'); out = lambda: pg.evaluate("document.querySelector('#cdo').textContent")
+    idle = "!document.querySelector('#cdrun').disabled || !document.querySelector('#cdask').hidden"
+    def run(lang, files, *answers):
+        pg.evaluate("([l, f]) => EC.coding.open(l, 't', f)", [lang, files]); pg.click('#cdrun')
+        for a in answers: pg.wait_for_function("!document.querySelector('#cdask').hidden"); pg.fill('#cdans', a); pg.keyboard.press('Enter')
+        pg.wait_for_function(idle); pg.wait_for_timeout(150); return out()
+    check('coding: seven languages, and SQL, MATLAB and Arduino next to them', pg.locator('#cdt [data-l]').count() == 7 and pg.locator('#cdt [data-go]').count() == 3)
+    r = run('js', {'main.js': 'const a = prompt("A?");\nconst b = prompt("B?");\nconsole.log(require("./add.js")(+a, +b));', 'add.js': 'module.exports = (a, b) => a + b;'}, '4', '5')
+    check('coding: input, two files, nothing printed twice', r.startswith('A? 4\nB? 5\n9\nFinished'), r)
+    r = run('js', {'main.js': 'function f(x) {\n  return x.y.z;\n}\nf({});'}); check('coding: an error names its line', 'TypeError' in r and 'main.js:2' in r, r)
+    pg.click('.cdgo >> nth=0'); check('coding: a tap on it goes to the line', pg.evaluate("document.querySelector('#cdhosts .dbed:not([hidden])').line") == 2); check('coding: the line is marked in the editor', '1 error' in pg.inner_text('#cdstat'), pg.inner_text('#cdstat'))
+    r = run('js', {'main.js': 'const a = 1;\nconst b = ;\n'}); check('coding: a syntax error is placed too', 'SyntaxError' in r and 'main.js:2' in r, r)
+    # the box
+    r = run('js', {'main.js': 'const T = {storage: () => localStorage.length, cookie: () => document.cookie, page: () => parent.EC, top: () => top.EC, db: () => indexedDB.open("x"), talk: () => postMessage("x")};\nfor (const k in T) try { T[k](); console.log("OPEN", k); } catch (e) { console.log("shut", k); }\nfor (const u of ["https://example.com/", "https://godbolt.org/api/languages", "' + base + 'index.html"]) try { await fetch(u); console.log("OPEN", u); } catch (e) { console.log("shut net"); }'})
+    check('coding: no storage, cookies, page, database or network inside', 'OPEN' not in r and r.count('shut') == 9, r); check('coding: the program sent nothing out', not sent)
+    r = run('js', {'main.js': 'console.log("<img src=x onerror=window.PWN=1>"); console.error("<b>x</b> main.js:1");'}); check('coding: output is text, never markup', '<img src=x' in r and '<b>x</b>' in r and not pg.evaluate("window.PWN || document.querySelectorAll('#cdo img').length"), r)
+    r = run('js', {'main.js': 'while (true) console.log("again and again");'}); check('coding: a flood of output is stopped', 'printed too much' in r and len(r) < 260000, r[-200:])
+    pg.evaluate("EC.coding.open('js', 'loop', {'main.js': 'console.log(1); while (true) {}'})"); pg.click('#cdrun'); pg.wait_for_function("/1/.test(document.querySelector('#cdo').textContent)"); check('coding: the page lives while a loop runs', pg.evaluate('1 + 1') == 2); pg.click('#cdstop'); pg.wait_for_function(idle); check('coding: Stop ends an endless loop', 'Stopped.' in out(), out())
+    # web page
+    pg.evaluate("EC.coding.open('web', 'w', {'index.html': '<!doctype html><body><p id=p>x</p><script src=\"script.js\"></script>', 'style.css': '', 'script.js': 'document.getElementById(\"p\").textContent = \"ran\";\\nfor (const f of [() => localStorage.x, () => parent.EC, () => document.cookie, () => { top.location = \"https://example.com\"; }]) try { f(); console.log(\"OPEN\"); } catch (e) { console.log(\"shut\"); }\\nfoo.bar();'})"); pg.click('#cdrun')
+    pg.wait_for_function("/foo is not defined/.test(document.querySelector('#cdo').textContent)"); r = out(); check('coding: a page is shown', pg.frame_locator('#cdpage iframe').locator('#p').inner_text() == 'ran'); check('coding: a page is shut in as well', r.count('shut') == 4 and 'OPEN' not in r, r); check('coding: an error in a page names file and line', 'script.js:3' in r, r)
+    check('coding: frames are sandboxed without an origin', pg.evaluate("[...document.querySelectorAll('iframe')].filter(f => f.srcdoc).every(f => f.getAttribute('sandbox') === 'allow-scripts')"))
+    # compiler service: asks once, warns about keys, limits, shows places
+    CPP = {'main.cpp': '#include <iostream>\nint main() { std::cout << 1; }\n'}
+    pg.evaluate("f => EC.coding.open('cpp', 'c', f)", CPP); pg.click('#cdrun'); pg.wait_for_selector('.cdsure'); check('coding: asks before a program leaves the device', not sent and 'godbolt.org' in pg.inner_text('.cdsure')); pg.click('.cdsure [data-n]'); pg.wait_for_timeout(150); check('coding: Cancel sends nothing', not sent)
+    pg.click('#cdrun'); pg.click('.cdsure [data-y]'); pg.wait_for_function("/done/.test(document.querySelector('#cdo').textContent)"); h = sent[0].headers; check('coding: sent once, without cookies or an account', len(sent) == 1 and not any(k in h for k in ('cookie', 'authorization', 'referer', 'apikey')), str(h)); check('coding: the answer is text too', not pg.evaluate("window.PWN || document.querySelectorAll('#cdo img').length"))
+    pg.click('#cdrun'); pg.wait_for_timeout(150); check('coding: a pause between runs', 'Wait' in out() and len(sent) == 1, out()); pg.evaluate("EC.coderun.LIMIT.gap = 0")
+    pg.evaluate("EC.coding.open('cpp', 'k', {'main.cpp': 'const char* password = \"hunter2hunter2\";\\nint main() {}'})"); pg.click('#cdrun'); pg.wait_for_selector('.cdsure'); check('coding: warns about a password', 'main.cpp:1' in pg.inner_text('.cdsure')); pg.keyboard.press('Escape'); check('coding: the password was not sent', len(sent) == 1)
+    r = run('cpp', {'main.cpp': 'int main() { // broken\n  return y;\n}\n'}); check('coding: compiler errors are placed', 'main.cpp:2:10' in r and 'did not compile' in r and '1 error' in pg.inner_text('#cdstat'), r)
+    # projects and files
+    pg.click('#cdt [data-l="python"]'); pg.click('#cdfs .lnew'); pg.keyboard.type('../evil<b>.py'); pg.keyboard.press('Enter'); check('coding: a bad file name is refused', pg.evaluate("Object.keys(EC.coding.project.files).join()") == 'main.py')
+    pg.fill('.cdnm input', 'part'); pg.keyboard.press('Enter'); check('coding: a new file gets its ending', pg.evaluate("EC.coding.project.open") == 'part.py'); pg.click('#cdfs [data-del="part.py"]'); pg.click('#toast button'); check('coding: a deleted file comes back with Undo', pg.evaluate("'part.py' in EC.coding.project.files"))
+    pg.click('#cdnew'); pg.wait_for_selector('#cdhosts .cm-content'); pg.click('#cdhosts .dbed:not([hidden]) .cm-content'); pg.keyboard.press('Control+a'); pg.keyboard.type('import math\nx = math.sq'); pg.wait_for_selector('.cm-tooltip-autocomplete'); check('coding: suggestions know the library', 'sqrt' in pg.inner_text('.cm-tooltip-autocomplete')); pg.wait_for_timeout(200); pg.keyboard.press('Tab'); pg.keyboard.type('2'); pg.wait_for_timeout(500)
+    check('coding: a suggestion is taken with Tab', pg.evaluate("EC.coding.project.files['main.py']") == 'import math\nx = math.sqrt(2)', pg.evaluate("EC.coding.project.files['main.py']"))
+    pg.evaluate("(() => { const s = JSON.parse(localStorage.getItem('ec.code')); s.P.push({id: '<img>', lang: 'constructor', files: {}}, {id: 'zzzz1', lang: 'python', name: '<img src=x onerror=window.PWN=1>', files: {'main.py': 'print(1)', '../x.py': 'bad', '<b>.py': 'bad'}, at: 9e15}); s.last = {python: 'zzzz1'}; addEventListener('pagehide', () => localStorage.setItem('ec.code', JSON.stringify(s))); })()"); pg.reload(); pg.wait_for_function("window.EC && EC.coding && EC.coding.project"); pg.click('#cdlist'); pg.wait_for_timeout(200)
+    check('coding: work is kept, and a tampered store is cleaned', pg.evaluate("EC.coding.state.P.some(p => p.files['part.py'] !== undefined) && EC.coding.project.id === 'zzzz1' && Object.keys(EC.coding.project.files).join() === 'main.py' && EC.coding.state.P.every(p => p.lang !== 'constructor') && !window.PWN && !document.querySelector('#cdbox img')"))
+    pg.click('#cdrun'); pg.wait_for_function(idle, timeout=20000); check('coding: Python without internet says so', 'could not be loaded' in out(), out())
+    check('coding: the page has rules against foreign scripts', "object-src 'none'" in pg.evaluate("document.querySelector('meta[http-equiv=Content-Security-Policy]').content"))
+    e2 = [e for e in errs if 'foo is not defined' not in e and 'ERR_FAILED' not in e and 'Content Security Policy' not in e and 'sandbox' not in e.lower() and 'initiate navigation' not in e and '<img' not in e and 'x:0' not in e]; check('coding: no page errors', not e2, str(e2[:3])); c.close()
+    c, pg, errs, bad = open_page(browser, base, **{k: v for k, v in PHONE.items()}); go(pg, 'code'); pg.click('#cdt [data-l="js"]'); check('coding phone: fits', pg.evaluate("document.documentElement.scrollWidth <= innerWidth")); c.close()
+
+
 def main():
     base = os.environ.get('BASE_URL')
     httpd = None
@@ -1523,7 +1573,7 @@ def main():
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         PHONE.update(p.devices['iPhone 13'])
-        parts = {'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'paper': lambda: paper(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
+        parts = {'coding': lambda: coding(b, base), 'desktop': lambda: desktop(b, base), 'bench': lambda: bench(b, base), 'logic': lambda: logic(b, base), 'wiring': lambda: wiring(b, base), 'paper': lambda: paper(b, base), 'screens': lambda: screens(b, base), 'db': lambda: database(b, base), 'sheets': lambda: sheets(b, base), 'study': lambda: (study(b, base), timetable(b, base)),
                  'phones': lambda: [phone(b, base, {'name': dev, 'ctx': dict(p.devices[dev])}) for dev in ('iPhone 13', 'Pixel 7', 'iPhone SE', 'iPhone 13 landscape')]}
         for part in sys.argv[1:] or parts:   # a phone name runs that phone only, e.g.  ui_test.py 'Pixel 7'
             parts[part]() if part in parts else phone(b, base, {'name': part, 'ctx': dict(p.devices[part])})

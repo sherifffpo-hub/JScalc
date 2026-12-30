@@ -309,6 +309,33 @@ A form you did not edit follows the newest one. A form you edited is replaced on
 
 Code: `js/dbcore.js` (models, SQL reader, conversions, layout, normalization), `js/dbrun.js` (running SQL, algebra), `js/dbdata.js` (examples), `js/sqlsense.js` (suggestions, help, formatting), `js/codeedit.js` (editor on CodeMirror), `js/db.js` (screen).
 
+## Coding ("Coding" screen)
+
+Python, JavaScript, web pages, C, C++, Java and C#, with files, projects, examples, suggestions, live errors and formatting in the same editor as the Database screen. SQL, MATLAB and Arduino are one tap away in the same row.
+
+| Language | Runs | How |
+|---|---|---|
+| Python (numpy, scipy, sympy, pandas, matplotlib) | on the device | Pyodide 0.29.4, fetched from jsDelivr the first time, nothing in the repo |
+| JavaScript | on the device | a worker |
+| Web (HTML, CSS, JS) | on the device | a sandboxed frame with its console |
+| C, C++, Java, C# | on godbolt.org | the public Compiler Explorer API; no server or key of ours |
+
+`input()` and `prompt()` ask in the output. Where the browser cannot pause a program, it is run again up to that point with the same random numbers, without printing twice. C, C++, Java and C# read from the Input box.
+
+**Safety**
+
+- Python and JavaScript run in a worker inside `<iframe sandbox="allow-scripts">`: no origin, so no storage, cookies, accounts or page. Its own rules (CSP) close the network, except the folder of the Python runtime.
+- Web pages run in a second frame like it, with no network, forms, pop-ups or way to move the page.
+- Output is always written as text. Messages from the frames are checked by source, type and length.
+- Stop ends any loop; a program also ends after 120 seconds or 200 000 characters.
+- A program goes to godbolt.org only after the user agreed once, without cookies, account or referrer. Lines that look like keys or passwords bring a warning first. There is a pause between runs and a limit of 12 a minute, and a limit on size both ways.
+- File names, stored projects and backups are rebuilt field by field when they are read.
+- `index.html` sets a Content-Security-Policy for the whole site (from a script, so loading stays fast): scripts, connections and frames only from the places it uses. **A new outside service must be added there.**
+
+Known limit: a web page with an endless loop can hold up the tab in browsers that do not give sandboxed frames their own process. Work is saved before every run.
+
+Files: `js/coderun.js` (languages, requests, replies, limits; no DOM), `js/codebox.js` (the box), `js/codelang.js` (what the editor knows), `js/codedata.js` (examples), `js/code.js` (screen). Tests: `node tests/coding.test.js`, `python3 tests/ui_test.py coding`.
+
 ## Developer tools ("Dev" screen)
 
 - **Programmer calculator:** 8/16/32/64-bit, signed or unsigned, C operator precedence (`~ ! ** * / % + - << >> >>> & ^ |`), `0x`, `0b`, `0o` and `'A'` literals, and `rol`, `ror`, `popcnt`, `clz`, `ctz`, `bswap`, `rev`, `parity`, `bit`, `set`, `clr`, `tog`. Results in hex, decimal (signed and unsigned), octal, binary, bytes in both byte orders and ASCII. A bit grid you can tap to flip bits, plus warnings when a literal is too wide or the arithmetic overflows.

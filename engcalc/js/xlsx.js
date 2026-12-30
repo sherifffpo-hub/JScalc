@@ -22,5 +22,5 @@ function parts(sheets){
     ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, `${X}<worksheet xmlns="${M}"><cols><col min="1" max="${Math.max(1, s.rows[0].length)}" width="16" customWidth="1"/></cols><sheetData>${s.rows.map((r, k) => `<row r="${k + 1}">${r.map((v, c) => cell(v, k, c)).join('')}</row>`).join('')}</sheetData></worksheet>`])]; }
 const make = sheets => zip(parts(sheets));
 if (typeof module !== 'undefined' && module.exports) module.exports = {make};
-else root.EC.xlsx = sheets => new Blob(make(sheets), {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+else root.EC.zip = zip, root.EC.xlsx = sheets => new Blob(make(sheets), {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 })(typeof window !== 'undefined' ? window : globalThis);
