@@ -320,7 +320,7 @@ Python, JavaScript, web pages, C, C++, Java and C#, with files, projects, exampl
 | Web (HTML, CSS, JS) | on the device | a sandboxed frame with its console |
 | C, C++, Java, C# | on godbolt.org | the public Compiler Explorer API; no server or key of ours |
 
-`input()` and `prompt()` ask in the output. Where the browser cannot pause a program, it is run again up to that point with the same random numbers, without printing twice. C, C++, Java and C# read from the Input box.
+`input()` and `prompt()` ask in the output. Where the browser cannot pause a program, it is run again up to that point with the same random numbers, without printing twice. C, C++, Java and C# read from the Input box. The service runs Linux, so for C and C++ the Windows headers `conio.h` and `windows.h` are ours (`OWN` in `js/coderun.js`): keys come from the Input box; screen, colour and `Sleep` calls do nothing.
 
 **Safety**
 

@@ -52,15 +52,84 @@ function join(lang, files, main){
     if (!/\n$/.test(t)) t += '\n'; map.push({file: n, from: line}); line += t.split('\n').length - 1; out += t; });
   return {source: (up.length ? [...new Set(up)].join(' ') + ' ' : '') + out, map, shift: up.length ? [...new Set(up)].join(' ').length + 1 : 0};
 }
+/* Headers that only exist on Windows, which the service (Linux) does not have. Ours are sent along when a program asks for them.
+   Keys come from the Input box; the screen, colours and Sleep do nothing, because the output is shown when the program has ended. */
+const OWN = {
+  'conio.h': `#ifndef EC_CONIO
+#define EC_CONIO
+#include <stdio.h>
+#include <stdlib.h>
+#ifdef __cplusplus
+#define EC_FN inline
+#else
+#define EC_FN static inline
+#endif
+EC_FN void ec_nokey(void) { static int n = 0; if (++n > 1000) { fflush(stdout); fputs("The program waits for a key, but the Input box has no more.\\n", stderr); exit(1); } }
+/* the line end left by the last cin or scanf is not a key; an empty line is Enter (13) */
+EC_FN int getch(void) { int c = getchar(); if (c == '\\n') { c = getchar(); if (c == '\\n') return 13; } if (c == EOF) ec_nokey(); return c; }
+EC_FN int getche(void) { int c = getch(); if (c != EOF) putchar(c == 13 ? '\\n' : c); return c; }
+EC_FN int kbhit(void) { int c = getchar(); if (c == EOF) { ec_nokey(); return 0; } ungetc(c, stdin); return 1; }
+EC_FN int putch(int c) { return putchar(c); }
+EC_FN int cputs(const char *s) { return fputs(s, stdout); }
+EC_FN void clrscr(void) {}
+EC_FN void clreol(void) {}
+EC_FN void gotoxy(int x, int y) { (void)x; (void)y; }
+EC_FN void textcolor(int c) { (void)c; }
+EC_FN void textbackground(int c) { (void)c; }
+#define _getch getch
+#define _getche getche
+#define _kbhit kbhit
+#define _putch putch
+#define _cputs cputs
+#endif
+`,
+  'windows.h': `#ifndef EC_WINDOWS
+#define EC_WINDOWS
+#ifdef __cplusplus
+#define EC_WF inline
+#else
+#define EC_WF static inline
+#endif
+typedef unsigned long DWORD; typedef unsigned short WORD; typedef int BOOL; typedef void *HANDLE; typedef unsigned int UINT;
+typedef struct { short X, Y; } COORD;
+#ifndef TRUE
+#define TRUE 1
+#define FALSE 0
+#endif
+#define STD_INPUT_HANDLE ((DWORD)-10)
+#define STD_OUTPUT_HANDLE ((DWORD)-11)
+#define FOREGROUND_BLUE 1
+#define FOREGROUND_GREEN 2
+#define FOREGROUND_RED 4
+#define FOREGROUND_INTENSITY 8
+#define BACKGROUND_BLUE 16
+#define BACKGROUND_GREEN 32
+#define BACKGROUND_RED 64
+#define BACKGROUND_INTENSITY 128
+EC_WF void Sleep(DWORD ms) { (void)ms; }
+EC_WF BOOL Beep(DWORD f, DWORD ms) { (void)f; (void)ms; return TRUE; }
+EC_WF HANDLE GetStdHandle(DWORD n) { (void)n; return (HANDLE)0; }
+EC_WF BOOL SetConsoleTextAttribute(HANDLE h, WORD a) { (void)h; (void)a; return TRUE; }
+EC_WF BOOL SetConsoleCursorPosition(HANDLE h, COORD c) { (void)h; (void)c; return TRUE; }
+EC_WF BOOL SetConsoleOutputCP(UINT n) { (void)n; return TRUE; }
+EC_WF BOOL SetConsoleCP(UINT n) { (void)n; return TRUE; }
+#endif
+`};
+/* the headers of OWN a program includes, written as it writes them, without those it has a file for */
+function own(files){
+  const out = {}; for (const t of Object.values(files)) for (const m of String(t).matchAll(/^[ \t]*#[ \t]*include[ \t]*[<"]([\w.]+)[>"]/gm)){ const k = m[1].toLowerCase(); if (Object.prototype.hasOwnProperty.call(OWN, k) && files[m[1]] === undefined) out[m[1]] = OWN[k]; }
+  return out;
+}
 function request(p, stdin){
-  const L = LANGS[p.lang]; if (!L || L.where !== 'cloud') throw new Error('This language runs on the device'); const F = p.files; let source, map, shift = 0, files = [];
+  const L = LANGS[p.lang]; if (!L || L.where !== 'cloud') throw new Error('This language runs on the device'); const F = p.files; let source, map, shift = 0, files = [], args = L.args;
   if (p.lang === 'c' || p.lang === 'cpp'){
     source = F[L.main].replace(/\r\n?/g, '\n'); if (!/\n$/.test(source)) source += '\n'; map = [{file: L.main, from: 1}]; const more = Object.keys(F).filter(n => n !== L.main).sort();
     files = more.map(n => ({filename: n, contents: F[n]})); more.filter(n => ext(n) === p.lang).forEach(n => { source += `#include "${n}"\n`; });
   } else ({source, map, shift} = join(p.lang, F, L.main));
   const size = source.length + files.reduce((s, f) => s + f.contents.length, 0); if (size > LIMIT.send) throw new Error(`The program is too long to send: ${Math.round(size / 1000)} KB. The limit is ${LIMIT.send / 1000} KB`);
   const inp = String(stdin || ''); if (inp.length > LIMIT.input) throw new Error(`The input is too long. The limit is ${LIMIT.input / 1000} KB`);
-  return {map, shift, urls: L.ids.map(i => `${HOST}/api/compiler/${i}/compile`), body: {source, options: {userArguments: L.args, executeParameters: {args: [], stdin: inp && !/\n$/.test(inp) ? inp + '\n' : inp}, compilerOptions: {executorRequest: true, skipAsm: true}, filters: {execute: true}, tools: [], libraries: []}, files, allowStoreCodeDebug: false}};
+  if (L.ed === 'cpp'){ const add = Object.entries(own(F)); if (add.length){ files = files.concat(add.map(([filename, contents]) => ({filename, contents}))); args += ' -I.'; } }
+  return {map, shift, urls: L.ids.map(i => `${HOST}/api/compiler/${i}/compile`), body: {source, options: {userArguments: args, executeParameters: {args: [], stdin: inp && !/\n$/.test(inp) ? inp + '\n' : inp}, compilerOptions: {executorRequest: true, skipAsm: true}, filters: {execute: true}, tools: [], libraries: []}, files, allowStoreCodeDebug: false}};
 }
 
 /* ---------- the reply ---------- */
@@ -91,7 +160,7 @@ const SECRET = [[/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/, 'an AWS key'], [/\bgh[pousr]_[
 function secrets(files){ const out = []; for (const [n, t] of Object.entries(files)) String(t).split('\n').forEach((l, i) => { const h = SECRET.find(s => s[0].test(l)); if (h && out.length < 5) out.push(`${n}:${i + 1} looks like ${h[1]}`); }); return out; }
 /* one run at a time, a pause between runs and a limit a minute: 0 = go, otherwise the seconds to wait */
 function gate(times, now){ const T = times.filter(t => now - t < 60000 && t <= now), last = T[T.length - 1]; if (last !== undefined && now - last < LIMIT.gap) return Math.ceil((LIMIT.gap - (now - last)) / 1000); return T.length >= LIMIT.perMinute ? Math.ceil((60000 - (now - T[T.length - LIMIT.perMinute])) / 1000) : 0; }
-const READS = {c: /\b(?:scanf|getchar|fgets|gets|getline)\s*\(/, cpp: /\bcin\b|\b(?:scanf|getchar|fgets)\s*\(/, java: /System\.in\b/, cs: /Console\.Read/};
+const READS = {c: /\b(?:scanf|getchar|fgets|gets|getline)\s*\(|[=(]\s*_?getche?\s*\(/, cpp: /\bcin\b|[=(]\s*_?getche?\s*\(|\b(?:scanf|getchar|fgets)\s*\(/, java: /System\.in\b/, cs: /Console\.Read/};
 const readsInput = p => !!READS[p.lang] && Object.values(p.files).some(t => READS[p.lang].test(t.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')));
 
 /* ---------- a web project as one page ---------- */
