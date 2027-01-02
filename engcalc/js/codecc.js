@@ -90,6 +90,14 @@ EC_FN char *strupr(char *s) { for (char *p = s; *p; p++) if (*p >= 'a' && *p <= 
 EC_FN char *strlwr(char *s) { for (char *p = s; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32; return s; }
 EC_FN int ec_fopen_s(FILE **f, const char *n, const char *m) { *f = fopen(n, m); return *f ? 0 : 2; }
 #define fopen_s ec_fopen_s
+/* cin >> p for a char *p: C++20 took it away, courses and Visual C++ still use it */
+#if defined(__cplusplus) && defined(EC_CHARP)
+#include <istream>
+#include <type_traits>
+namespace std { template <class C, class = enable_if_t<is_same_v<remove_cv_t<remove_reference_t<C>>, char *>>> istream &operator>>(istream &in, C &&p) {
+  istream::sentry ok(in); if (!ok) return in; streamsize w = in.width(), n = 0; for (; w <= 0 || n < w - 1; n++) { int c = in.rdbuf()->sgetc(); if (c == EOF) { in.setstate(ios_base::eofbit); break; } if (c == ' ' || (c >= 9 && c <= 13)) break; p[n] = (char)c; in.rdbuf()->sbumpc(); }
+  p[n] = 0; in.width(0); if (!n) in.setstate(ios_base::failbit); return in; } }
+#endif
 /* small class programs: new and delete fill memory with the same values as the debug heap of Visual C++, so that garbage looks like garbage
    (0xCD new, 0xDD deleted, 0xFD past the end), and what is deleted stays readable for a while instead of being handed out again */
 #if defined(__cplusplus) && defined(EC_PLAIN)
@@ -429,7 +437,7 @@ function prepare(files, lang){
   /* programs of a course (no containers or algorithms) are compiled as they are written, like a Debug build: an unset variable then really shows what lies in memory */
   const plain = !/^[ \t]*#[ \t]*include[ \t]*[<"](?:bits\/stdc\+\+\.h|vector|algorithm|map|set|unordered_map|unordered_set|list|deque|queue|stack|array|bitset|valarray|regex|ranges|memory|functional|numeric|random|thread|future|atomic|complex|span|format|print)>/m.test(all);
   const data = Object.entries(files).filter(([n]) => !/\.(?:c|cpp|h|hpp)$/.test(n)).map(q => q[1]).join('').slice(0, 200000);
-  return {files: F, ec: EC_, units: units.filter(n => !inside.has(n)), vmain, pre, plain, oem: !utf8(all, data), ...width(all), jump: /<c?setjmp(?:\.h)?>/.test(all), lang};
+  return {files: F, ec: EC_, units: units.filter(n => !inside.has(n)), vmain, pre, plain, charp: /\bchar\s*\*/.test(all) && />>/.test(all), oem: !utf8(all, data), ...width(all), jump: /<c?setjmp(?:\.h)?>/.test(all), lang};
 }
 
 /* Errors that Visual C++ does not give: the program is changed a little and compiled again. Lines stay where they are.
@@ -477,7 +485,7 @@ function compiler(self, mend){
   async function clang(args, files){ let s = ''; const D = new TextDecoder(); try { const out = await api.runClang(args, files, {stdout: () => {}, stderr: b => { if (b) s += D.decode(b, {stream: true}); }}); return {ok: true, out, s}; } catch (e){ if (e && e.code !== undefined || /Exited with status/.test(String(e))) return {ok: false, s}; return {ok: false, s: s + `\nThe compiler stopped: ${String(e && e.message || e).slice(0, 300)}`, sick: true}; } }
   async function build(m){
     const q = m.job, cpp = q.lang === 'cpp', tool = cpp ? 'clang++' : 'clang', EH = cpp ? ['-fwasm-exceptions', '-mllvm', '-wasm-use-legacy-eh=false'] : [], SJ = q.jump ? ['-mllvm', '-wasm-enable-sjlj', ...(cpp ? [] : ['-mllvm', '-wasm-use-legacy-eh=false'])] : [];
-    const C = [cpp ? '-std=gnu++20' : '-std=gnu17', ...(q.plain ? ['-O0', '-DEC_PLAIN', '-fsanitize=null', '-fno-sanitize-recover=null', '-fsanitize-minimal-runtime'] : ['-O1']), '-Wall', '-Wno-return-mismatch', '-Wno-unknown-pragmas', '-fno-caret-diagnostics', '-fno-color-diagnostics', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-D_WASI_EMULATED_GETPID', '-D_WASI_EMULATED_MMAN', ...EH, ...SJ, '-I.', '-Iec', '-include', 'ec/ec.h'];
+    const C = [cpp ? '-std=gnu++20' : '-std=gnu17', ...(q.plain ? ['-O0', '-DEC_PLAIN', '-fsanitize=null', '-fno-sanitize-recover=null', '-fsanitize-minimal-runtime'] : ['-O1']), ...(cpp && q.charp ? ['-DEC_CHARP'] : []), '-Wall', '-Wno-return-mismatch', '-Wno-unknown-pragmas', '-fno-caret-diagnostics', '-fno-color-diagnostics', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-D_WASI_EMULATED_GETPID', '-D_WASI_EMULATED_MMAN', ...EH, ...SJ, '-I.', '-Iec', '-include', 'ec/ec.h'];
     const tree = {}; for (const n in q.files) tree[n] = q.files[n]; const ec = tree.ec = {}; for (const n in q.ec){ const S = n.split('/'); let d = ec; while (S.length > 1){ const k = S.shift(); d = d[k] = typeof d[k] === 'object' ? d[k] : {}; } d[S[0]] = q.ec[n]; }
     const heads = str([q.ec, Object.entries(q.files).filter(([n]) => !q.units.includes(n))]), objs = {}, L = []; let log = '', ok = true;
     for (const [i, u] of q.units.entries()){ const pre = (q.pre || {})[u] || '', key = str([C, heads, u, pre, q.files[u]]); let r = done.get(key); if (!r){ P({t: 'state', s: `Compiling ${u}…`}); const o = `o${i}.o`; let x, src = q.files, notes = []; for (let k = 0; k < 12; k++){ const T = {...tree, ...src}; if (pre) T[u] = `${pre}#line 1 "${u}"\n${src[u]}`; x = await clang([tool, ...C, ...(cpp && /\.c$/.test(u) ? ['-x', 'c++'] : []), '-c', u, '-o', o], T); if (x.ok || x.sick || !cpp) break; const f = mend(src, x.s, u); if (!f) break; src = f.files; notes = notes.concat(f.notes); } if (x.ok && pre) notes.unshift(`${u}:1:1: warning: there is no #include here, so ${pre.includes('using') ? '#include <iostream> and using namespace std; were' : '#include <iostream> was'} put in front. Write them yourself in a real project`); r = {ok: x.ok, s: x.ok ? notes.map(l => l + '\n').join('') + x.s : x.s, o: x.ok ? x.out[o] : null}; if (x.sick) return {ok: false, text: log + x.s, sick: true}; if (r.ok) done.set(key, r); if (done.size > 60) done.delete(done.keys().next().value); } log += r.s; if (!r.ok) ok = false; else { objs[`o${i}.o`] = r.o; L.push(`o${i}.o`); } }
