@@ -36,6 +36,7 @@ EC_IN(raw) void ec_raw(int flags);
 EC_IN(pos) int ec_pos(void);
 EC_IN(ms) int ec_ms(void);
 EC_IN(note) void ec_note(int kind);
+EC_IN(heap) void ec_heap(void *p, int n); /* for the trace: n = -1 when it is given back */
 #ifdef __cplusplus
 }
 #endif
@@ -69,6 +70,20 @@ namespace std { using ::ec_system; }
 #endif
 EC_FN char *ec_gets(char *b) { char *p = b; int c = getchar(); if (c == EOF) return NULL; while (c != EOF && c != '\\n') { *p++ = (char)c; c = getchar(); } *p = 0; return b; }
 #define gets ec_gets
+#ifdef EC_MALLOC
+/* a trace shows what malloc gives too */
+EC_FN void *ec_malloc(size_t n) { void *p = malloc(n); if (p) { memset(p, 0xCD, n); ec_heap(p, (int)n); } return p; }
+EC_FN void *ec_calloc(size_t a, size_t b) { void *p = calloc(a, b); if (p) ec_heap(p, (int)(a * b)); return p; }
+EC_FN void *ec_realloc(void *q, size_t n) { void *p = realloc(q, n); if (p) { if (q) ec_heap(q, -1); ec_heap(p, (int)n); } return p; }
+EC_FN void ec_free(void *p) { if (p) ec_heap(p, -1); free(p); }
+#define malloc(n) ec_malloc(n)
+#define calloc(a, b) ec_calloc(a, b)
+#define realloc(p, n) ec_realloc(p, n)
+#define free(p) ec_free(p)
+#ifdef __cplusplus
+namespace std { using ::ec_malloc; using ::ec_calloc; using ::ec_realloc; using ::ec_free; }
+#endif
+#endif
 #define __int64 long long
 #define __cdecl
 #define __stdcall
@@ -106,13 +121,13 @@ struct ec_blk { size_t n; unsigned tag, a, b; };
 inline ec_blk *ec_old[4096]; inline unsigned ec_at = 0; inline size_t ec_kept = 0;
 __attribute__((weak)) void *operator new(size_t n) {
   ec_blk *b = n < 0x7FFFFF00u ? (ec_blk *)malloc(sizeof(ec_blk) + n + 16) : nullptr; if (!b) throw std::bad_alloc();
-  b->n = n; b->tag = 0xEC11A11Eu; b->a = b->b = 0xFDFDFDFDu; memset(b + 1, 0xCD, n); memset((char *)(b + 1) + n, 0xFD, 16); return b + 1;
+  b->n = n; b->tag = 0xEC11A11Eu; b->a = b->b = 0xFDFDFDFDu; memset(b + 1, 0xCD, n); memset((char *)(b + 1) + n, 0xFD, 16); ec_heap(b + 1, (int)n); return b + 1;
 }
 __attribute__((weak)) void operator delete(void *p) noexcept {
   if (!p) return; ec_blk *b = (ec_blk *)p - 1;
   if (b->tag == 0xEC0DEAD0u) { ec_note(0); return; } if (((size_t)p & 15) || b->tag != 0xEC11A11Eu) { ec_note(1); return; }
   for (int i = 0; i < 16; i++) if (((unsigned char *)p)[b->n + i] != 0xFD) { ec_note(2); break; }
-  b->tag = 0xEC0DEAD0u; memset(p, 0xDD, b->n); ec_kept += b->n; ec_blk *&o = ec_old[ec_at++ & 4095]; if (o) { ec_kept -= o->n; o->tag = 0; free(o); } o = b;
+  ec_heap(p, -1); b->tag = 0xEC0DEAD0u; memset(p, 0xDD, b->n); ec_kept += b->n; ec_blk *&o = ec_old[ec_at++ & 4095]; if (o) { ec_kept -= o->n; o->tag = 0; free(o); } o = b;
   for (unsigned i = ec_at; ec_kept > 8000000 && i < ec_at + 4095; i++) { ec_blk *&q = ec_old[i & 4095]; if (q) { ec_kept -= q->n; q->tag = 0; free(q); q = nullptr; } }
 }
 __attribute__((weak)) void operator delete(void *p, size_t) noexcept { operator delete(p); }
@@ -422,7 +437,7 @@ function width(all){
 /* bytes over 127 that are letters of the old console (205 is a double line) or UTF-8? A program that has such letters in its own text, or asks for UTF-8, means UTF-8 */
 const utf8 = (all, data) => { const t = bare(all); return /[^\x00-\x7f]/.test(t + data) || /\\[uU][0-9a-fA-F]{4}|u8["']|65001|CP_UTF8|\\x[eE]2\\x[89abAB]|\\x[dD][89]\\x|\\342\\/.test(t); };
 /* the files as the compiler sees them: headers under the name the program writes, and "src/game.h" found although a project has no folders */
-function prepare(files, lang){
+function prepare(files, lang, trace){
   const F = {}, main = lang === 'c' ? 'main.c' : 'main.cpp', EC_ = {}; let vmain = false;
   for (const [n, t] of Object.entries(files)){ if (!/\.(?:c|cpp|h|hpp)$/.test(n)) continue; let s = tidy(t.replace(/\r\n?/g, '\n')); if (n === main) s = s.replace(/^([ \t]*)void(?=\s+main\s*\()/m, (m, a) => { vmain = true; return a + 'int '; }); F[n] = s; }
   for (const k in HEADERS) EC_[k] = HEADERS[k]; const base = q => q.split(/[\\/]/).pop();
@@ -435,9 +450,9 @@ function prepare(files, lang){
   const inside = new Set(units.filter(n => n !== main && new RegExp(`#\\s*include\\s*"(?:[^"]*/)?${n.replace('.', '\\.')}"`).test(all)));
   const pre = {}; if (lang === 'cpp') for (const n of units) if (!inside.has(n)){ const h = intro(F[n]); if (h) pre[n] = h; }
   /* programs of a course (no containers or algorithms) are compiled as they are written, like a Debug build: an unset variable then really shows what lies in memory */
-  const plain = !/^[ \t]*#[ \t]*include[ \t]*[<"](?:bits\/stdc\+\+\.h|vector|algorithm|map|set|unordered_map|unordered_set|list|deque|queue|stack|array|bitset|valarray|regex|ranges|memory|functional|numeric|random|thread|future|atomic|complex|span|format|print)>/m.test(all);
+  const plain = !!trace || !/^[ \t]*#[ \t]*include[ \t]*[<"](?:bits\/stdc\+\+\.h|vector|algorithm|map|set|unordered_map|unordered_set|list|deque|queue|stack|array|bitset|valarray|regex|ranges|memory|functional|numeric|random|thread|future|atomic|complex|span|format|print)>/m.test(all);
   const data = Object.entries(files).filter(([n]) => !/\.(?:c|cpp|h|hpp)$/.test(n)).map(q => q[1]).join('').slice(0, 200000);
-  return {files: F, ec: EC_, units: units.filter(n => !inside.has(n)), vmain, pre, plain, charp: /\bchar\s*\*/.test(all) && />>/.test(all), oem: !utf8(all, data), ...width(all), jump: /<c?setjmp(?:\.h)?>/.test(all), lang};
+  return {files: F, ec: EC_, units: units.filter(n => !inside.has(n)), vmain, pre, plain, charp: /\bchar\s*\*/.test(all) && />>/.test(all), trace: !!trace, heap: !!trace && /\b(?:malloc|calloc|realloc)\s*\(/.test(all), std: EC_['ec.h'] === HEADERS['ec.h'], oem: !utf8(all, data), ...width(all), jump: /<c?setjmp(?:\.h)?>/.test(all), lang};
 }
 
 /* Errors that Visual C++ does not give: the program is changed a little and compiled again. Lines stay where they are.
@@ -474,31 +489,37 @@ function mend(files, log, unit){
 }
 
 /* =====================================================================  the compiler's worker  */
-function compiler(self, mend){
-  const P = self.postMessage.bind(self), text = b => new TextDecoder().decode(b); let api = null, lib = null; const done = new Map();
+function compiler(self, mend, weave, segs){
+  const P = self.postMessage.bind(self), text = b => new TextDecoder().decode(b); let api = null, lib = null, pch = null, pchOff = false; const done = new Map();
   const str = o => JSON.stringify(o);
   async function init(m){
     const A = m.assets; self.fetch = async u => { const n = String(u && u.url || u).split('/').pop(), b = A[n]; if (!b) throw new TypeError('There is no network here'); delete A[n]; return new Response(b, {headers: {'content-type': /wasm$/.test(n) ? 'application/wasm' : 'application/octet-stream', 'content-length': String(b.byteLength)}}); };
-    const src = text(A['bundle.js']).replace(/import\.meta\.url/g, '"https://box.invalid/gen/bundle.js"'); delete A['bundle.js']; api = await import(URL.createObjectURL(new Blob([src], {type: 'text/javascript'}))); lib = {};
+    const src = text(A['bundle.js']).replace(/import\.meta\.url/g, '"https://box.invalid/gen/bundle.js"')
+      /* its files grow by one piece at a time and were copied whole for each: long ones are given room to grow */
+      .replace(/const newData = new Uint8Array\(Math\.max\(this\.file\.data\.length, offset \+ contents\.length\)\);\s*newData\.set\(this\.file\.data\);/, `const n_ = Math.max(this.file.data.length, offset + contents.length), d_ = this.file.data; let newData; if (this.file.own_ === d_.buffer && d_.byteOffset === 0 && d_.buffer.byteLength >= n_) newData = new Uint8Array(d_.buffer, 0, n_); else { const b_ = new Uint8Array(n_ > 65536 ? n_ * 2 : Math.max(n_, 4096)); b_.set(d_); this.file.own_ = b_.buffer; newData = b_.subarray(0, n_); }`); if (A.pch) pch = new Uint8Array(A.pch); delete A.pch; delete A['bundle.js']; api = await import(URL.createObjectURL(new Blob([src], {type: 'text/javascript'}))); lib = {};
     for (const k in m.lib) lib[k] = new Uint8Array(await new Response(new Blob([m.lib[k]]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   }
   async function clang(args, files){ let s = ''; const D = new TextDecoder(); try { const out = await api.runClang(args, files, {stdout: () => {}, stderr: b => { if (b) s += D.decode(b, {stream: true}); }}); return {ok: true, out, s}; } catch (e){ if (e && e.code !== undefined || /Exited with status/.test(String(e))) return {ok: false, s}; return {ok: false, s: s + `\nThe compiler stopped: ${String(e && e.message || e).slice(0, 300)}`, sick: true}; } }
   async function build(m){
     const q = m.job, cpp = q.lang === 'cpp', tool = cpp ? 'clang++' : 'clang', EH = cpp ? ['-fwasm-exceptions', '-mllvm', '-wasm-use-legacy-eh=false'] : [], SJ = q.jump ? ['-mllvm', '-wasm-enable-sjlj', ...(cpp ? [] : ['-mllvm', '-wasm-use-legacy-eh=false'])] : [];
-    const C = [cpp ? '-std=gnu++20' : '-std=gnu17', ...(q.plain ? ['-O0', '-DEC_PLAIN', '-fsanitize=null', '-fno-sanitize-recover=null', '-fsanitize-minimal-runtime'] : ['-O1']), ...(cpp && q.charp ? ['-DEC_CHARP'] : []), '-Wall', '-Wno-return-mismatch', '-Wno-unknown-pragmas', '-fno-caret-diagnostics', '-fno-color-diagnostics', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-D_WASI_EMULATED_GETPID', '-D_WASI_EMULATED_MMAN', ...EH, ...SJ, '-I.', '-Iec', '-include', 'ec/ec.h'];
-    const tree = {}; for (const n in q.files) tree[n] = q.files[n]; const ec = tree.ec = {}; for (const n in q.ec){ const S = n.split('/'); let d = ec; while (S.length > 1){ const k = S.shift(); d = d[k] = typeof d[k] === 'object' ? d[k] : {}; } d[S[0]] = q.ec[n]; }
+    /* <iostream> is read once and kept ready (pch): that is most of the time a small program takes */
+    const early = cpp && q.plain && q.std && !q.heap && !pchOff, quick = u => early && pch && /^[ \t]*#[ \t]*include[ \t]*<iostream>/m.test(((q.pre || {})[u] || '') + q.files[u]);
+    const C = [cpp ? '-std=gnu++20' : '-std=gnu17', ...(q.plain ? ['-O0', '-DEC_PLAIN', '-fsanitize=null', '-fno-sanitize-recover=null', '-fsanitize-minimal-runtime'] : ['-O1']), ...(cpp && (q.charp || early) ? ['-DEC_CHARP'] : []), ...(q.heap ? ['-DEC_MALLOC'] : []), '-Wall', '-Wno-return-mismatch', '-Wno-unknown-pragmas', '-fno-caret-diagnostics', '-fno-color-diagnostics', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-D_WASI_EMULATED_GETPID', '-D_WASI_EMULATED_MMAN', ...EH, ...SJ, '-I.', '-Iec'], TAKE = ['-include', 'ec/ec.h'], got = q.trace ? {S: [], V: [], T: [], F: [], part: 0} : null;
+    lastEc = q.ec['ec.h']; const tree = {}; for (const n in q.files) tree[n] = q.files[n]; const ec = tree.ec = {}; for (const n in q.ec){ const S = n.split('/'); let d = ec; while (S.length > 1){ const k = S.shift(); d = d[k] = typeof d[k] === 'object' ? d[k] : {}; } d[S[0]] = q.ec[n]; }
     const heads = str([q.ec, Object.entries(q.files).filter(([n]) => !q.units.includes(n))]), objs = {}, L = []; let log = '', ok = true;
-    for (const [i, u] of q.units.entries()){ const pre = (q.pre || {})[u] || '', key = str([C, heads, u, pre, q.files[u]]); let r = done.get(key); if (!r){ P({t: 'state', s: `Compiling ${u}…`}); const o = `o${i}.o`; let x, src = q.files, notes = []; for (let k = 0; k < 12; k++){ const T = {...tree, ...src}; if (pre) T[u] = `${pre}#line 1 "${u}"\n${src[u]}`; x = await clang([tool, ...C, ...(cpp && /\.c$/.test(u) ? ['-x', 'c++'] : []), '-c', u, '-o', o], T); if (x.ok || x.sick || !cpp) break; const f = mend(src, x.s, u); if (!f) break; src = f.files; notes = notes.concat(f.notes); } if (x.ok && pre) notes.unshift(`${u}:1:1: warning: there is no #include here, so ${pre.includes('using') ? '#include <iostream> and using namespace std; were' : '#include <iostream> was'} put in front. Write them yourself in a real project`); r = {ok: x.ok, s: x.ok ? notes.map(l => l + '\n').join('') + x.s : x.s, o: x.ok ? x.out[o] : null}; if (x.sick) return {ok: false, text: log + x.s, sick: true}; if (r.ok) done.set(key, r); if (done.size > 60) done.delete(done.keys().next().value); } log += r.s; if (!r.ok) ok = false; else { objs[`o${i}.o`] = r.o; L.push(`o${i}.o`); } }
+    for (const [i, u] of q.units.entries()){ const pre = (q.pre || {})[u] || '', key = str([C, heads, u, pre, q.files[u]]); let r = q.trace ? null : done.get(key), fast = quick(u); if (got) got.part = i; if (!r){ P({t: 'state', s: `Compiling ${u}…`}); const o = `o${i}.o`; let x, src = q.files, notes = []; for (let k = 0; k < 12; k++){ const T = {...tree, ...src}; if (pre) T[u] = `${pre}#line 1 "${u}"\n${src[u]}`; if (fast) T.ec = {...ec, 'all.h': ALL, 'all.pch': pch}; x = await clang([tool, ...C, ...(fast ? ['-include-pch', 'ec/all.pch'] : TAKE), ...(cpp && /\.c$/.test(u) ? ['-x', 'c++'] : []), ...(got ? ['-g', '-S', '-emit-llvm'] : ['-c']), u, '-o', got ? 'u.ll' : o], T); if (!x.ok && fast && /precompiled|PCH|\.pch/i.test(x.s)){ fast = false; pch = null; pchOff = true; k--; continue; } if (x.ok && got){ const s = x.s, w = weave(typeof x.out['u.ll'] === 'string' ? x.out['u.ll'] : text(x.out['u.ll']), src, got, segs); x = await clang([tool, ...EH, ...SJ, '-O0', '-Wno-override-module', '-c', 'u.ll', '-o', o], {'u.ll': w}); x.s = s + x.s; } if (x.ok || x.sick || !cpp) break; const f = mend(src, x.s, u); if (!f) break; src = f.files; notes = notes.concat(f.notes); } if (x.ok && pre) notes.unshift(`${u}:1:1: warning: there is no #include here, so ${pre.includes('using') ? '#include <iostream> and using namespace std; were' : '#include <iostream> was'} put in front. Write them yourself in a real project`); r = {ok: x.ok, s: x.ok ? notes.map(l => l + '\n').join('') + x.s : x.s, o: x.ok ? x.out[o].slice() : null}; if (x.sick) return {ok: false, text: log + x.s, sick: true}; if (r.ok && !got) done.set(key, r); if (done.size > 60) done.delete(done.keys().next().value); } log += r.s; if (!r.ok) ok = false; else { objs[`o${i}.o`] = r.o; L.push(`o${i}.o`); } }
     if (!ok) return {ok, text: log}; P({t: 'state', s: 'Linking…'});
     const x = await clang([tool, ...EH, ...SJ, ...L, ...(cpp ? ['-Leh', '-lunwind'] : []), ...(q.jump ? ['-lsetjmp'] : []), '-lc-printscan-long-double', '-lwasi-emulated-signal', '-lwasi-emulated-process-clocks', '-lwasi-emulated-getpid', '-lwasi-emulated-mman', '-Wl,--strip-debug', ...(q.plain ? ['-Wl,--wrap=__main_void'] : []), '-Wl,-z,stack-size=8388608', '-Wl,--stack-first', '-o', 'a.wasm'], {...objs, ...(cpp ? {eh: lib} : {})});
-    return x.ok ? {ok: true, text: log, wasm: x.out['a.wasm']} : {ok: false, text: log + x.s, link: true, sick: x.sick};
+    if (x.ok && early && !pch) soon = C; return x.ok ? {ok: true, text: log, wasm: x.out['a.wasm'].slice(), trace: got} : {ok: false, text: log + x.s, link: true, sick: x.sick};
   }
+  const ALL = '#include "ec.h"\n#include <iostream>\n'; let soon = null, lastEc = null;
+  async function ready(){ const C = soon; soon = null; if (!C || pch || pchOff) return; const x = await clang(['clang++', ...C, '-Xclang', '-fno-pch-timestamp', '-x', 'c++-header', 'ec/all.h', '-o', 'all.pch'], {ec: {'ec.h': lastEc, 'all.h': ALL}}); if (!x.ok || !x.out['all.pch']){ pchOff = true; return; } pch = x.out['all.pch'].slice(); const b = pch.slice().buffer; P({t: 'pch', b}, [b]); }
   let line = Promise.resolve();
-  self.onmessage = e => { const m = e.data; line = line.then(async () => { try { if (m.t === 'init'){ await init(m); P({t: 'warm'}); } else if (m.t === 'build'){ const t = performance.now(), r = await build(m); P({t: 'built', id: m.id, ms: performance.now() - t, ...r}, r.wasm ? [r.wasm.buffer] : []); } } catch (x){ P({t: 'built', id: m.id || 0, ok: false, sick: true, text: 'The compiler could not start: ' + String(x && x.message || x).slice(0, 300)}); } }); };
+  self.onmessage = e => { const m = e.data; line = line.then(async () => { try { if (m.t === 'init'){ await init(m); P({t: 'warm'}); } else if (m.t === 'build'){ const t = performance.now(), r = await build(m); P({t: 'built', id: m.id, ms: performance.now() - t, ...r}, r.wasm ? [r.wasm.buffer] : []); await ready(); } } catch (x){ P({t: 'built', id: m.id || 0, ok: false, sick: true, text: 'The compiler could not start: ' + String(x && x.message || x).slice(0, 300)}); } }); };
 }
 
 /* =====================================================================  the worker in which the finished program runs  */
-function machine(self, io){
+function machine(self, io, watch){
   const enc = new TextEncoder(), dec = new TextDecoder(), JS = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
   self.onmessage = async e => {
     const d = e.data; if (io.heard(d)) return; if (d.t !== 'run') return;
@@ -555,7 +576,11 @@ function machine(self, io){
         const out = hit => { const v = V(); let k = 0; L.forEach(([u, t], i) => { if (hit && i !== key || !hit && i === key) return; const q = o + 32 * k++; v.setBigUint64(q, u, true); v.setUint16(q + 8, 0, true); v.setUint8(q + 10, t); v.setBigUint64(q + 16, 1n, true); v.setUint16(q + 24, 0, true); }); V().setUint32(ne, k, true); return 0; };
         if (key < 0){ const r = io.sleep(ms); return r && r.then ? r.then(() => out(false)) : out(false); } if (io.hit() || buf.length || !(raw & 1) && io.ready()) return out(true); const r = io.either(ms); return r && r.then ? r.then(out) : out(!!r); }
     };
-    const G = {key: () => io.code(), kbhit: () => io.kbhit(), unkey: c => io.back(c), sleep: ms => io.sleep(Math.max(0, ms)), down: k => io.down(k) ? 1 : 0, beep: (f, ms) => { io.flush(); io.post({t: 'beep', f, ms}); return io.sleep(Math.min(5000, Math.max(0, ms))); }, raw: f => { raw = f; if (f & 1) io.keys(); }, pos: () => cr << 16 | cc & 0xFFFF, ms: () => Math.round(wait ? performance.now() - C0 : (still += 1)) | 0, note: k => { notes.add(k); }};
+    const G = {key: () => io.code(), kbhit: () => io.kbhit(), unkey: c => io.back(c), sleep: ms => io.sleep(Math.max(0, ms)), down: k => io.down(k) ? 1 : 0, beep: (f, ms) => { io.flush(); io.post({t: 'beep', f, ms}); return io.sleep(Math.min(5000, Math.max(0, ms))); }, raw: f => { raw = f; if (f & 1) io.keys(); }, pos: () => cr << 16 | cc & 0xFFFF, ms: () => Math.round(wait ? performance.now() - C0 : (still += 1)) | 0, note: k => { notes.add(k); }, heap: (p, n) => { if (TR) TR.heap(p, n); }, t_enter: f => TR.enter(f), t_leave: f => TR.leave(f), t_var: (v, a, k) => TR.var(v, a, k), t_glob: (v, a) => TR.glob(v, a), t_line: i => { if (!full) TR.line(i); }};
+    /* a trace: every step is a picture of the memory; what is printed goes between them, in order */
+    let TR = null, full = false, items = [], big = 0, sent = 0, was = ''; if (d.trace){ const post = () => { if (!items.length) return; const s = JSON.stringify(items); items = []; big = 0; sent = performance.now(); io.post({t: 'trace', d: s}); }, add = (x, n) => { items.push(x); big += n; if (big > 300000 || items.length > 1 && performance.now() - sent > 120) post(); };
+      io.post({t: 'trace', d: JSON.stringify([['new', d.trace.S.map(s => [s.f, s.l, s.l2, s.c, s.e, s.x, s.k]), d.trace.F.map(f => f.n)]])}); io.tap = (s, k) => s === undefined ? post() : add(['o', s, k], s.length);
+      TR = watch(d.trace, () => mem, p => { if (!p){ full = true; throw EXIT; } const i = p.i; delete p.i; const s = JSON.stringify(p); if (s === was) add(['s', i], 20); else { was = s; add(['s', i, p], s.length); } }, d.limit); }
     const PAUSE = {fd_read: 1, poll_oneoff: 1, key: 1, kbhit: 1, sleep: 1, beep: 1}, t = performance.now(); let ok = true, msg = '', trap = '';
     try {
       const mod = await WebAssembly.compile(d.wasm), imp = {}; for (const i of WebAssembly.Module.imports(mod)){ const S = i.module === 'ec' ? G : W, f = S[i.name] || (() => 52); (imp[i.module] = imp[i.module] || {})[i.name] = wait && PAUSE[i.name] ? new WebAssembly.Suspending(f) : f; }
@@ -564,7 +589,7 @@ function machine(self, io){
       if (x === HALT) return; if (x !== EXIT && !(x && x.exit)){ ok = false; code = 1; trap = String(x && x.message || x); const at = (String(x && x.stack || '').match(/wasm-function\[\d+\]|at (?:async )?([\w:~<>*, .&]+?)(?:\(.*?\))? \(wasm/g) || []).map(q => /at (?:async )?(?:a\.wasm\.)?([\w:~]+)/.exec(q)).filter(Boolean).map(q => q[1]).find(q => !/^(?:_start|__(?!original_main|main_argc_argv)|std::|abort|operator|dl|free|memcpy)/.test(q) && q !== 'wasm');
         const o = x instanceof WebAssembly.CompileError ? 'This browser is too old to run the compiled program. Update it, or tap “on this device” above to run on godbolt.org.' : /out of bounds|unaligned/i.test(trap) ? 'The program used memory that is not its own: an index outside an array, or a pointer that points nowhere (segmentation fault).' : /divide by zero|remainder by zero/i.test(trap) ? 'A whole number was divided by zero.' : /unreachable/i.test(trap) ? 'The program stopped itself (abort, a failed assert, or a function that should return a value and does not).' : /Maximum call stack|stack/i.test(trap) ? 'A function called itself too many times (stack overflow).' : x instanceof WebAssembly.Exception || typeof WebAssembly.Exception === 'function' && x instanceof WebAssembly.Exception ? 'An exception was thrown and nothing caught it: there is a throw without a matching catch.' : /memory/i.test(trap) ? 'The program ran out of memory.' : 'The program stopped: ' + trap; msg = o + (at ? ` It happened in ${at === '__original_main' || at === '__main_void' || at === '__main_argc_argv' ? 'main' : at}().` : '') + '\n'; }
     }
-    if (io.dead) return; if (msg) io.write((cc ? '\n' : '') + msg, 'err'); if (notes.has(3)) ok = false;
+    if (TR && full) msg = `The trace stops here, after ${d.limit} steps. Use smaller numbers in the loops, or Run.\n`; if (io.dead) return; if (msg) io.write((cc ? '\n' : '') + msg, 'err'); if (notes.has(3)) ok = false;
     const say2 = [...BAD.filter(q => seen.has(q[0])).map(q => `${seen.get(q[0])} is garbage: ${q[1]}. In a trace, write ?`), ...['The same memory was deleted twice. Visual C++ stops there with “Debug Assertion Failed”.', 'delete was used on a pointer that is not the start of something made with new. Visual C++ stops there with “Debug Assertion Failed”.', 'The program wrote past the end of an array made with new. Visual C++ reports “heap corruption detected” at the delete.'].filter((q, i) => notes.has(i))];
     if (say2.length) io.write((cc && !msg ? '\n' : '') + say2.join('\n') + '\n', 'hint'); io.flush(); let k = 0; for (const [n, f] of FS){ if (k > 20 || f.n > 200000) continue; let s2; try { s2 = new TextDecoder('utf-8', {fatal: true}).decode(f.b.subarray(0, f.n)); } catch (x){ continue; } if (old.get(n) !== s2 && !s2.includes('\0')){ k++; io.post({t: 'file', name: n, s: s2}); } }
     io.post({t: 'end', ok, code, ms: Math.max(0, performance.now() - t - io.idle()), at: null, bad: !ok});
@@ -573,6 +598,9 @@ function machine(self, io){
 
 /* =====================================================================  getting the compiler (on the page)  */
 let kept = null;
+/* <iostream> as the compiler left it ready the last time. Another ec.h or another compiler makes it again */
+const pchName = () => { let h = 7; for (const c of HEADERS['ec.h']) h = h * 31 + c.charCodeAt(0) | 0; return `${URL0}pch-1-${(h >>> 0).toString(36)}`; };
+async function keep(b){ if (typeof caches === 'undefined' || !(b instanceof ArrayBuffer) || b.byteLength > 4e7) return; try { const box = await caches.open('ec-cxx-' + VER), u = pchName(); for (const k of await box.keys()) if (/\/pch-1-/.test(k.url) && k.url !== u) await box.delete(k); await box.put(u, new Response(b, {headers: {'content-type': 'application/octet-stream'}})); } catch (e){} }
 async function load(tell){
   const box = await (typeof caches === 'undefined' ? Promise.resolve(null) : caches.open('ec-cxx-' + VER).catch(() => null)), out = {}; let got = 0, last = 0;
   for (const [n, [, sum]] of Object.entries(ASSETS)){
@@ -581,10 +609,11 @@ async function load(tell){
       b = await new Blob(L).arrayBuffer(); if (root.crypto && crypto.subtle){ const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join(''); if (h !== sum) throw new Error('The compiler that arrived is not the expected one, so it was not used'); }
       if (box) await box.put(u, new Response(b.slice(0), {headers: {'content-type': 'application/octet-stream'}})).catch(() => {}); }
     got += b.byteLength; out[n] = b; }
+  if (box){ const r = await box.match(pchName()).catch(() => null), b = r && await r.arrayBuffer().catch(() => null); if (b && b.byteLength > 1e6) out.pch = b; }
   if (typeof caches !== 'undefined') caches.keys().then(K => K.filter(k => k.startsWith('ec-cxx-') && k !== 'ec-cxx-' + VER).forEach(k => caches.delete(k))).catch(() => {});
   if (!kept){ if (!root.EC.cxxlib) await new Promise((ok, no) => { const s = document.createElement('script'), me = [...document.scripts].find(q => /codecc\.js/.test(q.src)); s.src = 'vendor/cxx/lib.js' + (me && /\?.*/.exec(me.src) || [''])[0]; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s); }); kept = {}; for (const k in root.EC.cxxlib) kept[k] = Uint8Array.from(atob(root.EC.cxxlib[k]), c => c.charCodeAt(0)); root.EC.cxxlib = null; }
   return {assets: out, lib: kept};
 }
-const X = {VER, URL0, HEADERS, prepare, tidy, intro, mend, compiler, machine, load, ASSETS};
+const X = {VER, URL0, HEADERS, prepare, tidy, intro, mend, compiler, machine, load, keep, ASSETS};
 if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.EC.codecc = X;
 })(typeof window !== 'undefined' ? window : globalThis);
