@@ -35,10 +35,23 @@ EC_IN(beep) void ec_beep(int f, int ms);
 EC_IN(raw) void ec_raw(int flags);
 EC_IN(pos) int ec_pos(void);
 EC_IN(ms) int ec_ms(void);
+EC_IN(note) void ec_note(int kind);
 #ifdef __cplusplus
 }
 #endif
 __attribute__((constructor)) static void ec_begin(void) { setvbuf(stdout, NULL, _IONBF, 0); }
+#ifdef EC_PLAIN
+/* just before main(): wipes the stack that the start of the program used, so that an unset variable of main() is seen to be unset */
+#ifdef __cplusplus
+extern "C" {
+#endif
+int __real___main_void(void);
+__attribute__((weak, noinline)) void ec_wipe(void) { char a[60000]; memset(a, 0xCC, sizeof a); }
+__attribute__((weak)) int __wrap___main_void(void) { ec_wipe(); return __real___main_void(); }
+#ifdef __cplusplus
+}
+#endif
+#endif
 EC_FN void ec_attr(int a) { static const char m[] = {0, 4, 2, 6, 1, 5, 3, 7}; if ((a & 255) == 7) { fputs("\\033[0m", stdout); return; } printf("\\033[0;%dm", ((a & 8) ? 90 : 30) + m[a & 7]); if (a & 0xF0) printf("\\033[%dm", ((a & 128) ? 100 : 40) + m[(a >> 4) & 7]); }
 EC_FN int ec_system(const char *s) {
   if (!s) return 1;
@@ -77,6 +90,26 @@ EC_FN char *strupr(char *s) { for (char *p = s; *p; p++) if (*p >= 'a' && *p <= 
 EC_FN char *strlwr(char *s) { for (char *p = s; *p; p++) if (*p >= 'A' && *p <= 'Z') *p += 32; return s; }
 EC_FN int ec_fopen_s(FILE **f, const char *n, const char *m) { *f = fopen(n, m); return *f ? 0 : 2; }
 #define fopen_s ec_fopen_s
+/* small class programs: new and delete fill memory with the same values as the debug heap of Visual C++, so that garbage looks like garbage
+   (0xCD new, 0xDD deleted, 0xFD past the end), and what is deleted stays readable for a while instead of being handed out again */
+#if defined(__cplusplus) && defined(EC_PLAIN)
+#include <new>
+struct ec_blk { size_t n; unsigned tag, a, b; };
+inline ec_blk *ec_old[4096]; inline unsigned ec_at = 0; inline size_t ec_kept = 0;
+__attribute__((weak)) void *operator new(size_t n) {
+  ec_blk *b = n < 0x7FFFFF00u ? (ec_blk *)malloc(sizeof(ec_blk) + n + 16) : nullptr; if (!b) throw std::bad_alloc();
+  b->n = n; b->tag = 0xEC11A11Eu; b->a = b->b = 0xFDFDFDFDu; memset(b + 1, 0xCD, n); memset((char *)(b + 1) + n, 0xFD, 16); return b + 1;
+}
+__attribute__((weak)) void operator delete(void *p) noexcept {
+  if (!p) return; ec_blk *b = (ec_blk *)p - 1;
+  if (b->tag == 0xEC0DEAD0u) { ec_note(0); return; } if (((size_t)p & 15) || b->tag != 0xEC11A11Eu) { ec_note(1); return; }
+  for (int i = 0; i < 16; i++) if (((unsigned char *)p)[b->n + i] != 0xFD) { ec_note(2); break; }
+  b->tag = 0xEC0DEAD0u; memset(p, 0xDD, b->n); ec_kept += b->n; ec_blk *&o = ec_old[ec_at++ & 4095]; if (o) { ec_kept -= o->n; o->tag = 0; free(o); } o = b;
+  for (unsigned i = ec_at; ec_kept > 8000000 && i < ec_at + 4095; i++) { ec_blk *&q = ec_old[i & 4095]; if (q) { ec_kept -= q->n; q->tag = 0; free(q); q = nullptr; } }
+}
+__attribute__((weak)) void operator delete(void *p, size_t) noexcept { operator delete(p); }
+extern "C" { __attribute__((weak)) void __ubsan_handle_type_mismatch_minimal_abort() { fflush(stdout); ec_note(3); fputs("\\nA pointer that is NULL was used with -> or * or [ ]. Visual C++ stops there with an access violation.\\n", stderr); exit(1); } }
+#endif
 #endif
 `,
   'conio.h': `#pragma GCC system_header
@@ -363,10 +396,27 @@ using std::min; using std::max;
 #include <utility>
 #include <vector>
 `, 'stdafx.h': '#include <stdio.h>\n', 'pch.h': '#include <stdio.h>\n', 'mmsystem.h': '#include <windows.h>\n', 'wincon.h': '#include <windows.h>\n', 'tchar.h': '#include <windows.h>\n', 'dos.h': '#include <windows.h>\n#define delay(ms) Sleep(ms)\n', 'process.h': '#include <stdlib.h>\n', 'iostream.h': '#include <iostream>\nusing namespace std;\n'};
+/* text that went through Word or a PDF: curved quotes, long dashes, arrows and hard spaces become what was typed; what is inside "…" and comments stays */
+const WORD = {'\u2192': '->', '\u2013': '-', '\u2014': '-', '\u2212': '-', '\u2264': '<=', '\u2265': '>=', '\u2260': '!=', '\u00d7': '*', '\u00f7': '/', '\u00a0': ' ', '\u2002': ' ', '\u2003': ' ', '\u2009': ' ', '\u200b': '', '\ufeff': ''};
+function tidy(s){
+  if (!/[\u2018\u2019\u201c-\u201e\u2192\u2013\u2014\u2212\u2264\u2265\u2260\u00d7\u00f7\u00a0\u2002\u2003\u2009\u200b\ufeff]/.test(s)) return s;
+  return s.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n\u201c-\u201e])*"|["\u201c-\u201e]((?:\\.|[^"\\\n\u201c-\u201e])*)["\u201c-\u201e]|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n\u2018\u2019])*'|['\u2018\u2019]((?:\\.|[^'\\\n\u2018\u2019]){1,4})['\u2018\u2019]|(?<=[\w)\]])[\u2013\u2014](?=\s*[;),])|[\u2192\u2013\u2014\u2212\u2264\u2265\u2260\u00d7\u00f7\u00a0\u2002\u2003\u2009\u200b\ufeff]/g, (m, d, q, at) => d !== undefined ? `"${d}"` : q !== undefined ? `'${q}'` : m.length > 1 ? m : /[\u2013\u2014]/.test(m) && /[\w)\]]/.test(s[at - 1] || '') && /^\s*[;),]/.test(s.slice(at + 1, at + 20)) ? '--' : WORD[m] !== undefined ? WORD[m] : m);
+}
+const bare = s => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ' '), noStr = s => bare(s).replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, '""');
+/* a program copied from a book or an exam often starts at "class": the two lines every C++ program of a course begins with are put in front */
+function intro(s){ const t = noStr(s); if (/^[ \t]*#[ \t]*include\b/m.test(s) || /\bimport\s+std\b/.test(t) || !/\b(?:cout|cin|cerr|endl)\b/.test(t)) return ''; return '#include <iostream>\n' + (/\busing\s+namespace\s+std\b/.test(t) || !/(?:^|[^:\w])(?:cout|cin|cerr|endl)\b/.test(t) ? '' : 'using namespace std;\n'); }
+/* how wide the console of this program is: a game that keeps its screen in char X[24][75] and prints it without new lines counts on 75 places in a line */
+function width(all){
+  const t = bare(all), val = w => { if (/^\d+$/.test(w)) return +w; const m = new RegExp(`#[ \\t]*define[ \\t]+${w}[ \\t]+(\\d+)|\\b(?:const|constexpr)\\s+(?:int|const|\\s)*\\s*${w}\\s*=\\s*(\\d+)`).exec(t); return m ? +(m[1] || m[2]) : 0; };
+  const W = [...t.matchAll(/\bchar\s+\w+\s*\[[^\]\n]*\]\s*\[\s*(\w+)\s*\]/g)].map(m => val(m[1])).filter(n => n > 30 && n <= 400), P = [...t.matchAll(/(?:\bcout\b|\bprintf\s*\(|\bputchar\s*\()([^;]*?\w\s*\[[^\]]+\]\s*\[[^\]]+\][^;]*);([\s}]*)([^;{}]*)/g)], nl = /\bendl\b|\\n|\bputs\b/;
+  const hard = W.length > 0 && P.length > 0 && !P.some(m => nl.test(m[1]) || m[2].includes('}') && nl.test(m[3]) || nl.test(m[3])); return {cols: hard ? Math.max(...W) : Math.max(80, ...W), hard};
+}
+/* bytes over 127 that are letters of the old console (205 is a double line) or UTF-8? A program that has such letters in its own text, or asks for UTF-8, means UTF-8 */
+const utf8 = (all, data) => { const t = bare(all); return /[^\x00-\x7f]/.test(t + data) || /\\[uU][0-9a-fA-F]{4}|u8["']|65001|CP_UTF8|\\x[eE]2\\x[89abAB]|\\x[dD][89]\\x|\\342\\/.test(t); };
 /* the files as the compiler sees them: headers under the name the program writes, and "src/game.h" found although a project has no folders */
 function prepare(files, lang){
   const F = {}, main = lang === 'c' ? 'main.c' : 'main.cpp', EC_ = {}; let vmain = false;
-  for (const [n, t] of Object.entries(files)){ if (!/\.(?:c|cpp|h|hpp)$/.test(n)) continue; let s = t.replace(/\r\n?/g, '\n'); if (n === main) s = s.replace(/^([ \t]*)void(?=\s+main\s*\()/m, (m, a) => { vmain = true; return a + 'int '; }); F[n] = s; }
+  for (const [n, t] of Object.entries(files)){ if (!/\.(?:c|cpp|h|hpp)$/.test(n)) continue; let s = tidy(t.replace(/\r\n?/g, '\n')); if (n === main) s = s.replace(/^([ \t]*)void(?=\s+main\s*\()/m, (m, a) => { vmain = true; return a + 'int '; }); F[n] = s; }
   for (const k in HEADERS) EC_[k] = HEADERS[k]; const base = q => q.split(/[\\/]/).pop();
   for (const t of Object.values(F)) for (const m of t.matchAll(/^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]/gm)){ const w = m[2], l = w.toLowerCase(), b = base(w); if (EC_[w] === undefined && F[w] === undefined && Object.prototype.hasOwnProperty.call(HEADERS, l)) EC_[w] = HEADERS[l]; else if (/[\\/]/.test(w) && F[b] !== undefined && !/\.\./.test(w)) EC_[w.replace(/\\/g, '/')] = F[b]; else if (/^\.\.\//.test(w) && F[b] !== undefined) for (const n in F) F[n] = F[n].split(`"${w}"`).join(`"${b}"${' '.repeat(Math.max(0, w.length - b.length))}`); }
   /* a program that brings its own gotoxy(), or its own names for the colours, keeps them: the ones here step aside */
@@ -375,11 +425,48 @@ function prepare(files, lang){
   const units = Object.keys(F).filter(n => /\.(?:c|cpp)$/.test(n)).sort((a, b) => (b === main) - (a === main) || a.localeCompare(b)), all = Object.values(F).join('\n');
   /* a .cpp that another file takes in is not compiled a second time */
   const inside = new Set(units.filter(n => n !== main && new RegExp(`#\\s*include\\s*"(?:[^"]*/)?${n.replace('.', '\\.')}"`).test(all)));
-  return {files: F, ec: EC_, units: units.filter(n => !inside.has(n)), vmain, jump: /<c?setjmp(?:\.h)?>/.test(all), lang};
+  const pre = {}; if (lang === 'cpp') for (const n of units) if (!inside.has(n)){ const h = intro(F[n]); if (h) pre[n] = h; }
+  /* programs of a course (no containers or algorithms) are compiled as they are written, like a Debug build: an unset variable then really shows what lies in memory */
+  const plain = !/^[ \t]*#[ \t]*include[ \t]*[<"](?:bits\/stdc\+\+\.h|vector|algorithm|map|set|unordered_map|unordered_set|list|deque|queue|stack|array|bitset|valarray|regex|ranges|memory|functional|numeric|random|thread|future|atomic|complex|span|format|print)>/m.test(all);
+  const data = Object.entries(files).filter(([n]) => !/\.(?:c|cpp|h|hpp)$/.test(n)).map(q => q[1]).join('').slice(0, 200000);
+  return {files: F, ec: EC_, units: units.filter(n => !inside.has(n)), vmain, pre, plain, oem: !utf8(all, data), ...width(all), jump: /<c?setjmp(?:\.h)?>/.test(all), lang};
+}
+
+/* Errors that Visual C++ does not give: the program is changed a little and compiled again. Lines stay where they are.
+   files, the compiler's words, the file → {files, notes} or null when there is nothing of this kind (any more) */
+function mend(files, log, unit){
+  const F = {...files}, notes = [], own = n => Object.prototype.hasOwnProperty.call(F, n), did = new Set(), ins = []; /* ins: [file, place, how many letters go, text] */
+  const mask = s => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, m => m.replace(/[^\n]/g, ' ')), M = {}, get = n => M[n] || (M[n] = mask(F[n]));
+  const at = (n, l, c) => { let i = 0; while (--l > 0){ i = F[n].indexOf('\n', i) + 1; if (!i) return 0; } return i + c - 1; };
+  const close = (t, i, a, b) => { let d = 0; for (; i < t.length; i++){ if (t[i] === a) d++; else if (t[i] === b && --d === 0) return i; } return -1; };
+  const warn = (n, l, c, s) => notes.push(`${n}:${l}:${c}: warning: ${s}`), once = k => !did.has(k) && did.add(k);
+  const body = T => { for (const n in F){ if (!/\.(?:c|cpp|h|hpp)$/.test(n)) continue; const t = get(n), m = new RegExp(`\\b(?:class|struct)\\s+${T}\\b([^;{()]*)\\{`).exec(t); if (m){ const a = m.index + m[0].length, b = close(t, a - 1, '{', '}'); if (b > 0) return {n, t, a, b, up: (m[1].match(/[A-Za-z_]\w*/g) || []).filter(w => !/^(?:public|private|protected|virtual|final)$/.test(w))}; } } return null; };
+  const start = (t, i) => { let k = i; while (k > 0 && !/[;{}]/.test(t[k - 1]) && !(t[k - 1] === ':' && t[k - 2] !== ':' && t[k] !== ':')) k--; while (/\s/.test(t[k])) k++; return k; };
+  for (const m of log.matchAll(/^([\w.-]+):(\d+):(\d+): (error|note): (.*)$/gm)){
+    const [, n, l, c] = m, msg = m[5]; if (!own(n)) continue; let q;
+    /* A++ for a class that only has operator++() */
+    if (m[4] === 'error' && (q = /^cannot (in|de)crement value of type '(?:const )?(?:class |struct )?(\w+)'/.exec(msg))){
+      const op = q[1] === 'in' ? '++' : '--', go = (T, d) => { const B = body(T); if (!B || d > 5) return false; const r = new RegExp(`\\boperator\\s*\\${op[0]}\\s*\\${op[1]}\\s*\\(\\s*(?:void\\s*)?\\)`).exec(B.t.slice(B.a, B.b)); if (!r) return B.up.some(u => go(u, d + 1)); const e = B.a + r.index, k = start(B.t, e), ret = B.t.slice(k, e).replace(/\b(?:virtual|inline)\b/g, '').trim() || 'void'; if (!once(T + op)) return true; ins.push([B.n, k, 0, `${ret} operator${op}(int) { ${ret === 'void' ? '' : 'return '}operator${op}(); } `]); warn(n, l, c, `${T} only has operator${op}(), which is ${op}x. x${op} was run with it, as Visual C++ does; standard C++ wants operator${op}(int) too`); return true; }; go(q[2], 0); continue; }
+    /* a loop variable used after its loop */
+    if (m[4] === 'error' && (q = /^use of undeclared identifier '(\w+)'/.exec(msg))){
+      const v = q[1], t = get(n), i = at(n, +l, +c); let d = 0, f = -1; const D = []; for (let k = i - 1; k >= 0; k--){ if (t[k] === '}') d++; else if (t[k] === '{'){ if (d === 0){ D.push(k); } else d--; } else if (d === 0 && t[k] === 'f' && /^for\b/.test(t.slice(k, k + 4)) && !/\w/.test(t[k - 1] || '')){ const r = /^for\s*\(\s*((?:unsigned\s+|const\s+)?(?:int|char|long|short|float|double|bool|size_t|unsigned))\s+([^;]*);/.exec(t.slice(k)); if (r && new RegExp(`(?:^|,)\\s*${v}\\s*(?:=|,|$)`).test(r[2])){ f = k; break; } } }
+      if (f < 0) continue; const e = close(t, f + t.slice(f).indexOf('('), '(', ')'); if (i < e) continue; const r = /^(for\s*\(\s*)((?:unsigned\s+|const\s+)?\w+)(\s+)([^;]*);/.exec(t.slice(f)), pv = t.slice(0, f).trimEnd().slice(-1); if (!/[;{}:]/.test(pv)){ continue; } if (!once(n + f)) continue;
+      const names = []; let dep = 0, cur = ''; for (const ch of r[4] + ','){ if (/[([{]/.test(ch)) dep++; if (/[)\]}]/.test(ch)) dep--; if (ch === ',' && !dep){ const w = /^\s*(\*?)\s*(\w+)/.exec(cur); if (w) names.push(w[1] + w[2]); cur = ''; } else cur += ch; }
+      if (names.some(w => w[0] === '*')) continue; const p = f + r[1].length; ins.push([n, f, 0, `${r[2].replace('const ', '')} ${names.join(', ')}; `], [n, p, r[2].length + r[3].length, r[4].includes('=') ? '' : '']);
+      warn(n, l, c, `${v} belongs to the for loop above and ends with it. It was kept alive here, as Visual C++ 6 did; write int ${v}; before the loop`); continue; }
+    /* a value without a name handed to a function that takes "CTest &S" */
+    let k = -1, arg = 0; if (m[4] === 'note' && (q = /^candidate (?:function|constructor)(?: .*)? not viable: expects an lvalue for (\d+)\w\w argument/.exec(msg))){ k = at(n, +l, +c); arg = +q[1]; } else if (m[4] === 'note' && /^passing argument to parameter/.test(msg)){ const t = get(n); let j = at(n, +l, +c), d = 0; arg = 1; for (; j > 0; j--){ if (t[j] === ')') d++; else if (t[j] === '(' && d-- === 0) break; else if (t[j] === ',' && !d) arg++; } k = j - 1; while (k > 0 && /\s/.test(t[k])) k--; } else continue;
+    if (!/expects an lvalue/.test(msg) && !/non-const lvalue reference to type .* cannot bind to a (?:temporary|value)/.test(log)) continue;
+    { const t = get(n), o = t.indexOf('(', k), isCall = t.slice(k, k + 30).match(/^operator\s*\(\s*\)/), po = isCall ? t.indexOf('(', o + 1) : o, e = close(t, po, '(', ')'), s0 = start(t, k); if (po < 0 || e < 0 || !once('&' + n + s0)) continue; const A = F[n].slice(po + 1, e).split(','), a = A[arg - 1], w = a && /^([\s\S]*?)&(\s*)(\w*)\s*$/.exec(a); if (!w || /\b(?:int|char|float|double|long|short|bool)\b/.test(w[1]) || A.some(x => /[<(=\[]/.test(x))) continue;
+      const P = A.map((x, i) => { const y = /^([\s\S]*?)(\w+)?\s*$/.exec(x), nm = y[2] && /[\s&*]$/.test(y[1]) && y[1].trim() ? y[2] : ''; return {x, nm: nm || 'ec' + i, ty: nm ? y[1] : x + ' '}; }), head = F[n].slice(s0, po).replace(/\b(?:virtual|inline)\b/g, '').trim(), name = (/(operator[\s\S]*|~?\w+)$/.exec(head) || [''])[0], sig = P.map((z, i) => i === arg - 1 ? z.ty.replace(/&(\s*)$/, '&&$1') + z.nm : z.ty + z.nm).join(','), call = P.map(z => z.nm).join(', '), ret = head.slice(0, head.length - name.length).replace(/\bfriend\b/, '').trim(), tail = /^\)\s*const\b/.test(t.slice(e, e + 20)) ? ' const' : '';
+      const inClass = (() => { let d = 0; for (let j = s0 - 1; j >= 0; j--){ if (t[j] === '}') d++; else if (t[j] === '{' && d-- === 0) return /\b(?:class|struct)\s+\w+[^;{}()]*$/.test(t.slice(0, j)); } return false; })();
+      ins.push([n, s0, 0, ret ? `${inClass ? '' : `${F[n].slice(s0, e + 1)}; `}${head}(${sig})${tail} { ${ret === 'void' ? '' : 'return '}${name}(${call}); } ` : `${head}(${sig}) : ${head}(${call}) {} `]); warn(n, l, c, `${name.replace(/\s+/g, '')}(${w[0].trim()}) was given a value that has no name. It was let through, as Visual C++ does; standard C++ wants const ${w[0].trim()}`); }
+  }
+  if (!ins.length) return null; ins.sort((a, b) => b[1] - a[1] || b[2] - a[2]); for (const [n, p, k, s] of ins) F[n] = F[n].slice(0, p) + s + F[n].slice(p + k); return {files: F, notes};
 }
 
 /* =====================================================================  the compiler's worker  */
-function compiler(self){
+function compiler(self, mend){
   const P = self.postMessage.bind(self), text = b => new TextDecoder().decode(b); let api = null, lib = null; const done = new Map();
   const str = o => JSON.stringify(o);
   async function init(m){
@@ -390,12 +477,12 @@ function compiler(self){
   async function clang(args, files){ let s = ''; const D = new TextDecoder(); try { const out = await api.runClang(args, files, {stdout: () => {}, stderr: b => { if (b) s += D.decode(b, {stream: true}); }}); return {ok: true, out, s}; } catch (e){ if (e && e.code !== undefined || /Exited with status/.test(String(e))) return {ok: false, s}; return {ok: false, s: s + `\nThe compiler stopped: ${String(e && e.message || e).slice(0, 300)}`, sick: true}; } }
   async function build(m){
     const q = m.job, cpp = q.lang === 'cpp', tool = cpp ? 'clang++' : 'clang', EH = cpp ? ['-fwasm-exceptions', '-mllvm', '-wasm-use-legacy-eh=false'] : [], SJ = q.jump ? ['-mllvm', '-wasm-enable-sjlj', ...(cpp ? [] : ['-mllvm', '-wasm-use-legacy-eh=false'])] : [];
-    const C = [cpp ? '-std=gnu++20' : '-std=gnu17', '-O1', '-Wall', '-Wno-return-mismatch', '-Wno-unknown-pragmas', '-fno-caret-diagnostics', '-fno-color-diagnostics', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-D_WASI_EMULATED_GETPID', '-D_WASI_EMULATED_MMAN', ...EH, ...SJ, '-I.', '-Iec', '-include', 'ec/ec.h'];
+    const C = [cpp ? '-std=gnu++20' : '-std=gnu17', ...(q.plain ? ['-O0', '-DEC_PLAIN', '-fsanitize=null', '-fno-sanitize-recover=null', '-fsanitize-minimal-runtime'] : ['-O1']), '-Wall', '-Wno-return-mismatch', '-Wno-unknown-pragmas', '-fno-caret-diagnostics', '-fno-color-diagnostics', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-D_WASI_EMULATED_GETPID', '-D_WASI_EMULATED_MMAN', ...EH, ...SJ, '-I.', '-Iec', '-include', 'ec/ec.h'];
     const tree = {}; for (const n in q.files) tree[n] = q.files[n]; const ec = tree.ec = {}; for (const n in q.ec){ const S = n.split('/'); let d = ec; while (S.length > 1){ const k = S.shift(); d = d[k] = typeof d[k] === 'object' ? d[k] : {}; } d[S[0]] = q.ec[n]; }
     const heads = str([q.ec, Object.entries(q.files).filter(([n]) => !q.units.includes(n))]), objs = {}, L = []; let log = '', ok = true;
-    for (const [i, u] of q.units.entries()){ const key = str([C, heads, u, q.files[u]]); let r = done.get(key); if (!r){ P({t: 'state', s: `Compiling ${u}…`}); const o = `o${i}.o`, x = await clang([tool, ...C, ...(cpp && /\.c$/.test(u) ? ['-x', 'c++'] : []), '-c', u, '-o', o], tree); r = {ok: x.ok, s: x.s, o: x.ok ? x.out[o] : null}; if (x.sick) return {ok: false, text: log + x.s, sick: true}; if (r.ok) done.set(key, r); if (done.size > 60) done.delete(done.keys().next().value); } log += r.s; if (!r.ok) ok = false; else { objs[`o${i}.o`] = r.o; L.push(`o${i}.o`); } }
+    for (const [i, u] of q.units.entries()){ const pre = (q.pre || {})[u] || '', key = str([C, heads, u, pre, q.files[u]]); let r = done.get(key); if (!r){ P({t: 'state', s: `Compiling ${u}…`}); const o = `o${i}.o`; let x, src = q.files, notes = []; for (let k = 0; k < 12; k++){ const T = {...tree, ...src}; if (pre) T[u] = `${pre}#line 1 "${u}"\n${src[u]}`; x = await clang([tool, ...C, ...(cpp && /\.c$/.test(u) ? ['-x', 'c++'] : []), '-c', u, '-o', o], T); if (x.ok || x.sick || !cpp) break; const f = mend(src, x.s, u); if (!f) break; src = f.files; notes = notes.concat(f.notes); } if (x.ok && pre) notes.unshift(`${u}:1:1: warning: there is no #include here, so ${pre.includes('using') ? '#include <iostream> and using namespace std; were' : '#include <iostream> was'} put in front. Write them yourself in a real project`); r = {ok: x.ok, s: x.ok ? notes.map(l => l + '\n').join('') + x.s : x.s, o: x.ok ? x.out[o] : null}; if (x.sick) return {ok: false, text: log + x.s, sick: true}; if (r.ok) done.set(key, r); if (done.size > 60) done.delete(done.keys().next().value); } log += r.s; if (!r.ok) ok = false; else { objs[`o${i}.o`] = r.o; L.push(`o${i}.o`); } }
     if (!ok) return {ok, text: log}; P({t: 'state', s: 'Linking…'});
-    const x = await clang([tool, ...EH, ...SJ, ...L, ...(cpp ? ['-Leh', '-lunwind'] : []), ...(q.jump ? ['-lsetjmp'] : []), '-lc-printscan-long-double', '-lwasi-emulated-signal', '-lwasi-emulated-process-clocks', '-lwasi-emulated-getpid', '-lwasi-emulated-mman', '-Wl,--strip-debug', '-Wl,-z,stack-size=8388608', '-Wl,--stack-first', '-o', 'a.wasm'], {...objs, ...(cpp ? {eh: lib} : {})});
+    const x = await clang([tool, ...EH, ...SJ, ...L, ...(cpp ? ['-Leh', '-lunwind'] : []), ...(q.jump ? ['-lsetjmp'] : []), '-lc-printscan-long-double', '-lwasi-emulated-signal', '-lwasi-emulated-process-clocks', '-lwasi-emulated-getpid', '-lwasi-emulated-mman', '-Wl,--strip-debug', ...(q.plain ? ['-Wl,--wrap=__main_void'] : []), '-Wl,-z,stack-size=8388608', '-Wl,--stack-first', '-o', 'a.wasm'], {...objs, ...(cpp ? {eh: lib} : {})});
     return x.ok ? {ok: true, text: log, wasm: x.out['a.wasm']} : {ok: false, text: log + x.s, link: true, sick: x.sick};
   }
   let line = Promise.resolve();
@@ -418,14 +505,23 @@ function machine(self, io){
     let s = d.seed >>> 0 || 1; const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return s & 255; };
     /* ---------- where the cursor is, for programs that ask */
     let cr = 0, cc = 0, hold = ''; const track = t => { t = hold + t; hold = ''; const R = /\x1b\[(\d*)(?:;(\d*))?([A-Za-z])|\x1b[78]|\x1b(?:\[[\d;?]*)?$|[\n\r\b]|[^\x1b\n\r\b]+|\x1b/g; let m; while ((m = R.exec(t))){ const x = m[0]; if (m[3]){ if (m[3] === 'H'){ cr = Math.max(0, (+m[1] || 1) - 1); cc = Math.max(0, (+m[2] || 1) - 1); } } else if (x[0] === '\x1b'){ if (R.lastIndex === t.length && x.length < 30 && !/[78]$/.test(x)) hold = x; } else if (x === '\n'){ cr = Math.min(29, cr + 1); cc = 0; } else if (x === '\r') cc = 0; else if (x === '\b') cc = Math.max(0, cc - 1); else cc += x.length; } };
-    const D = [null, new TextDecoder(), new TextDecoder()], say = (fd, b) => { const t = D[fd].decode(b, {stream: true}); if (t){ track(t); io.write(t, fd === 2 ? 'err' : 'out'); } if (io.dead) throw EXIT; };
+    /* bytes to text: UTF-8, or the letters of the Windows console (code page 437), where 205 is a double line and 1 a face */
+    const HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0', LO = '\0☺☻♥♦♣♠\x07\b\t\n♂\f\r♫☼►◄↕‼¶§▬↨↑↓→\x1b∟↔▲▼'; let oem = d.oem === true; const part = [null, [], []];
+    const text = (fd, b) => { let o = '', L = part[fd]; const drop = () => { for (const c of L) o += HI[c - 128]; L.length = 0; };
+      for (const c of b){ if (c < 128){ if (L.length) drop(); o += c < 32 ? LO[c] : String.fromCharCode(c); continue; } if (oem){ o += HI[c - 128]; continue; }
+        if (c >= 0xC0){ drop(); if (c < 0xC2 || c > 0xF4) o += HI[c - 128]; else L.push(c); continue; } if (!L.length){ o += HI[c - 128]; continue; } L.push(c); const n = L[0] < 0xE0 ? 2 : L[0] < 0xF0 ? 3 : 4; if (L.length < n) continue;
+        if (L[0] === 0xCD && c >= 0xB9){ drop(); continue; } const t = dec.decode(new Uint8Array(L)); if (t.includes('\ufffd')) drop(); else { L.length = 0; o += t; } } return o; };
+    /* values that only memory without a value has; the program is told about them when it ends */
+    const BAD = [[-842150451, 'memory from new that was never given a value'], [-572662307, 'memory that was already deleted'], [-33686019, 'the place after the end of an array made with new'], [-858993460, 'a variable that was never given a value']], seen = new Map(), notes = new Set(); let tailOf = '';
+    const look = t => { if (t.length > 60000 || seen.size > 3) return; const q = tailOf + t; for (const x of q.match(/-?\d{8,10}(?!\d)/g) || []) for (const [v] of BAD) if (!seen.has(v) && Math.abs(Math.abs(+x) + v) < 1e6) seen.set(v, x); /* also garbage that was counted with: garbage + 10 */ tailOf = q.slice(-10); };
+    const say = (fd, b) => { const t = text(fd, b); if (t){ track(t); look(t); io.write(t, fd === 2 ? 'err' : 'out'); } if (io.dead) throw EXIT; };
     /* ---------- the keyboard */
     let buf = new Uint8Array(0), end = false, raw = 0; const soft = f => { const r = f(); return r && r.then ? r : r; };
     const give = (p, n, nw) => { const v = iov(p, n); let k = 0; for (const [a, l] of v){ const m = Math.min(l, buf.length); U().set(buf.subarray(0, m), a); buf = buf.subarray(m); k += m; if (!buf.length) break; } V().setUint32(nw, k, true); return 0; };
     function stdin(p, n, nw){
       if (buf.length) return give(p, n, nw); if (end){ end = false; V().setUint32(nw, 0, true); return 0; }
       if (raw & 1){ const got = k => { if (k === null){ end = true; return stdin(p, n, nw); } const t = io.ansi(k); buf = enc.encode(t); if (!(raw & 2)) io.write(t === '\x7f' ? '\b \b' : t, 'in'); return give(p, n, nw); }; if ((raw & 4 || fds[0].nb) && !io.hit()){ if (raw & 4){ V().setUint32(nw, 0, true); return 0; } return 6; } const k = io.key(true); return k && k.then ? k.then(got) : got(k); }
-      if (fds[0].nb && !io.ready()) return 6; const got = l => { if (l === null){ end = true; return stdin(p, n, nw); } track(l + '\n'); buf = enc.encode(l + '\n'); return give(p, n, nw); }; const l = io.line(); return l && l.then ? l.then(got) : got(l);
+      if (fds[0].nb && !io.ready()) return 6; const got = l => { if (l === null){ end = true; return stdin(p, n, nw); } if (/[^\x00-\x7f]/.test(l)) oem = false; track(l + '\n'); buf = enc.encode(l + '\n'); return give(p, n, nw); }; const l = io.line(); return l && l.then ? l.then(got) : got(l);
     }
     const stat = (p, type, size) => { const v = V(); for (let i = 0; i < 64; i += 8) v.setBigUint64(p + i, 0n, true); v.setUint8(p + 16, type); v.setBigUint64(p + 24, 1n, true); v.setBigUint64(p + 32, BigInt(size), true); return 0; };
     const W = {
@@ -451,16 +547,18 @@ function machine(self, io){
         const out = hit => { const v = V(); let k = 0; L.forEach(([u, t], i) => { if (hit && i !== key || !hit && i === key) return; const q = o + 32 * k++; v.setBigUint64(q, u, true); v.setUint16(q + 8, 0, true); v.setUint8(q + 10, t); v.setBigUint64(q + 16, 1n, true); v.setUint16(q + 24, 0, true); }); V().setUint32(ne, k, true); return 0; };
         if (key < 0){ const r = io.sleep(ms); return r && r.then ? r.then(() => out(false)) : out(false); } if (io.hit() || buf.length || !(raw & 1) && io.ready()) return out(true); const r = io.either(ms); return r && r.then ? r.then(out) : out(!!r); }
     };
-    const G = {key: () => io.code(), kbhit: () => io.kbhit(), unkey: c => io.back(c), sleep: ms => io.sleep(Math.max(0, ms)), down: k => io.down(k) ? 1 : 0, beep: (f, ms) => { io.flush(); io.post({t: 'beep', f, ms}); return io.sleep(Math.min(5000, Math.max(0, ms))); }, raw: f => { raw = f; if (f & 1) io.keys(); }, pos: () => cr << 16 | cc & 0xFFFF, ms: () => Math.round(wait ? performance.now() - C0 : (still += 1)) | 0};
+    const G = {key: () => io.code(), kbhit: () => io.kbhit(), unkey: c => io.back(c), sleep: ms => io.sleep(Math.max(0, ms)), down: k => io.down(k) ? 1 : 0, beep: (f, ms) => { io.flush(); io.post({t: 'beep', f, ms}); return io.sleep(Math.min(5000, Math.max(0, ms))); }, raw: f => { raw = f; if (f & 1) io.keys(); }, pos: () => cr << 16 | cc & 0xFFFF, ms: () => Math.round(wait ? performance.now() - C0 : (still += 1)) | 0, note: k => { notes.add(k); }};
     const PAUSE = {fd_read: 1, poll_oneoff: 1, key: 1, kbhit: 1, sleep: 1, beep: 1}, t = performance.now(); let ok = true, msg = '', trap = '';
     try {
       const mod = await WebAssembly.compile(d.wasm), imp = {}; for (const i of WebAssembly.Module.imports(mod)){ const S = i.module === 'ec' ? G : W, f = S[i.name] || (() => 52); (imp[i.module] = imp[i.module] || {})[i.name] = wait && PAUSE[i.name] ? new WebAssembly.Suspending(f) : f; }
-      const x = await WebAssembly.instantiate(mod, imp); mem = x.exports.memory; io.post({t: 'state', s: 'Running…'}); if (wait) await WebAssembly.promising(x.exports._start)(); else x.exports._start();
+      const x = await WebAssembly.instantiate(mod, imp); mem = x.exports.memory; U().fill(0xCC, 1024, Math.min(8388608, mem.buffer.byteLength)); /* the stack before anything is on it */ io.post({t: 'state', s: 'Running…'}); if (wait) await WebAssembly.promising(x.exports._start)(); else x.exports._start();
     } catch (x){
       if (x === HALT) return; if (x !== EXIT && !(x && x.exit)){ ok = false; code = 1; trap = String(x && x.message || x); const at = (String(x && x.stack || '').match(/wasm-function\[\d+\]|at (?:async )?([\w:~<>*, .&]+?)(?:\(.*?\))? \(wasm/g) || []).map(q => /at (?:async )?(?:a\.wasm\.)?([\w:~]+)/.exec(q)).filter(Boolean).map(q => q[1]).find(q => !/^(?:_start|__(?!original_main|main_argc_argv)|std::|abort|operator|dl|free|memcpy)/.test(q) && q !== 'wasm');
         const o = x instanceof WebAssembly.CompileError ? 'This browser is too old to run the compiled program. Update it, or tap “on this device” above to run on godbolt.org.' : /out of bounds|unaligned/i.test(trap) ? 'The program used memory that is not its own: an index outside an array, or a pointer that points nowhere (segmentation fault).' : /divide by zero|remainder by zero/i.test(trap) ? 'A whole number was divided by zero.' : /unreachable/i.test(trap) ? 'The program stopped itself (abort, a failed assert, or a function that should return a value and does not).' : /Maximum call stack|stack/i.test(trap) ? 'A function called itself too many times (stack overflow).' : x instanceof WebAssembly.Exception || typeof WebAssembly.Exception === 'function' && x instanceof WebAssembly.Exception ? 'An exception was thrown and nothing caught it: there is a throw without a matching catch.' : /memory/i.test(trap) ? 'The program ran out of memory.' : 'The program stopped: ' + trap; msg = o + (at ? ` It happened in ${at === '__original_main' || at === '__main_void' || at === '__main_argc_argv' ? 'main' : at}().` : '') + '\n'; }
     }
-    if (io.dead) return; if (msg) io.write((cc ? '\n' : '') + msg, 'err'); io.flush(); let k = 0; for (const [n, f] of FS){ if (k > 20 || f.n > 200000) continue; let s2; try { s2 = new TextDecoder('utf-8', {fatal: true}).decode(f.b.subarray(0, f.n)); } catch (x){ continue; } if (old.get(n) !== s2 && !s2.includes('\0')){ k++; io.post({t: 'file', name: n, s: s2}); } }
+    if (io.dead) return; if (msg) io.write((cc ? '\n' : '') + msg, 'err'); if (notes.has(3)) ok = false;
+    const say2 = [...BAD.filter(q => seen.has(q[0])).map(q => `${seen.get(q[0])} is garbage: ${q[1]}. In a trace, write ?`), ...['The same memory was deleted twice. Visual C++ stops there with “Debug Assertion Failed”.', 'delete was used on a pointer that is not the start of something made with new. Visual C++ stops there with “Debug Assertion Failed”.', 'The program wrote past the end of an array made with new. Visual C++ reports “heap corruption detected” at the delete.'].filter((q, i) => notes.has(i))];
+    if (say2.length) io.write((cc && !msg ? '\n' : '') + say2.join('\n') + '\n', 'hint'); io.flush(); let k = 0; for (const [n, f] of FS){ if (k > 20 || f.n > 200000) continue; let s2; try { s2 = new TextDecoder('utf-8', {fatal: true}).decode(f.b.subarray(0, f.n)); } catch (x){ continue; } if (old.get(n) !== s2 && !s2.includes('\0')){ k++; io.post({t: 'file', name: n, s: s2}); } }
     io.post({t: 'end', ok, code, ms: Math.max(0, performance.now() - t - io.idle()), at: null, bad: !ok});
   };
 }
@@ -479,6 +577,6 @@ async function load(tell){
   if (!kept){ if (!root.EC.cxxlib) await new Promise((ok, no) => { const s = document.createElement('script'), me = [...document.scripts].find(q => /codecc\.js/.test(q.src)); s.src = 'vendor/cxx/lib.js' + (me && /\?.*/.exec(me.src) || [''])[0]; s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s); }); kept = {}; for (const k in root.EC.cxxlib) kept[k] = Uint8Array.from(atob(root.EC.cxxlib[k]), c => c.charCodeAt(0)); root.EC.cxxlib = null; }
   return {assets: out, lib: kept};
 }
-const X = {VER, URL0, HEADERS, prepare, compiler, machine, load, ASSETS};
+const X = {VER, URL0, HEADERS, prepare, tidy, intro, mend, compiler, machine, load, ASSETS};
 if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.EC.codecc = X;
 })(typeof window !== 'undefined' ? window : globalThis);

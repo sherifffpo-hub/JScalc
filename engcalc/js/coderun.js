@@ -187,7 +187,7 @@ function live(lang, s, seed){
 function request(p, stdin, seed){
   const L = LANGS[p.lang]; if (!L || !L.ids) throw new Error('This language runs on the device'); const F = p.files; let source, map, shift = 0, files = [], args = L.args;
   if (p.lang === 'c' || p.lang === 'cpp'){
-    source = F[L.main].replace(/\r\n?/g, '\n'); if (!/\n$/.test(source)) source += '\n'; map = [{file: L.main, from: 1}];
+    const cc = typeof module !== 'undefined' && module.exports ? require('./codecc.js') : root.EC && root.EC.codecc; source = F[L.main].replace(/\r\n?/g, '\n'); if (cc) source = cc.tidy(source); if (!/\n$/.test(source)) source += '\n'; { const h = cc && p.lang === 'cpp' ? cc.intro(source) : ''; map = [{file: L.main, from: 1 + h.split('\n').length - 1}]; source = h + source; }
     /* void main(), which Visual C++ takes: "int " is as long, so places stay; -fpermissive lets it end with return; */
     source = source.replace(/^([ \t]*)void(?=\s+main\s*\()/m, (m, a) => { args += p.lang === 'cpp' ? ' -fpermissive' : ' -fpermissive -Wno-return-type'; return a + 'int '; }); const more = Object.keys(F).filter(n => n !== L.main).sort();
     files = more.map(n => ({filename: n, contents: F[n]})); more.filter(n => ext(n) === p.lang).forEach(n => { source += `#include "${n}"\n`; });
